@@ -82,7 +82,9 @@ bash .github/requirements/update-lock.sh
 Compile on Linux: the committed runtime locks are that command's Linux output (its header and the
 `--only-binary :all:` option line, without Windows-only packages such as Django's `tzdata`), so a lock
 compiled elsewhere cannot match the relay's regeneration. Do not run plain `pip-compile` on Windows; use
-**`[upgrade] Django G`** (`python-ci.ps1 -Action UpgradeDjango`), which compiles in the Linux container.
+**`[upgrade] Django G`** (`python-ci.ps1 -Action UpgradeDjango`), which compiles in the Linux container and then runs
+`node scripts/versions/sync-framework-versions.mjs` on the host to re-render `{{CACHETOOLS_VERSION}}` and the other
+lock-derived docs. After a manual `pip-compile`, run that sync yourself.
 
 After changing runtime/development pins, `build.in`, `coverage.in`, `qodana.in`, or `pip.in`,
 regenerate both locks from the repository root on Linux with Python 3.13 and pip-tools 7.6.2.

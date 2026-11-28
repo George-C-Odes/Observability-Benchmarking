@@ -115,6 +115,15 @@ bash .github/requirements/update-lock.sh
             '--workdir', '/workspace', $image, 'bash', '-c',
             $containerCommand.Replace("`r`n", "`n")
         )
+        if ($Action -eq 'UpgradeDjango') {
+            # Generated docs render {{CACHETOOLS_VERSION}} and {{GUNICORN_VERSION}} from the ASGI lock. Re-render them on
+            # the host, as the Renovate python-lock relay does, so Framework Version Consistency stays green.
+            if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+                throw 'Locks were updated, but Node.js is needed to re-render the docs: run node scripts/versions/sync-framework-versions.mjs'
+            }
+            Invoke-CheckedCommand node @('scripts/versions/sync-framework-versions.mjs')
+            Invoke-CheckedCommand node @('scripts/versions/sync-framework-versions.mjs', '--check')
+        }
     }
     $resultCode = 0
 } finally {

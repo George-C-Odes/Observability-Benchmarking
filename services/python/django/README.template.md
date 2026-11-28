@@ -115,7 +115,9 @@ pwsh -NoProfile -File .github/requirements/python-ci.ps1 -Action UpgradeDjango
 ```
 
 It compiles in a disposable Linux `python:<PYTHON_VERSION>-slim-bookworm` container with the hash-verified pip-tools lock,
-using the same command as the Renovate lock relay, and then refreshes the central hashes. Do not run `pip-compile`
+using the same command as the Renovate lock relay, and then refreshes the central hashes. Back on the host, it runs
+`node scripts/versions/sync-framework-versions.mjs` (and `--check`) so documented versions read from the ASGI lock,
+such as cachetools, follow the upgrade; Node.js must be on the host `PATH`. Do not run `pip-compile`
 on the host: on Windows it rewrites the header and options and adds Windows-only pins such as `tzdata`, which the
 relay's Linux regeneration can never match. Django and Gunicorn stay pinned from `compose/.env`.
 
