@@ -25,8 +25,13 @@ function requireStableVersion(version, source) {
   return version;
 }
 
+// Blank out XML comments, keeping offsets, so only the active property counts.
+function withoutXmlComments(content) {
+  return content.replaceAll(/<!--[\s\S]*?-->/g, (comment) => ' '.repeat(comment.length));
+}
+
 function readPmdProperty(content) {
-  const matches = [...content.matchAll(pomPropertyPattern)];
+  const matches = [...withoutXmlComments(content).matchAll(pomPropertyPattern)];
   if (matches.length !== 1) throw new Error(`Expected one <pmd.version> property in ${pmdPom}`);
   return { version: requireStableVersion(matches[0][1], pmdPom), index: matches[0].index, length: matches[0][0].length };
 }

@@ -97,7 +97,7 @@ Renovate adds `pmd-version` to its grouped Maven updates of `net.sourceforge.pmd
 `utils/orchestrator/pom.xml`. Both share the `<pmd.version>` property, which is the single PMD source: Maven's PMD/CPD
 checks use it, templates read `{{PMD_VERSION}}` from it, and `.github/pmd-lock.json` pins the matching CLI archive
 (version, asset name and SHA-256) for the [PMD workflow](../../.github/workflows/pmd.yml). The workflow reads the
-lock at runtime and fails if it disagrees with the POM, so PMD upgrades never edit a workflow file and the sync token
+lock at runtime and fails unless it matches the POM's single active (uncommented) `<pmd.version>`, so PMD upgrades never edit a workflow file and the sync token
 needs no workflow permission. The relay accepts only a change to that one property with a stable `X.Y.Z` value; other
 POM edits (including `maven-pmd-plugin`) and malformed versions are rejected before any network request. It then reads
 the archive digest from GitHub's release metadata for PMD's own `pmd-dist-<version>-bin.zip` asset (an anonymous,

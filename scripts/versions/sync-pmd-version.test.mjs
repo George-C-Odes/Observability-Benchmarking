@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -44,6 +45,18 @@ test('PMD change validation accepts only the version property', () => {
   assert.throws(() => validatePmdChange(base, pomFixture('8.0.0-SNAPSHOT')), /stable X\.Y\.Z/);
 });
 
+const commentedPom = (active, commented = '7.29.0') => pomFixture(active)
+  .replace('  <properties>', `  <!-- <pmd.version>${commented}</pmd.version> -->\r\n  <properties>\r\n    <!--\r\n    <pmd.version>${commented}</pmd.version>\r\n    -->`);
+
+test('PMD version ignores commented-out properties but not edits to them', () => {
+  assert.equal(readPmdVersion(commentedPom('7.30.0')), '7.30.0');
+  assert.throws(() => readPmdVersion(commentedPom('7.30.0').replace(/ *<pmd\.version>7\.30\.0<\/pmd\.version>\r\n/, '')), /Expected one <pmd\.version>/);
+  const base = commentedPom('7.29.0');
+  assert.equal(validatePmdChange(base, commentedPom('7.30.0')), true);
+  assert.throws(() => validatePmdChange(base, commentedPom('7.29.0', '7.28.0')), /only the <pmd\.version> property/);
+  assert.throws(() => assertPmdLockCurrent(commentedPom('7.30.0'), formatPmdLock('7.29.0', sha)), /pins PMD 7\.29\.0 but .* uses 7\.30\.0/);
+});
+
 test('PMD lock has a strict, version-bound shape', () => {
   const lock = formatPmdLock('7.29.0', sha);
   assert.deepEqual(readPmdLock(lock), { version: '7.29.0', assetName: 'pmd-dist-7.29.0-bin.zip', sha256: sha });
@@ -68,7 +81,7 @@ test('the repository PMD lock, POM, workflow and docs agree', () => {
   assert.ok(!workflow.includes(version), 'The PMD workflow must read its version from the lock');
   assert.doesNotMatch(workflow, /PMD_SHA256: '[a-f0-9]{64}'/);
   assert.match(workflow, /- '\.github\/pmd-lock\.json'\n[\s\S]*pull_request:[\s\S]*- '\.github\/pmd-lock\.json'\n/);
-  assert.match(workflow, /id: pmd_pin\n[\s\S]*?jq -er '\.version' \.github\/pmd-lock\.json[\s\S]*?<pmd\.version>\$\{version}<\/pmd\.version>/);
+  assert.match(workflow, /id: pmd_pin\n[\s\S]*?jq -er '\.version' \.github\/pmd-lock\.json[\s\S]*?\[\[ "\$pom_version" != "\$version" ]]/);
   assert.match(workflow, /PMD_VERSION: \$\{\{ steps\.pmd_pin\.outputs\.version }}\n {10}PMD_SHA256: \$\{\{ steps\.pmd_pin\.outputs\.sha256 }}/);
   assert.match(workflow, /key: pmd-[^\n]*steps\.pmd_pin\.outputs\.version }}-\$\{\{ steps\.pmd_pin\.outputs\.sha256 }}/);
   for (const template of loadManifestTemplatePaths('scripts/readmes/render-readmes.manifest.json')) {
@@ -152,4 +165,51 @@ test('PMD lock sync is offline when current or checking, and refreshes from upst
   const failed = lockRoot(t, '7.30.1');
   await assert.rejects(syncPmdLock({ root: failed, fetchImpl: async () => respond(release('7.30.1', 'sha256:bad')) }), /invalid PMD release asset digest/);
   assert.equal(readFileSync(path.join(failed, pmdLock), 'utf8'), before, 'A failed lookup leaves the lock untouched');
+});
+
+function pinStep() {
+  const workflow = readFileSync(resolveRepoPath('.github/workflows/pmd.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const step = workflow.split('      - name: Read PMD archive pin\n')[1].split('\n\n')[0];
+  return step.split('        run: |\n')[1].replace(/^ {10}/gm, '');
+}
+
+test('PMD workflow compares the lock with the active POM property only', (t) => {
+  for (const tool of ['bash', 'python3']) {
+    const probe = spawnSync(tool, ['--version'], { encoding: 'utf8' });
+    if (probe.error?.code === 'ENOENT' || probe.status !== 0) return t.skip(`${tool} required`);
+  }
+  // Minimal jq stand-in for `jq -er '.key' file`; the hosted runner provides jq.
+  const jq = 'jq() { node -e "const v = JSON.parse(require(\'fs\').readFileSync(process.argv[2], \'utf8\'))[process.argv[1].slice(1)]; if (v == null) process.exit(1); console.log(v)" "$2" "$3"; }';
+  const script = `${jq}\n${pinStep()}`;
+  const run = (pom, lockVersion = '7.29.0') => {
+    const root = temporaryDirectory(t, 'pmd-pin-');
+    mkdirSync(path.join(root, 'utils/orchestrator'), { recursive: true });
+    mkdirSync(path.join(root, '.github'));
+    writeFileSync(path.join(root, pmdPom), pom);
+    writeFileSync(path.join(root, pmdLock), formatPmdLock(lockVersion, sha));
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: 'output' },
+    });
+    let output = '';
+    try { output = readFileSync(path.join(root, 'output'), 'utf8'); } catch { /* no outputs on failure */ }
+    return { ...result, output };
+  };
+  const maven = (properties) => `<?xml version="1.0"?>\n<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <properties>\n${properties}\n  </properties>\n</project>\n`;
+
+  const current = run(maven('    <!-- <pmd.version>7.28.0</pmd.version> -->\n    <pmd.version>7.29.0</pmd.version>'));
+  assert.equal(current.status, 0, current.stderr);
+  assert.equal(current.output, `version=7.29.0\nsha256=${sha}\n`);
+
+  for (const [pom, error] of [
+    // The review case: a comment still names the locked version, but the active property moved on.
+    [maven('    <!-- <pmd.version>7.29.0</pmd.version> -->\n    <pmd.version>7.30.0</pmd.version>'), /pins PMD 7\.29\.0 but utils\/orchestrator\/pom\.xml uses 7\.30\.0/],
+    [maven('    <!-- <pmd.version>7.29.0</pmd.version> -->'), /Expected one active <pmd\.version>/],
+    [maven('    <pmd.version>7.29.0</pmd.version>').replace('</project>', '  <profiles><profile><properties><pmd.version>7.29.0</pmd.version></properties></profile></profiles>\n</project>'), /Expected one active <pmd\.version>/],
+    [maven('    <pmd.version> 7.29.0</pmd.version>'), /uses {2}7\.29\.0/],
+  ]) {
+    const result = run(pom);
+    assert.equal(result.status, 1, pom);
+    assert.match(`${result.stdout}${result.stderr}`, error);
+    assert.equal(result.output, '', 'No pin is emitted on failure');
+  }
 });

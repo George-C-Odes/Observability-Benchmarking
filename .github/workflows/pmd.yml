@@ -81,8 +81,20 @@ jobs:
             echo '::error::.github/pmd-lock.json must pin a stable PMD version and a lowercase SHA-256.'
             exit 1
           fi
-          if ! grep -Fq "<pmd.version>${version}</pmd.version>" utils/orchestrator/pom.xml; then
-            echo '::error::.github/pmd-lock.json is stale. Run node scripts/versions/sync-pmd-version.mjs'
+          # Compare with the active property only: the XML parser drops comments,
+          # and the POM must declare exactly one <pmd.version>, in <properties>.
+          pom_version="$(python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          ns = '{http://maven.apache.org/POM/4.0.0}'
+          root = ET.parse('utils/orchestrator/pom.xml').getroot()
+          active = root.findall(f'{ns}properties/{ns}pmd.version')
+          if len(active) != 1 or len(list(root.iter(f'{ns}pmd.version'))) != 1:
+              raise SystemExit('Expected one active <pmd.version> property in utils/orchestrator/pom.xml')
+          print(active[0].text or '')
+          PY
+          )"
+          if [[ "$pom_version" != "$version" ]]; then
+            echo "::error::.github/pmd-lock.json pins PMD ${version} but utils/orchestrator/pom.xml uses ${pom_version}. Run node scripts/versions/sync-pmd-version.mjs"
             exit 1
           fi
           printf 'version=%s\nsha256=%s\n' "$version" "$sha256" >> "$GITHUB_OUTPUT"
