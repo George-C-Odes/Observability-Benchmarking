@@ -52,9 +52,11 @@ public class ProcessCommandRunner implements CommandRunner {
     Objects.requireNonNull(envOverrides, "envOverrides");
     Objects.requireNonNull(sink, "sink");
 
-    // argv is a pre-split argument vector run without a shell; JobManager passes only
-    // CommandPolicy.ValidatedCommand tokens, which the command validators have already checked.
-    // nosemgrep: java.lang.security.audit.command-injection-process-builder.command-injection-process-builder
+    // Semgrep command-injection-process-builder: argv is a pre-split argument vector run
+    // without a shell; JobManager passes only CommandPolicy.ValidatedCommand tokens, which
+    // the command validators have already checked. The rule ID exceeds the 100-column
+    // google-java-format limit, so this pragma is bare.
+    // nosemgrep
     ProcessBuilder pb = new ProcessBuilder(argv);
     pb.directory(new File(workspace));
     pb.redirectErrorStream(false);
