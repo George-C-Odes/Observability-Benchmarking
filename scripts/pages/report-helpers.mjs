@@ -12,7 +12,7 @@ import { resolve, relative } from 'node:path';
 // HTML helpers
 // ---------------------------------------------------------------------------
 
-/** Escape HTML special characters for text and quoted attribute values. */
+/** Escape HTML special characters for text and double-quoted attribute values (not apostrophes). */
 export function esc(s) {
   // '&' is replaced first, so later entities are not double-escaped. This set covers text
   // and double-quoted attributes, the only contexts the report generators use it in.
