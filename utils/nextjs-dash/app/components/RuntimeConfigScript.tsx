@@ -33,6 +33,8 @@ export function RuntimeConfigScript(props: RuntimeClientConfig) {
     <Script
       id="runtime-config"
       strategy="beforeInteractive"
+      // Double-serialised JSON with '<' escaped, parsed as data (see above).
+      // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml
       dangerouslySetInnerHTML={{ __html: code }}
     />
   );

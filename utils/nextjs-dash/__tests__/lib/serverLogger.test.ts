@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { silenceConsole } from '@/__tests__/_helpers/consoleSpy';
 
+import { withRequestContext } from '@/lib/requestContext';
 import { logServer } from '@/lib/serverLogger';
 
 describe('serverLogger output mode', () => {
@@ -20,7 +21,7 @@ describe('serverLogger output mode', () => {
       ] as const) {
         expect(console[method]).toHaveBeenCalledTimes(1);
         if (output === 'plain') {
-          expect(console[method]).toHaveBeenCalledWith('', `${level} message`);
+          expect(console[method]).toHaveBeenCalledWith('%s', '', `${level} message`);
         } else {
           const [line] = vi.mocked(console[method]).mock.calls[0];
           expect(JSON.parse(String(line))).toMatchObject({
@@ -78,9 +79,18 @@ describe('serverLogger output mode', () => {
     expect(console.warn).toHaveBeenCalledTimes(1);
     const args = (console.warn as unknown as { mock: { calls: unknown[][] } }).mock.calls[0];
 
-    expect(args.length).toBeGreaterThanOrEqual(2);
-    expect(args[1]).toBe('hello');
-    expect(args[2]).toEqual({ a: 1 });
+    expect(args.length).toBeGreaterThanOrEqual(3);
+    expect(args[0]).toBe('%s');
+    expect(args[2]).toBe('hello');
+    expect(args[3]).toEqual({ a: 1 });
+  });
+
+  it('keeps a client-supplied request ID out of the plain format string', () => {
+    globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ = 'plain';
+
+    withRequestContext(() => logServer('info', 'hello'), '%s%o%c');
+
+    expect(console.log).toHaveBeenCalledWith('%s', '[rid:%s%o%c]', 'hello');
   });
 
   it('defaults to json when output is not set', () => {

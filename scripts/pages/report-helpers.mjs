@@ -12,8 +12,11 @@ import { resolve, relative } from 'node:path';
 // HTML helpers
 // ---------------------------------------------------------------------------
 
-/** Escape HTML special characters. */
+/** Escape HTML special characters for text and quoted attribute values. */
 export function esc(s) {
+  // '&' is replaced first, so later entities are not double-escaped. This set covers text
+  // and double-quoted attributes, the only contexts the report generators use it in.
+  // nosemgrep: javascript.audit.detect-replaceall-sanitization.detect-replaceall-sanitization
   return String(s)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

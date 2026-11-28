@@ -21,6 +21,8 @@ for (const framework of frameworks) {
     block = source.match(/RUN --mount=type=cache,id=otel-deps[^\n]*\n([\s\S]*?)(?=\n\n)/)?.[1];
     assert.ok(block, `${framework}: agent download RUN instruction`);
     pins.push(['OTEL_PYROSCOPE_SHA256', 'OTEL_JAVA_AGENT_SHA256'].map((key) => {
+      // key comes from the fixed two-item list above.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       const value = source.match(new RegExp(`^ARG ${key}=([a-f0-9]{64})$`, 'm'))?.[1];
       assert.ok(value, `${framework}: pinned ${key}`);
       return value;

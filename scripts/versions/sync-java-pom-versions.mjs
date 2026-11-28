@@ -27,6 +27,8 @@ export function syncJavaPomXml(xml, property, version) {
   // Mask comments without moving offsets, so commented examples cannot be updated.
   const activeXml = xml.replace(/<!--[\s\S]*?-->/g, (comment) => ' '.repeat(comment.length));
   const escapedProperty = property.replaceAll('.', '\\.');
+  // property is validated above as ^[a-z][a-z0-9.-]*$ and its dots are escaped.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const pattern = new RegExp(`<${escapedProperty}>(\\s*)([^<]*?)(\\s*)<\\/${escapedProperty}\\s*>`, 'g');
   const declarations = [];
   for (const block of activeXml.matchAll(/<properties\s*>[\s\S]*?<\/properties\s*>/g)) {

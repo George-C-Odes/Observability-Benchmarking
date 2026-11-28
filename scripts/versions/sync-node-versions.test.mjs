@@ -60,6 +60,8 @@ test('Renovate rewrites one complete Node release while preserving separators ac
       assert.equal(tokens[index++], 'replace');
       const pattern = value();
       const replacement = value();
+      // Test-only evaluator of the repository's own workflow template expression.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       return value().replace(new RegExp(pattern, 'g'), replacement);
     };
     const result = tokens[0] === 'replace' ? replace() : value();

@@ -27,6 +27,9 @@ export function matchesGlob(path, pattern) {
     else if (char === '?') expression += '[^/]';
     else expression += char === '.' ? '\\.' : char;
   }
+  // pushPatterns admits only [a-zA-Z0-9_./*?-]; '.' is escaped and globs map to bounded classes,
+  // so the expression is linear and the source is a repository workflow file.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   return new RegExp(`${expression}$`).test(path);
 }
 

@@ -69,20 +69,21 @@ export function logServer(level: LogLevel, ...args: unknown[]) {
 
   const output = getServerLogOutput();
   if (output === 'plain') {
-    // Legacy/human-friendly mode.
+    // Legacy/human-friendly mode. The request ID may come from the client's x-request-id
+    // header, so keep it out of the format-string position: a literal '%s' prints it verbatim.
     const prefix = requestId ? `[rid:${requestId}]` : '';
     switch (level) {
       case 'error':
-        console.error(prefix, ...args);
+        console.error('%s', prefix, ...args);
         break;
       case 'warn':
-        console.warn(prefix, ...args);
+        console.warn('%s', prefix, ...args);
         break;
       case 'debug':
-        console.debug(prefix, ...args);
+        console.debug('%s', prefix, ...args);
         break;
       default:
-        console.log(prefix, ...args);
+        console.log('%s', prefix, ...args);
     }
     return;
   }
