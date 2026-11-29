@@ -142,8 +142,14 @@ Java Qodana caches have separate service/orchestrator namespaces, keyed by OS,
 architecture, analyzer/profile, scoped IDE inventory and Maven descriptors. Their restore
 prefix omits the branch ref so PRs can find compatible default-branch caches;
 only default-branch runs save them. The first run after a key change is cold.
+The primary key ends in a UTC ISO-week bucket rather than the commit SHA, so each
+scope saves at most one new entry per week unless its analysis inputs change;
+per-commit entries (~1 GB per main push) previously exceeded the repository cache
+quota. The workflow file is not part of the key; bump the `qodana-v2` prefix to
+discard caches deliberately.
 See [the workflow review](WORKFLOW_REVIEW.md) for measured Java startup costs,
-remaining priorities and rollout checks.
+remaining priorities and rollout checks, and the
+[optimization plan](WORKFLOW_OPTIMIZATION_PLAN.md) for phased follow-up work.
 
 Django and Snyk pip cache keys enumerate their consumed inputs, excluding unrelated
 workflow-validator and documentation changes. Python Qodana checks out only one

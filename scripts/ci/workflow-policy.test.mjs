@@ -149,6 +149,9 @@ test('Claude review stays label-only, read-only and limited to same-repository P
   assert.doesNotMatch(source, /allow_fork_prs|allowed_bots|allowed_non_write_users|restrict_untrusted_prs|bypassPermissions|github_token:|trigger_phrase:/);
   const review = source.split(/^ {2}review:\s*$/m)[1].split(/^ {2}release-label:\s*$/m)[0];
   assert.match(review, /github\.event\.label\.name == 'claude-review' &&\n +github\.event\.pull_request\.head\.repo\.full_name == github\.repository\n/);
+  // Workflow-level concurrency would let any other label's skipped run cancel a review.
+  assert.doesNotMatch(source, /^concurrency:/m);
+  assert.match(review, /^ {4}concurrency:\n {6}group: claude-review-pr-\$\{\{ github\.event\.pull_request\.number }}\n/m);
   assert.match(review, /^ {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {6}id-token: write\n {4}\S/m);
   assert.deepEqual([...review.matchAll(/^ +ref: (.+)$/gm)].map((match) => match[1]), ['refs/heads/main']);
   assert.ok(review.indexOf('Stage trusted review contract') < review.indexOf('uses: anthropics/claude-code-action@'));
@@ -387,7 +390,13 @@ test('Qodana routes scopes without dropping check names or weakening full analys
     const line = source.split('\n').find((line) => line.trimStart().startsWith(`${key}:`));
     for (const input of ['matrix.name', 'qodana.yaml', 'pom.xml', 'runner.arch']) assert.ok(line.includes(input));
     assert.ok(!line.includes('github.ref'), 'PRs must be able to restore matching main caches');
+    // Per-commit keys saved ~1 GB per main push; editing comments must not discard caches.
+    assert.ok(!line.includes('github.sha'), `${key} must not save a new cache per commit`);
+    assert.ok(!line.includes('qodana_code_quality.yml'), `${key} must not hash the workflow file`);
   }
+  const primary = source.split('\n').find((line) => line.trimStart().startsWith('primary-cache-key:'));
+  assert.ok(primary.trimEnd().endsWith('-${{ steps.cache_bucket.outputs.week }}'), 'Qodana caches refresh weekly');
+  assert.match(source, /- name: Select Qodana cache refresh bucket\n +if: env.SCAN_ENABLED == 'true'\n +id: cache_bucket\n +run: echo "week=\$\(date -u \+%G-W%V\)" >> "\$GITHUB_OUTPUT"\n/);
   assert.match(source, /cache-default-branch-only: true/);
   assert.match(source, /pr-mode: false/);
   assert.match(source, /env-vars-to-linter: QODANA_ONLY_DIRECTORY,JAVA_TOOL_OPTIONS/);
