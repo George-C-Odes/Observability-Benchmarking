@@ -166,6 +166,8 @@ ignore:
   - "services/java/helidon/mp/native/src/main/java/io/github/georgecodes/benchmarking/helidon/mp/graalvm/WeldProxyBuildTimeInitFeature.java"
   # Quarkus native-image builder agent; it only runs inside the Oracle GraalVM builder JVM.
   - "services/java/quarkus/native/graalvm-bootstrap-agent/src/main/java/io/github/georgecodes/benchmarking/quarkus/nativebuild/BootstrapIncludeListAgent.java"
+  # Helidon MP native entrypoint; the native-only module has no JVM test harness.
+  - "services/java/helidon/mp/native/src/main/java/io/github/georgecodes/benchmarking/helidon/mp/Bootstrap.java"
   # Framework launchers and the JAX-RS resource-root declaration.
   - "services/java/spring/jvm/netty/src/main/java/io/github/georgecodes/benchmarking/spring/netty/NettyApplication.java"
   - "services/java/spring/jvm/tomcat/src/main/java/io/github/georgecodes/benchmarking/spring/tomcat/TomcatApplication.java"
@@ -189,11 +191,16 @@ ignore:
   - "services/java/quarkus/jvm/src/main/java/io/github/georgecodes/benchmarking/quarkus/infra/metrics/JvmExtrasMetricsConfiguration.java"
   # Build-time checker run directly from Java source.
   - "utils/orchestrator/quality/CompactConstructorJavadocParamCheck.java"
-  # Dashboard build settings and shared type definitions.
+  # Dashboard build/test settings, route entries, boot diagnostics and shared type definitions.
   - "utils/nextjs-dash/next.config.ts"
+  - "utils/nextjs-dash/vitest.config*.mts"
   - "utils/nextjs-dash/app/layout.tsx"
+  - "utils/nextjs-dash/app/page.tsx"
+  - "utils/nextjs-dash/app/components/BootLogger.tsx"
   - "utils/nextjs-dash/lib/loggingTypes.ts"
   - "utils/nextjs-dash/lib/runtimeConfigTypes.ts"
+  # Abstract cache port; it declares methods only.
+  - "services/python/django/gunicorn/common/src/obbench_django_common/application/port/cache_port.py"
 
   # Test sources are classified separately in Sonar.
   - "utils/nextjs-dash/__tests__/**"

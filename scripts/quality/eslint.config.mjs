@@ -28,6 +28,8 @@ export default [
       'scripts/pages/assemble-reports.mjs',
       'scripts/pages/github-reports.mjs',
       'scripts/pages/generate-nextjs-quality-report.mjs',
+      'scripts/pages/generate-codeql-report.mjs',
+      'scripts/pages/generate-go-quality-report.mjs',
     ],
     plugins: { sonarjs },
     rules: {

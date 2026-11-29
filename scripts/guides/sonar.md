@@ -17,6 +17,10 @@ Keep `sonar.coverage.exclusions` in `sonar-project.properties` aligned with the 
 `codecov.yml`. These paths cover duplicate shims, thin framework and tool launchers, static files,
 the PowerShell package bootstrap, the docs navigation script that depends on browser layout, and the
 checker exercised from isolated temporary copies. Tests of the isolated checker still run in CI.
+They also cover the native-only Helidon MP entrypoint, the dashboard's Next.js page entry, boot
+diagnostics logger and Vitest configuration, and the abstract Django cache port. Before adding an
+entry, prefer an in-process test: Node coverage does not follow `spawnSync` children, so CLI-only
+paths need an exported function exercised directly.
 
 The scan job measures Node and Python tooling under `scripts/` and selected tooling elsewhere,
 including the dashboard's coverage gate, direct orchestrator SSE smoke, integration result validation
