@@ -221,7 +221,7 @@ Run only checks relevant to the changed helper. If actionlint is unavailable, us
 
 For Django staging, mount, interpreter/bootstrap, or scan/report lifecycle changes, follow the [local Qodana scan commands](../scripts/guides/scanners.md#qodana-python-reports) and verify fresh coverage, exported HTML/SARIF, sanitized provenance, and container removal. Use an empty results directory at the documented runner/OS temp location. Run Linux checks for symlink behavior skipped on Windows; do not weaken locked installs to make local validation pass. A summary rerun against old SARIF validates only the summary, not the modified scanner. Template edits require a selected render/check and inspection of the generated diff.
 
-For Semgrep findings, prefer removing the flagged construct. When a suppression must stay, follow section 8 of the safety skill, run `npm run check --prefix scripts/quality` (it validates `nosemgrep` layout across tracked sources) and the changed module's formatter check, then confirm locally with the pinned scanner image (PowerShell/Git Bash on Windows needs `MSYS_NO_PATHCONV=1` and `$(pwd -W)`):
+For Semgrep findings, prefer removing the flagged construct. When a suppression must stay, follow section 8 of the safety skill, run `npm run check --prefix scripts/quality` (it validates `nosemgrep` layout across repository sources, skipping generated and dependency directories) and the changed module's formatter check, then confirm locally with the pinned scanner image (PowerShell/Git Bash on Windows needs `MSYS_NO_PATHCONV=1` and `$(pwd -W)`):
 
 ```bash
 image=$(sed -n 's/^FROM //p' .github/actions/semgrep/Dockerfile)

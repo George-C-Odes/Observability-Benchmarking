@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { scriptLinter } from './check.mjs';
@@ -66,6 +69,22 @@ test('nosemgrep pragmas keep a justification, an intact rule list and the flagge
   assert.match(checkSuppressionText(text('// Why.', '// nosemgrep: x.y', '', 'call();'), 'gap.mjs')[0], /flagged code/);
 });
 
-test('every tracked nosemgrep pragma follows the suppression convention', () => {
+test('the suppression walk scans source directories and skips generated ones', () => {
+  const root = mkdtempSync(join(tmpdir(), 'suppressions-'));
+  try {
+    const bad = ['const a = 1;', '// nosemgrep', 'call();'].join('\n');
+    for (const dir of ['scripts/coverage', '.github/workflows', 'node_modules/pkg', 'svc/target', '.venv-apm/lib']) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, 'file.mjs'), bad);
+    }
+    writeFileSync(join(root, 'scripts/coverage/notes.md'), bad);
+    const files = checkSuppressions(root).map((problem) => problem.split(':')[0]);
+    assert.deepEqual(files.toSorted((a, b) => a.localeCompare(b)), ['.github/workflows/file.mjs', 'scripts/coverage/file.mjs']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('every repository nosemgrep pragma follows the suppression convention', () => {
   assert.deepEqual(checkSuppressions(fileURLToPath(new URL('../../', import.meta.url))), []);
 });

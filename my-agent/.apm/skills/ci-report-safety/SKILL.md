@@ -22,7 +22,7 @@ Use for changes to `.github/workflows/**`, HTTP/API request construction (authen
 
 ## 2. Keep command, argument, and path safety separate
 
-- Use a trusted executable and argument vector without a shell. Verify the executable type: Windows batch wrappers can invoke a shell despite `shell=False`. `shutil.which()` locates an executable; it does not make an attacker-controlled `PATH` trustworthy.
+- Use a trusted executable and argument vector without a shell. Verify the executable type: Windows batch wrappers can invoke a shell despite `shell=False`. `shutil.which()` locates an executable; it does not make an attacker-controlled `PATH` trustworthy. Sonar (S4036) flags any `PATH`-resolved command such as `'git'`; when a filesystem API can do the job (for example, walking the tree instead of `git ls-files`), drop the subprocess instead.
 - Shell metacharacters in one argument are not shell injection when the invoked native executable does not interpret a shell. Still inspect option injection, executable substitution, and tool-specific argument semantics. Use fixed operation names, internal identifiers, validation, and option terminators where supported.
 - Do not introduce shell quoting, character-stripping, or `shell=True` as a fix for an argument-vector false positive. Tests should assert argument boundaries and demonstrate the specific attack condition, not merely mock a zero exit status.
 - Treat CLI paths and environment roots according to the real launcher: trusted local/CI configuration is different from remote/LLM input or an elevated process. State the assumption explicitly; do not imply that all CLI/environment values are inherently trusted.

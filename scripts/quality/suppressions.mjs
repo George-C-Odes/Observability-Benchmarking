@@ -1,4 +1,4 @@
-// Structural check for standalone `nosemgrep` pragmas in tracked source files.
+// Structural check for standalone `nosemgrep` pragmas in repository source files.
 //
 // Semgrep honours a pragma only on the finding's first line or the line directly
 // above it. Formatters (google-java-format via Spotless, Ruff, gofmt, oxfmt) may
@@ -8,12 +8,17 @@
 //   <comment justifying the suppression>
 //   <comment marker> nosemgrep[: rule-id[, rule-id]]
 //   <the flagged code line>
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const sourceExtensions = new Set(['.java', '.go', '.py', '.mjs', '.cjs', '.js', '.ts', '.tsx', '.jsx', '.yml', '.yaml', '.sh']);
 const commentMarkers = ['//', '#'];
+// Generated, dependency, and tool-state directories. Walking the tree instead of
+// running `git ls-files` keeps this check free of PATH-resolved subprocesses.
+const skippedDirectories = new Set([
+  '.git', 'node_modules', 'target', 'dist', 'build', 'out', '.next', 'apm_modules',
+  '__pycache__', '.gradle', '.mypy_cache', '.ruff_cache', '.pytest_cache', '.scannerwork',
+]);
 
 function commentBody(line) {
   const trimmed = line.trim();
@@ -56,18 +61,28 @@ export function checkSuppressionText(text, file) {
   return problems;
 }
 
-function trackedSources(root) {
-  const output = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return output.split('\0').filter((file) => {
-    const dot = file.lastIndexOf('.');
-    return dot > file.lastIndexOf('/') && sourceExtensions.has(file.slice(dot));
-  });
+function isSkippedDirectory(name) {
+  return skippedDirectories.has(name) || name.startsWith('.venv') || name === 'venv';
 }
 
-/** Checks every tracked source file under the repository root. */
+function sourceFiles(root, relative = '') {
+  const files = [];
+  for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
+    const path = relative === '' ? entry.name : `${relative}/${entry.name}`;
+    if (entry.isDirectory()) {
+      if (!isSkippedDirectory(entry.name)) files.push(...sourceFiles(root, path));
+    } else if (entry.isFile()) {
+      const dot = entry.name.lastIndexOf('.');
+      if (dot > 0 && sourceExtensions.has(entry.name.slice(dot))) files.push(path);
+    }
+  }
+  return files;
+}
+
+/** Checks every source file under the repository root, skipping generated directories. */
 export function checkSuppressions(root) {
   const problems = [];
-  for (const file of trackedSources(root)) {
+  for (const file of sourceFiles(root)) {
     const text = readFileSync(join(root, file), 'utf8');
     if (text.includes('nosemgrep')) problems.push(...checkSuppressionText(text, file));
   }
