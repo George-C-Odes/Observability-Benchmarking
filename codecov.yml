@@ -164,6 +164,8 @@ ignore:
   - "services/java/helidon/mp/native/src/main/java/io/github/georgecodes/benchmarking/helidon/mp/graalvm/WeldEventPreloaderSubstitution.java"
   - "services/java/helidon/mp/native/src/main/java/io/github/georgecodes/benchmarking/helidon/mp/graalvm/WeldExecutorSubstitution.java"
   - "services/java/helidon/mp/native/src/main/java/io/github/georgecodes/benchmarking/helidon/mp/graalvm/WeldProxyBuildTimeInitFeature.java"
+  # Quarkus native-image builder agent; it only runs inside the Oracle GraalVM builder JVM.
+  - "services/java/quarkus/native/graalvm-bootstrap-agent/src/main/java/io/github/georgecodes/benchmarking/quarkus/nativebuild/BootstrapIncludeListAgent.java"
   # Framework launchers and the JAX-RS resource-root declaration.
   - "services/java/spring/jvm/netty/src/main/java/io/github/georgecodes/benchmarking/spring/netty/NettyApplication.java"
   - "services/java/spring/jvm/tomcat/src/main/java/io/github/georgecodes/benchmarking/spring/tomcat/TomcatApplication.java"
