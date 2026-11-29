@@ -173,19 +173,19 @@ bash ./integration-tests/run-integration-tests.sh
 
 The runner loads and prints framework versions from `compose/.env`:
 
-| Framework       | Version  |
-|-----------------|----------|
-| Spring Boot     | 4.2.0    |
-| Quarkus         | 3.40.1.2 |
-| Micronaut       | 5.2.26   |
-| Helidon SE & MP | 4.5.7    |
-| Spark           | 3.0.5    |
-| Javalin         | 7.3.0    |
-| Dropwizard      | 5.0.2    |
-| Vert.x          | 5.2.3    |
-| Pekko           | 1.4.2    |
-| Go              | 1.27.4   |
-| Django          | 6.1.3    |
+| Framework       | Version |
+|-----------------|---------|
+| Spring Boot     | 4.2.0   |
+| Quarkus         | 4.0.1   |
+| Micronaut       | 5.2.26  |
+| Helidon SE & MP | 4.5.7   |
+| Spark           | 3.0.5   |
+| Javalin         | 7.3.0   |
+| Dropwizard      | 5.0.2   |
+| Vert.x          | 5.2.3   |
+| Pekko           | 1.4.2   |
+| Go              | 1.27.4  |
+| Django          | 6.1.3   |
 
 ## Service Port Mappings
 
