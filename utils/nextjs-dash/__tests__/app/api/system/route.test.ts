@@ -26,4 +26,15 @@ describe('/api/system shared server metadata', () => {
     vi.stubEnv('npm_config_user_agent', 'npm/1.0.0 node/v26 linux x64');
     expect(collectServerSystemInfo().npm).toBe(packageJson.packageManager.slice(4));
   });
+  it('returns a 500 error response when metadata collection fails', async () => {
+    const serverSystemInfo = await import('@/lib/serverSystemInfo');
+    vi.spyOn(serverSystemInfo, 'collectServerSystemInfo').mockImplementationOnce(() => {
+      throw new Error('package metadata unavailable');
+    });
+
+    const res = await GET(new Request('http://localhost/api/system') as never);
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ error: 'Failed to get system info' });
+  });
 });

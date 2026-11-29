@@ -42,8 +42,6 @@ export default defineConfig({
       ],
       exclude: [
         ...sharedCoverageExclude,
-        // This script's before-hydration behavior needs a real browser.
-        'app/components/PreHydrationScript.tsx',
         // Side-effect-only component (returns null). Testing would just
         // mock every dependency; no meaningful assertions possible.
         'app/components/BootLogger.tsx',

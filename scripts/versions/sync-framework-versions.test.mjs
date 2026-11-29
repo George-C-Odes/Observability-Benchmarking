@@ -5,7 +5,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { loadManifestTemplatePaths, parseColonEnv, resolveRepoPath } from '../readmes/render-readmes.mjs';
-import { frameworkVersionKeys, generatedFrameworkPaths, syncPythonDefault, syncSonarPythonVersion } from './sync-framework-versions.mjs';
+import {
+  frameworkVersionKeys, generatedFrameworkPaths, syncFrameworkVersions, syncPythonDefault, syncSonarPythonVersion,
+} from './sync-framework-versions.mjs';
 import { syncNextjsTags } from './sync-nextjs-tags.mjs';
 import { temporaryDirectory } from '../test-helpers.mjs';
 import { dashboardPackageVersions } from './image-tags.mjs';
@@ -173,6 +175,20 @@ test('Next.js tag check verifies Compose, build configurations and rendered docu
   assert.ok(files.includes('.run/[build-img] Next.js Dashboard.run.xml'));
   assert.ok(files.includes('utils/nextjs-dash/README.md'));
   assert.ok(results.every(({ changed }) => !changed));
+});
+
+test('read-only check covers every generated family and finds the checked-in files current', () => {
+  // The CLI test below runs copies in a temporary workspace; this exercises the same
+  // pipeline in-process against the repository, as the framework_versions workflow does.
+  const tracked = generatedFrameworkPaths().map((file) => [file, readFileSync(resolveRepoPath(file), 'utf8')]);
+  const results = syncFrameworkVersions({ check: true });
+  const files = new Set(results.map(({ filePath }) => path.relative(resolveRepoPath('.'), filePath).split(path.sep).join('/')));
+  for (const file of ['utils/orchestrator/pom.xml', '.github/actions/setup-python/action.yml', '.sonarcloud.properties',
+    'README.md', 'services/java/pekko/jvm/pom.xml', 'compose/utils.yml']) {
+    assert.ok(files.has(file), file);
+  }
+  assert.deepEqual(results.filter(({ changed }) => changed).map(({ filePath }) => filePath), []);
+  for (const [file, content] of tracked) assert.equal(readFileSync(resolveRepoPath(file), 'utf8'), content, `check wrote ${file}`);
 });
 
 test('complete CLI relays changed env values, detects drift read-only, and is repeatable', (t) => {

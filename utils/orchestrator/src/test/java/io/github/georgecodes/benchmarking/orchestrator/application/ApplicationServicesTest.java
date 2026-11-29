@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -400,7 +399,7 @@ class ApplicationServicesTest {
   }
 
   private static CommandPolicy commandPolicy(ProjectPathsConfig paths) {
-    Collection<CommandGroupValidator> validators =
+    List<CommandGroupValidator> validators =
         List.of(
             new ComposeCommandValidator(paths),
             new BuildxCommandValidator(paths),
