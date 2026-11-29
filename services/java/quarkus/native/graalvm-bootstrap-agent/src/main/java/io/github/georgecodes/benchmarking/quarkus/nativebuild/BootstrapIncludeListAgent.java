@@ -105,6 +105,22 @@ public final class BootstrapIncludeListAgent {
         System.err.println(LOG_PREFIX + message);
     }
 
+    /**
+     * Logs a patch failure with its cause chain and stack frames through {@link #log(String)}.
+     * The builder JVM has no logging framework yet when the agent runs, so this stays on stderr.
+     */
+    private static void logFailure(String className, Throwable failure) {
+        log("ERROR: failed to patch " + className + ": " + failure);
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t != failure) {
+                log("Caused by: " + t);
+            }
+            for (StackTraceElement frame : t.getStackTrace()) {
+                log("    at " + frame);
+            }
+        }
+    }
+
     private static boolean declaresMethod(ClassModel model, String name) {
         for (MethodModel method : model.methods()) {
             if (method.methodName().equalsString(name)) {
@@ -238,8 +254,7 @@ public final class BootstrapIncludeListAgent {
                 }
             } catch (RuntimeException | LinkageError e) {
                 // The JVM swallows transformer exceptions silently, so report them explicitly.
-                log("ERROR: failed to patch " + className + ": " + e);
-                e.printStackTrace(System.err);
+                logFailure(className, e);
             }
             return null;
         }
