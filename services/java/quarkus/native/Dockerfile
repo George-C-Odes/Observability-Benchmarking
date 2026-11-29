@@ -22,7 +22,10 @@ ENV LANGUAGE='en_US:en'
 ENV QUARKUS_NATIVE_ENABLED=true
 ENV HOME=/home/maven
 ENV MAVEN_OPTS="-Duser.home=${HOME} -Dmaven.repo.local=${HOME}/.m2 -Dmaven.artifact.threads=16"
+# -J-javaagent: backports the builder API that Quarkus 4 calls (registerBuildTime{Indy,Condy}IncludeList),
+# which Mandrel ships but Oracle GraalVM 25.0.x lacks. Builder JVM only; see graalvm-bootstrap-agent/.
 ENV QUARKUS_NATIVE_ADDITIONAL_BUILD_ARGS="\
+-J-javaagent:/workspace/graalvm-bootstrap-agent.jar,\
 -H:+UnlockExperimentalVMOptions,\
 -H:+PreserveFramePointer,\
 -H:-DeleteLocalSymbols,\
@@ -84,6 +87,14 @@ RUN --mount=type=cache,id=maven-m2-${JAVA_RELEASE},target=/home/maven/.m2,uid=10
     ./mvnw -B -q -ntp \
       -Dquarkus.platform.version=${QUARKUS_VERSION}  \
       dependency:go-offline
+
+# Build the native-image builder agent (JDK-only, java.lang.classfile). It never enters the runtime image.
+COPY --link --chown=1000:1000 quarkus/native/graalvm-bootstrap-agent/src /workspace/graalvm-bootstrap-agent/src
+RUN set -eux; \
+    cd /workspace/graalvm-bootstrap-agent; \
+    javac --release ${JAVA_RELEASE} -d classes $(find src -name '*.java'); \
+    printf 'Premain-Class: io.github.georgecodes.benchmarking.quarkus.nativebuild.BootstrapIncludeListAgent\n' > MANIFEST.MF; \
+    jar --create --file /workspace/graalvm-bootstrap-agent.jar --manifest MANIFEST.MF -C classes .
 
 COPY --link --chown=1000:1000 quarkus/jvm/src ./src
 

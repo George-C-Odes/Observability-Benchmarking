@@ -56,7 +56,8 @@ quarkus:
     monitoring:
       - HEAPDUMP
       - JFR
-    native-image-xmx: 9g
+    # Builder JVM heap. Quarkus 4 + G1 + debug info peaks at ~9GB heap / ~12.2GB RSS in stage 8; 9g ran OOM.
+    native-image-xmx: 12g
   otel:
     sdk:
       disabled: true  #Run time
