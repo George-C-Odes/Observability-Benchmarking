@@ -52,6 +52,41 @@ test('the quality gate requires explicit sort comparators without type services'
   }
 });
 
+test('the quality gate rejects RegExp patterns built from function parameters like Semgrep does', async () => {
+  const linter = scriptLinter();
+  const rule = 'local/no-parameter-regexp';
+  const hits = async (code, filePath = 'scripts/new-helper.mjs') => {
+    const [result] = await linter.lintText(code, { filePath });
+    return result.messages.filter((message) => message.ruleId === rule).length;
+  };
+  // The original observability-versions.mjs code that Semgrep flagged on CI.
+  const original = [
+    'function escapeRegExp(value) {',
+    "  return value.replaceAll(/[.*+?^${}()|[\\]\\\\/]/g, '\\\\$&');",
+    '}',
+    'export function imagePattern(image) {',
+    '  return new RegExp(String.raw`^ {4}image: ${escapeRegExp(image)}:(v?)(\\d+\\.\\d+\\.\\d+)\\r?$`, \'gm\');',
+    '}',
+  ].join('\n');
+  assert.equal(await hits(original), 1);
+  assert.equal(await hits(original, 'scripts/versions/observability-versions.mjs'), 1);
+  for (const code of [
+    'export const f = (key) => RegExp(key);',
+    'export function f({ key }) { return new RegExp(`^${key}$`); }',
+    'export function f(key = "a") { return new RegExp(key.trim(), "g"); }',
+    // A pragma for another rule does not acknowledge this one.
+    'export function f(key) {\n  // nosemgrep: some.other.rule\n  return new RegExp(key);\n}',
+  ]) assert.equal(await hits(code), 1, code);
+  for (const code of [
+    'const pin = /^image: (grafana\\/(?:loki|tempo)):(\\d+)$/gm;\nexport const f = (text, image) => [...text.matchAll(pin)].filter((m) => m[1] === image);',
+    'export const f = () => new RegExp("^a$");',
+    'const KEYS = ["A"];\nexport const f = () => KEYS.map((name) => name.length);',
+    'for (const key of ["A"]) new RegExp(`${key}:`);',
+    'export function f(key) {\n  // Fixed table input.\n  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp\n  return new RegExp(key);\n}',
+  ]) assert.equal(await hits(code), 0, code);
+  const [current] = await linter.lintFiles(['scripts/versions/observability-versions.mjs']);
+  assert.equal(current.errorCount, 0, JSON.stringify(current.messages));
+});
 
 test('nosemgrep pragmas keep a justification, an intact rule list and the flagged line', () => {
   const text = (...lines) => lines.join('\n');

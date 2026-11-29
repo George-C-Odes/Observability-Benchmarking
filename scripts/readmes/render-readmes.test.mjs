@@ -10,6 +10,7 @@ import { workflowActionTemplateVariables } from '../ci/workflow-action-versions.
 import { djangoAsgiLock, djangoLockTemplateVariables, readLockedPackageVersion } from '../versions/django-lock-versions.mjs';
 import { imageTemplateVariables } from '../versions/image-tags.mjs';
 import { dockerCliDockerfile, dockerCliTemplateVariables, dockerCliVersionKey, validateDockerCliChange } from '../versions/docker-cli-version.mjs';
+import { observabilityCompose, observabilityTemplateVariables, validateObservabilityChange } from '../versions/observability-versions.mjs';
 
 test('workflow action template variables require consistent, annotated SHA pins', () => {
   const workflow = '.github/workflows/pages.yml';
@@ -32,6 +33,35 @@ test('workflow action template variables require consistent, annotated SHA pins'
   assert.throws(load, /Conflicting download-artifact pins for \.github\/workflows\/pages\.yml/);
   sources.set(workflow, '# uses: ./.github/actions/download-artifact\n');
   assert.throws(load, /Missing download-artifact in \.github\/workflows\/pages\.yml/);
+});
+
+test('Observability versions are read only from the compose/obs.yml image pins', () => {
+  const sha = 'a'.repeat(64);
+  const pins = (alloy = 'v1.10.2', tempo = '3.1.1') => [
+    'services:', '  alloy:', `    image: grafana/alloy:${alloy}`, '  grafana:', '    image: grafana/grafana:13.3.1',
+    '  loki:', `    image: grafana/loki:3.7.10@sha256:${sha}`, '  mimir:', '    image: grafana/mimir:3.2.6',
+    '  pyroscope:', '    image: grafana/pyroscope:2.4.4', '  tempo:', `    image: grafana/tempo:${tempo}`, '',
+  ].join('\r\n');
+  let compose = pins();
+  const load = (keys = new Set(['TEMPO_VERSION'])) => observabilityTemplateVariables(keys, (file) => {
+    assert.equal(file, observabilityCompose);
+    return compose;
+  });
+  assert.deepEqual(load(new Set(['GO_VERSION'])), {});
+  assert.deepEqual(load(), {
+    GRAFANA_VERSION: '13.3.1', LOKI_VERSION: '3.7.10', TEMPO_VERSION: '3.1.1',
+    MIMIR_VERSION: '3.2.6', PYROSCOPE_VERSION: '2.4.4', ALLOY_VERSION: '1.10.2',
+  });
+  for (const invalid of [pins('latest'), pins('v1.10.2', '3.2.0-rc.1'), `${pins()}    image: grafana/tempo:3.1.2\n`, '']) {
+    compose = invalid;
+    assert.throws(load, /Expected one stable grafana\//);
+  }
+  const base = pins();
+  assert.deepEqual(validateObservabilityChange(base, base.replace(sha, 'b'.repeat(64))), []);
+  assert.deepEqual(validateObservabilityChange(base, base.replace('grafana/grafana:13.3.1', `grafana/grafana:13.3.1@sha256:${sha}`)), []);
+  assert.deepEqual(validateObservabilityChange(base, pins('v1.10.3', '3.2.0')), ['TEMPO_VERSION', 'ALLOY_VERSION']);
+  assert.throws(() => validateObservabilityChange(base, pins('1.10.3')), /only observability image versions/);
+  assert.throws(() => validateObservabilityChange(base, pins('v1.10.3').replace('  mimir:', '  mimir2:')), /only observability image versions/);
 });
 
 test('Docker CLI version is read only from the orchestrator image pin', () => {

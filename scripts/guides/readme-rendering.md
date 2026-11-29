@@ -92,7 +92,9 @@ If a placeholder is present in a template but missing from the env data, the scr
 
 A few placeholders are read from repository pins instead of the env: documented GitHub Actions versions come
 from their workflows and wrappers, `{{DOCKER_CLI_VERSION}}` comes from `ARG IMAGE_DOCKER_CLI` in
-`utils/orchestrator/Dockerfile`, and `{{PMD_VERSION}}` comes from `<pmd.version>` in `utils/orchestrator/pom.xml`. Renovate relays updates to these pins as described in [the versions guide](versions.md#renovate-pr-synchronization).
+`utils/orchestrator/Dockerfile`, the observability stack versions (`{{GRAFANA_VERSION}}`, `{{LOKI_VERSION}}`,
+`{{TEMPO_VERSION}}`, `{{MIMIR_VERSION}}`, `{{PYROSCOPE_VERSION}}`, `{{ALLOY_VERSION}}`) come from the image tags in
+`compose/obs.yml`, and `{{PMD_VERSION}}` comes from `<pmd.version>` in `utils/orchestrator/pom.xml`. Renovate relays updates to these pins as described in [the versions guide](versions.md#renovate-pr-synchronization).
 
 ## How to extend this for more README files
 

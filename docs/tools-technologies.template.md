@@ -558,7 +558,7 @@ limits_config:
 
 **Purpose**: Distributed tracing backend
 
-The Compose stack runs Tempo 3.1.1 in monolithic mode with local storage; Kafka is not required.
+The Compose stack runs Tempo {{TEMPO_VERSION}} in monolithic mode with local storage; Kafka is not required.
 TraceQL metrics use the live-store and backend blocks, so the removed `local-blocks`
 metrics-generator processor is not needed. Alloy continues to generate span metrics.
 
@@ -1017,12 +1017,12 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 | **Frontend**      | Library            | React                      | {{REACT_VERSION}}                  | UI rendering layer                                                   |
 | **Frontend**      | Language           | TypeScript                 | {{TYPESCRIPT_VERSION}}                   | Native checker and type-safe dashboard development                   |
 | **Frontend**      | UI Library         | Material UI (MUI)          | {{MUI_VERSION}}                   | Component library and theming                                        |
-| **Observability** | Visualization      | Grafana                    | 13.3.1                  | Metrics, logs, traces dashboards                                     |
-| **Observability** | Logs               | Loki                       | 3.7.10                   | Log aggregation                                                      |
-| **Observability** | Tracing            | Tempo                      | 3.1.1                   | Distributed tracing backend                                          |
-| **Observability** | Metrics            | Mimir                      | 3.2.6                   | Long-term metrics storage                                            |
-| **Observability** | Profiling          | Pyroscope                  | 2.4.4                   | Continuous CPU and memory profiling                                  |
-| **Observability** | Collection         | Grafana Alloy              | 1.10.2                  | Unified telemetry collection pipelines                               |
+| **Observability** | Visualization      | Grafana                    | {{GRAFANA_VERSION}}                  | Metrics, logs, traces dashboards                                     |
+| **Observability** | Logs               | Loki                       | {{LOKI_VERSION}}                   | Log aggregation                                                      |
+| **Observability** | Tracing            | Tempo                      | {{TEMPO_VERSION}}                   | Distributed tracing backend                                          |
+| **Observability** | Metrics            | Mimir                      | {{MIMIR_VERSION}}                   | Long-term metrics storage                                            |
+| **Observability** | Profiling          | Pyroscope                  | {{PYROSCOPE_VERSION}}                   | Continuous CPU and memory profiling                                  |
+| **Observability** | Collection         | Grafana Alloy              | {{ALLOY_VERSION}}                  | Unified telemetry collection pipelines                               |
 | **Telemetry**     | Instrumentation    | OpenTelemetry SDK          | 1.68.0                  | Manual metrics, logs, and traces instrumentation                     |
 | **Telemetry**     | Instrumentation    | OpenTelemetry Distribution | 2.34.0                  | Auto-instrumentation and exporters                                   |
 | **Performance**   | Cache              | Caffeine                   | 3.3.1                   | High-performance in-memory caching (Java)                            |
