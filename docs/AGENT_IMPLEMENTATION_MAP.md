@@ -87,6 +87,8 @@ cd utils/orchestrator
 mvn verify -B
 ```
 
+This includes the Spotless (google-java-format, 100 columns) check, so run it for comment-only edits too. Do not substitute `mvn checkstyle:check`: run directly, it ignores the project's Checkstyle configuration.
+
 ### Work on the Next.js dashboard
 
 Read:
@@ -102,6 +104,7 @@ Conventions:
 - API routes use shared response/error helpers from `lib` where available.
 - Components and hooks already have focused tests; extend the nearest test rather than creating a broad integration test first.
 - Keep control-plane UI work operational and scan-friendly; this is a tool surface, not a marketing page.
+- Request-derived values (for example the `x-request-id` header) never go in a `console.*` format-string position; pass a literal format such as `'%s'` first, as `lib/serverLogger.ts` does.
 
 Validation:
 
@@ -217,6 +220,17 @@ The gate checks production `.mjs` files under `scripts/` for super-linear regex 
 Run only checks relevant to the changed helper. If actionlint is unavailable, use a verified pinned installation or record the blocker; a YAML-only check is not a substitute. Record the validator version and any narrowly justified runner-label exclusion, without suppressing expression/security diagnostics.
 
 For Django staging, mount, interpreter/bootstrap, or scan/report lifecycle changes, follow the [local Qodana scan commands](../scripts/guides/scanners.md#qodana-python-reports) and verify fresh coverage, exported HTML/SARIF, sanitized provenance, and container removal. Use an empty results directory at the documented runner/OS temp location. Run Linux checks for symlink behavior skipped on Windows; do not weaken locked installs to make local validation pass. A summary rerun against old SARIF validates only the summary, not the modified scanner. Template edits require a selected render/check and inspection of the generated diff.
+
+For Semgrep findings, prefer removing the flagged construct. When a suppression must stay, follow section 8 of the safety skill, run `npm run check --prefix scripts/quality` (it validates `nosemgrep` layout across repository sources, skipping generated and dependency directories) and the changed module's formatter check, then confirm locally with the pinned scanner image (PowerShell/Git Bash on Windows needs `MSYS_NO_PATHCONV=1` and `$(pwd -W)`):
+
+```bash
+image=$(sed -n 's/^FROM //p' .github/actions/semgrep/Dockerfile)
+docker run --rm -v "$PWD:/src" -w /src "$image" semgrep scan --metrics=off --disable-version-check \
+  --config r/<rule-id> --json <changed files>                  # expect no results
+# Repeat with --disable-nosem: the finding must reappear, proving the pragma is what hides it.
+```
+
+In-source suppressions do not close GitHub code-scanning alerts, and edited suppressed lines open new PR alerts; list the alerts that will need authorized dismissal.
 
 For scanner/reviewer feedback, read the latest alert and source, reproduce the claim, and distinguish code fixes from authorized per-alert dismissal. Do not disable a rule globally or treat new alert IDs as proof that a prior dismissal failed; see the safety skill for the evidence and authorization requirements.
 

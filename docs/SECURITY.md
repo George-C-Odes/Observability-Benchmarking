@@ -329,7 +329,9 @@ security assessment.
   error annotations. A missing or malformed report (not SARIF 2.1.0, or a run without results or a named
   `tool.driver`) or an incomplete scan (a failed invocation or an error-level scanner notification) also fails; it is
   never shown as clean.
-  Suppress a false positive in source with `nosemgrep` or triage it in Semgrep AppSec Platform.
+  Prefer fixing the flagged code. Suppress a verified false positive in source with a justified `nosemgrep`
+  (layout checked by `npm run check --prefix scripts/quality`) or triage it in Semgrep AppSec Platform. GitHub
+  Code Scanning does not apply the SARIF in-source suppression, so the matching alert still needs a scoped dismissal.
 - The token is supplied only to the scan step. The SARIF report is retained in the `semgrep-results` artifact for
   14 days, including after failures, and is uploaded to GitHub Code Scanning under the `semgrep` category.
 

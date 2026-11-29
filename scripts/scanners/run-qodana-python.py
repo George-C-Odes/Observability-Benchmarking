@@ -163,6 +163,9 @@ def read_scan_output(output: TextIO | None, events: queue.Queue[str | Exception 
 def stream_scan(command: list[str], log: TextIO, timeout: float) -> int:
     """Bound the entire scan, including silent or continuously streaming stdout."""
     # Fixed Docker executable, validated image, argument vector, no shell.
+    # Semgrep python36-compatibility-Popen1/Popen2: encoding/errors need Python 3.6+, and this
+    # helper targets Python 3.13. Both rule IDs exceed the line limit, so this pragma is bare.
+    # nosemgrep
     process = subprocess.Popen(  # noqa: S603
         command,
         stdout=subprocess.PIPE,

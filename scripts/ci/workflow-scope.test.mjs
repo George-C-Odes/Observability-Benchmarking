@@ -46,6 +46,41 @@ test('glob semantics distinguish direct children, nested paths, dots, deletions 
   assert.equal(shouldRun('merge_group', ['services/java/example/Main.java'], source('go_quality')), false);
 });
 
+// Expected matches over a fixed path grid. The table was checked case by case
+// against the regex translation matchesGlob replaced, so it pins the old semantics.
+test('glob matcher keeps the previous glob semantics', () => {
+  const paths = ['', 'a', 'b', 'ab', 'a/b', 'a/c/b', 'a/c/d/b', 'axb', 'a/xb', 'ax/b', 'a/b/c', 'x.java', 'xjava', 'scripts/ci/qodana.mjs', '.github/actions/cache/action.yml', '/a', 'a/'];
+  const expected = [
+    ['**', paths],
+    ['*', ['', 'a', 'b', 'ab', 'axb', 'x.java', 'xjava']],
+    ['?', ['a', 'b']],
+    ['**/*', paths],
+    ['**/a', ['a', '/a']],
+    ['a/**', ['a/b', 'a/c/b', 'a/c/d/b', 'a/xb', 'a/b/c', 'a/']],
+    ['a/**/b', ['a/b', 'a/c/b', 'a/c/d/b']],
+    ['a/**b', ['a/b', 'a/c/b', 'a/c/d/b', 'a/xb']],
+    ['a**/b', ['ab', 'a/b', 'a/c/b', 'a/c/d/b', 'ax/b']],
+    ['*a*', ['a', 'ab', 'axb', 'x.java', 'xjava']],
+    ['a/*/b', ['a/c/b']],
+    ['a?b', ['axb']],
+    ['**/**', paths],
+    ['a/**/**/b', ['a/b', 'a/c/b', 'a/c/d/b']],
+    ['*.java', ['x.java']],
+    ['scripts/**/*qodana*', ['scripts/ci/qodana.mjs']],
+    ['.github/actions/cache/**', ['.github/actions/cache/action.yml']],
+  ];
+  for (const [pattern, matches] of expected) {
+    assert.deepEqual(paths.filter((path) => matchesGlob(path, pattern)), matches, pattern);
+  }
+});
+
+test('repeated wildcards do not backtrack on long non-matching paths', () => {
+  const path = `${'a/'.repeat(400)}${'x'.repeat(400)}`;
+  const started = performance.now();
+  for (const pattern of ['**/**/**/**/**/missing', '*a*a*a*a*a*missing', '**/*x*x*x*x*missing']) assert.equal(matchesGlob(path, pattern), false);
+  assert.ok(performance.now() - started < 2000, 'bounded matching time');
+});
+
 test('every expensive step is scoped while existing job identities and failure evidence remain', () => {
   for (const name of workflows) {
     const workflow = source(name);

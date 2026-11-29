@@ -36,6 +36,12 @@ unsuppressed SARIF result is a finding, whatever the platform policy mode; resul
 (`nosemgrep`) suppressions are counted but do not fail. On pull requests `semgrep ci` reports only findings new
 relative to the merge base, so the gate does too; full scans report all findings.
 
+GitHub Code Scanning does not apply SARIF `inSource` suppressions, so an alert for a `nosemgrep` line stays open
+until it is dismissed, and editing a suppressed line opens a new PR alert. Each standalone pragma needs a justification
+comment directly above it and the flagged code directly below it; `npm run check --prefix scripts/quality` enforces
+this layout across repository sources (generated and dependency directories are skipped), which also catches a
+pragma whose rule list a formatter wrapped onto the next line.
+
 The scan excludes the registry rule `renovate-missing-minimum-release-age` with `--exclude-rule` in
 `.github/actions/semgrep/action.yml`, because `renovate.json` has no comments for `nosemgrep`. That rule checks each
 `packageRules` entry in isolation and wants at least 7 days. Renovate merges every matching entry in order, so the

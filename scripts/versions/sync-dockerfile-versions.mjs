@@ -24,6 +24,8 @@ export function syncDockerfileContent(content, key, version) {
   if (!/^[A-Z][A-Z0-9_]*_VERSION$/.test(key)) throw new Error(`Invalid version argument: ${key}`);
   readLiteralVersion({ [key]: version }, key);
   // Match complete ARG defaults, leaving comments, bare stage redeclarations and other pins intact.
+  // key is validated above as ^[A-Z][A-Z0-9_]*_VERSION$, so it has no regex metacharacters.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const pattern = new RegExp(`^([\\t ]*ARG[\\t ]+${key}[\\t ]*=[\\t ]*)([^\\t \\r\\n#]+)([\\t ]*(?:#[^\\r\\n]*)?\\r?)$`, 'gmi');
   const declarations = [...content.matchAll(pattern)];
   if (declarations.length !== 1) {

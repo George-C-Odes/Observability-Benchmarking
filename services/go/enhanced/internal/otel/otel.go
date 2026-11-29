@@ -270,6 +270,9 @@ func grpcTarget(isURL bool, endpoint string) (string, error) {
 func newOTLPConn(target string, insecure bool) (*grpc.ClientConn, error) {
 	dialOpts := make([]grpc.DialOption, 0, 2)
 	if insecure {
+		// Opt-in plaintext via OTEL_EXPORTER_OTLP_INSECURE for the collector on the private compose
+		// network, matching the other benchmark services; setting it to false selects TLS 1.2+ below.
+		// nosemgrep: go.grpc.tls.grpc-client-new-insecure-connection.grpc-client-new-insecure-connection
 		dialOpts = append(dialOpts, grpc.WithTransportCredentials(grpcinsecure.NewCredentials()))
 	} else {
 		dialOpts = append(dialOpts, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{

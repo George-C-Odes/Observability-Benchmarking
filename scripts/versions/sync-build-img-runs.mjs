@@ -8,6 +8,8 @@ import { finishSync, readLiteralVersion, readSyncFile, runSyncCli } from './sync
 const versionNotice = '  <!-- Versions: compose/.env; refresh with node scripts/versions/sync-build-img-runs.mjs -->';
 
 function findOption(xml, name) {
+  // Callers pass only the literal option names imageTag, name and value.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const options = [...xml.matchAll(new RegExp(`<option\\s+name="${name}"[^>]*\\/>`, 'g'))];
   if (options.length !== 1) {
     throw new Error(`Expected exactly one ${name} option, found ${options.length}`);

@@ -222,6 +222,7 @@ export function gitBlobSha(content) {
   // This is Git change detection, not password hashing, signing or authentication;
   // PR identity, repository scope and file modes are validated independently.
   // Do not reuse this helper for security-sensitive digests or disable S4790 globally.
+  // nosemgrep: javascript.node-stdlib.cryptography.crypto-weak-algorithm.crypto-weak-algorithm
   return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'); // NOSONAR - S4790: required Git blob-ID compatibility; rationale above.
 }
 

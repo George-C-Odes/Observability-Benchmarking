@@ -509,6 +509,8 @@ test('APM relay publishes only the generated lockfile and a repeat publication i
     return { sha: 'f'.repeat(40) };
   });
   await prepareApm();
+  // headSha is a fixture hex SHA.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   assert.match(readFileSync(output, 'utf8'), new RegExp(`apm_version=0\\.38\\.1\\nhead_sha=${state.headSha}\\n`));
   await publish('synthetic-test-token');
   assert.deepEqual(writes.map(({ route }) => route), ['git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/renovate%2Fframework']);
