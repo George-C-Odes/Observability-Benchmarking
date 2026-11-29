@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { temporaryDirectory } from '../test-helpers.mjs';
 import {
-  buildCodeqlReport, generateCodeqlReport, orderLanguages, parseBuildWarnings, readSarifInputs,
+  buildCodeqlReport, generateCodeqlReport, orderLanguages, parseBuildWarnings, parseSarif, readSarifInputs,
 } from './generate-codeql-report.mjs';
 
 const result = (ruleId, level, uri, startLine, text = 'message') => ({
@@ -70,6 +70,25 @@ test('reads per-language SARIF directories and keeps valid results when one file
   assert.equal(sarif.parseFailCount, 1);
   assert.deepEqual(sarif.entries.map(({ language, file }) => [language, file]), [['python', 'a.sarif']]);
   assert.match(sarif.warnings.at(-1), /could not parse .*b\.sarif/);
+});
+
+test('SARIF documents without a runs array are parse failures, never clean languages', (t) => {
+  for (const raw of ['', 'null', '[]', '{}', '{"runs":null}', '{"runs":{}}', '"sarif"']) {
+    assert.throws(() => parseSarif(raw), undefined, raw);
+  }
+  assert.deepEqual(parseSarif('{"runs":[]}'), { runs: [] });
+
+  const root = temporaryDirectory(t, 'codeql-report-');
+  writeFiles(root, {
+    '.codeql-sarif/codeql-sarif-go/null.sarif': 'null',
+    '.codeql-sarif/codeql-sarif-python/empty.sarif': '{}',
+  });
+  const sarif = readSarifInputs(root);
+  assert.equal(sarif.parseFailCount, 2);
+  assert.deepEqual(sarif.entries, []);
+  const { summary } = build(sarif);
+  assert.equal(summary.overallPass, false);
+  assert.equal(summary.label, 'Parse Error');
 });
 
 test('normalizes build-warning counts from inconsistent producers', () => {

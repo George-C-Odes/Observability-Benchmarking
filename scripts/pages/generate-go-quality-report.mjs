@@ -29,17 +29,26 @@ import {
 
 const INPUT_FILE = 'golangci-lint-report.json';
 
+function lintIssues(report) {
+  if (report === null || typeof report !== 'object' || Array.isArray(report)) {
+    throw new TypeError('expected a JSON object');
+  }
+  // Older golangci-lint releases print "Issues": null for a clean run.
+  if (report.Issues === undefined || report.Issues === null) return [];
+  if (!Array.isArray(report.Issues)) throw new TypeError('expected Issues to be an array');
+  return report.Issues;
+}
+
 /**
- * Parses golangci-lint JSON. A missing or corrupt report is tracked so it
- * cannot produce a false "Pass" on the hosted HTML page.
+ * Parses golangci-lint JSON. A missing, empty, corrupt or non-object report is
+ * tracked so it cannot produce a false "Pass" on the hosted HTML page.
  *
  * @param {string|null} raw report text, or null when the file is absent
  */
 export function parseLintReport(raw) {
   if (raw === null) return { issues: [], inputMissing: true, parseFailed: false };
   try {
-    const report = raw ? JSON.parse(raw) : {};
-    return { issues: report?.Issues || [], inputMissing: false, parseFailed: false };
+    return { issues: lintIssues(JSON.parse(raw)), inputMissing: false, parseFailed: false };
   } catch (err) {
     return { issues: [], inputMissing: false, parseFailed: true, parseError: err.message };
   }

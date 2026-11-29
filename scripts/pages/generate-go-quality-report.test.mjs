@@ -19,12 +19,22 @@ test('missing, corrupt, or issue-bearing lint output can never render as a pass'
     assert.match(html, /card-value status-fail/);
     assert.doesNotMatch(html, /card-value status-pass/);
   }
-  assert.equal(parseLintReport('{').parseFailed, true);
-  assert.equal(parseLintReport('null').parseFailed, false, 'A JSON null report has no issues rather than crashing');
 });
 
-test('valid clean output passes, including an empty file and a report without Issues', () => {
-  for (const raw of ['', '{}', '{"Issues":[]}', '{"Issues":null}']) {
+test('empty, non-object, or malformed-Issues documents are parse errors, not clean runs', () => {
+  for (const raw of ['', '   ', '{', 'null', '[]', '0', '"report"', 'true', '{"Issues":{}}', '{"Issues":"none"}']) {
+    const parsed = parseLintReport(raw);
+    assert.equal(parsed.parseFailed, true, raw);
+    assert.deepEqual(parsed.issues, [], raw);
+    const { html, summary } = build(raw);
+    assert.equal(summary.overallPass, false, raw);
+    assert.equal(summary.label, 'Parse Error', raw);
+    assert.doesNotMatch(html, /card-value status-pass/, raw);
+  }
+});
+
+test('valid clean output passes, including a report without Issues or with the legacy null list', () => {
+  for (const raw of ['{}', '{"Issues":[]}', '{"Issues":null}']) {
     const { html, summary } = build(raw);
     assert.equal(summary.overallPass, true, raw);
     assert.equal(summary.label, 'Pass');

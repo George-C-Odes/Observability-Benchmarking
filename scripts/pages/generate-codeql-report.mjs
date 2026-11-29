@@ -37,6 +37,15 @@ const plural = (count) => (count === 1 ? '' : 's');
 // 1. Inputs
 // ---------------------------------------------------------------------------
 
+/** Parses one SARIF log; anything without a `runs` array cannot prove a clean analysis. */
+export function parseSarif(raw) {
+  const sarif = JSON.parse(raw);
+  if (sarif === null || typeof sarif !== 'object' || Array.isArray(sarif) || !Array.isArray(sarif.runs)) {
+    throw new TypeError('expected a SARIF object with a runs array');
+  }
+  return sarif;
+}
+
 function sarifSubdirectories(sarifInputDir) {
   return readdirSync(sarifInputDir).filter((d) => {
     const full = join(sarifInputDir, d);
@@ -70,7 +79,7 @@ export function readSarifInputs(rootDir) {
     for (const file of readdirSync(dirPath).filter((f) => f.endsWith('.sarif'))) {
       const filePath = join(dirPath, file);
       try {
-        result.entries.push({ language, sarif: JSON.parse(readFileSync(filePath, 'utf-8')), file });
+        result.entries.push({ language, sarif: parseSarif(readFileSync(filePath, 'utf-8')), file });
       } catch (err) {
         result.parseFailCount++;
         result.warnings.push(`could not parse ${filePath}: ${errorMessage(err)}`);
