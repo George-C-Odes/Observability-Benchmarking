@@ -20,6 +20,7 @@ on:
       - 'scripts/pages/generate-codeql-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
       - 'scripts/ci/codeql-bundle*.mjs'
+      - 'scripts/ci/codeql-java-reactor*.mjs'
       - '.github/workflows/codeql.yml'
       - '.github/actions/setup-java/**'
       - '.github/actions/setup-go/**'
@@ -42,6 +43,7 @@ on:
       - 'scripts/pages/generate-codeql-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
       - 'scripts/ci/codeql-bundle*.mjs'
+      - 'scripts/ci/codeql-java-reactor*.mjs'
       - '.github/workflows/codeql.yml'
       - '.github/actions/setup-java/**'
       - '.github/actions/setup-go/**'
@@ -169,8 +171,9 @@ jobs:
       #   very slow, resource-heavy, and duplicate the source of their
       #   JVM counterparts (CodeQL already sees that code).
       # • Two-phase build:
-      #   1. Compile with -Dcheckstyle.skip=true so CodeQL extraction
-      #      always succeeds regardless of style violations.
+      #   1. Compile all modules in one parallel reactor (-T 1C) with
+      #      -Dcheckstyle.skip=true so CodeQL extraction always succeeds
+      #      regardless of style violations.
       #   2. Run checkstyle:check separately; violations are logged as
       #      workflow warnings and the result is captured in a step
       #      output.  A later step (after SARIF upload) fails the job
@@ -198,16 +201,15 @@ jobs:
           printf '  • %s\n' "${build_modules[@]}"
 
           # ── Phase 1: Compile (module quality skipped for reliable CodeQL extraction) ──
-          for mod_dir in "${build_modules[@]}"; do
-            echo "::group::Compiling $mod_dir"
-            if [[ "$mod_dir" == "utils/orchestrator" ]]; then
-              mvn -f "$mod_dir/pom.xml" compile -DskipTests -B -q -P!quality
-            else
-              mvn -f "$mod_dir/pom.xml" compile -DskipTests -B -q \
-                -Dcheckstyle.skip=true
-            fi
-            echo "::endgroup::"
-          done
+          # One parallel reactor over the same inventory replaces 12 sequential
+          # Maven invocations. The generated aggregator also merges each module's
+          # .mvn/jvm.config and maven.config, which a reactor would otherwise ignore.
+          # -P!quality affects only the orchestrator; checkstyle.skip only services.
+          reactor_pom="$(node scripts/ci/codeql-java-reactor.mjs "$RUNNER_TEMP/codeql-java-reactor")"
+          echo "::group::Compiling ${#build_modules[@]} JVM modules in one reactor"
+          mvn -f "$reactor_pom" -T 1C compile -DskipTests -B -q \
+            -Dcheckstyle.skip=true '-P!quality'
+          echo "::endgroup::"
 
           # ── Phase 2: Java quality validation (non-blocking) ──
           # Violations are logged as workflow warnings. A JSON summary is

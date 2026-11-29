@@ -90,8 +90,16 @@ test('fresh Java databases compile all JVM services plus the orchestrator, exclu
   assert.ok(existsSync(join(root, 'utils/orchestrator/pom.xml')));
   assert.deepEqual(declared.sort(), [...expected, 'utils/orchestrator'].sort());
   assert.equal((build.match(/mapfile -t build_modules/g) || []).length, 1, 'Do not narrow the registry by changed paths');
-  assert.equal(build.split('for mod_dir in "${build_modules[@]}"; do').length - 1, 2);
-  assert.match(build, /mvn -f "\$mod_dir\/pom\.xml" compile/);
+  // Compilation is one parallel reactor generated from the same inventory; Checkstyle
+  // remains a per-module loop so its warnings JSON keeps module identities.
+  assert.match(build, /reactor_pom="\$\(node scripts\/ci\/codeql-java-reactor\.mjs "\$RUNNER_TEMP\/codeql-java-reactor"\)"/);
+  assert.match(build, /mvn -f "\$reactor_pom" -T 1C compile -DskipTests -B -q \\\n +-Dcheckstyle\.skip=true '-P!quality'\n/);
+  assert.equal((build.match(/ compile /g) || []).length, 1, 'Compile every module once, in the reactor');
+  assert.equal(build.split('for mod_dir in "${build_modules[@]}"; do').length - 1, 1);
+  assert.match(build, /quality_cmd=\(mvn -f "\$mod_dir\/pom\.xml" checkstyle:check -B\)/);
+  for (const paths of workflow.split(/^ {2}(?:pull_request|push):\n/m).slice(1, 3)) {
+    assert.ok(paths.includes("- 'scripts/ci/codeql-java-reactor*.mjs'"), 'Reactor changes must trigger CodeQL');
+  }
 });
 
 test('CodeQL keeps its language category and per-language SARIF artifacts', () => {

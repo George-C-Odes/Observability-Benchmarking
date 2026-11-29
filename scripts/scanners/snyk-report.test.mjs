@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { renderScanReport, summarizeSarif } from './snyk-report.mjs';
@@ -127,4 +128,15 @@ test('invalid SARIF and unknown modes are rejected rather than shown as zero iss
     assert.throws(() => summarizeSarif(sarif), /SARIF/);
   }
   assert.throws(() => renderScanReport('invalid', 'clean', 0), /Unknown Snyk report mode/);
+});
+
+test('reports name the diagnostics artifact uploaded by their own workflow job', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/snyk-security.yml', import.meta.url), 'utf8');
+  for (const [mode, artifact] of [['code', 'snyk-results-code'], ['test', 'snyk-results-open-source'],
+    ['monitor', 'snyk-results-open-source']]) {
+    const { summary, annotation } = renderScanReport(mode, 'error', 2);
+    assert.ok(summary.includes(`**${artifact}** artifact`), mode);
+    assert.ok(annotation.includes(`the ${artifact} artifact`), mode);
+    assert.ok(workflow.includes(`name: ${artifact}\n`), `${artifact} must be uploaded by the workflow`);
+  }
 });

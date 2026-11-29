@@ -225,3 +225,72 @@ user's approval, since it affects shared repository state.
    must keep running.
 
 **Follow-ups:** Re-measure PR-ref cache usage before Phase 3.4. Phase 2 is next.
+
+### 2026-11-30 — Phase 2 complete (critical-path reduction)
+
+**Branch / PR:** `opt_ci`, PR #601 (Phase 1 already committed there as `76d2f952`).
+
+**Files changed:** `.github/workflows/snyk-security.yml`, `.github/workflows/codeql.yml`,
+`.github/workflows/workflow_quality.yml`, `scripts/ci/codeql-java-reactor.mjs` (new),
+`scripts/ci/codeql-java-reactor.test.mjs` (new), `scripts/pages/codeql-workflow.test.mjs`,
+`scripts/scanners/snyk-report.mjs`, `scripts/scanners/snyk-report.test.mjs`,
+`scripts/scanners/snyk-scan.test.mjs`, `docs/SECURITY.template.md` (+ rendered
+`docs/SECURITY.md`), `.github/AUTOMATION.md`.
+
+**Done:**
+- 2.1 Snyk now has three jobs: `code` ("Snyk Code": checkout, CLI, Node, code scan, SARIF
+  `snyk-code`, artifact `snyk-results-code`; no JDK/Python/Go/pip), `open-source`
+  ("Snyk Open Source": toolchains, Python install, test, main-only monitor, SARIF
+  `snyk-open-source`, artifact `snyk-results-open-source`), and `snyk` ("Snyk Security
+  Scan"): `needs: [code, open-source]`, `if: always() && !cancelled()`, `permissions: {}`,
+  no checkout and no token. It runs the existing gate script unchanged, with the scan
+  results and step outcomes passed in as job outputs. If a scan job fails before its scan
+  step, its outputs are empty, so the gate blocks (fail-closed, as before). `SNYK_TOKEN`
+  is still step-scoped. Report messages now name the artifact for each scan mode.
+- 2.2 CodeQL Java compilation is now one `mvn -f "$reactor_pom" -T 1C compile -DskipTests
+  -B -q -Dcheckstyle.skip=true '-P!quality'` call. `codeql-java-reactor.mjs` generates the
+  aggregator in `$RUNNER_TEMP/codeql-java-reactor` from the existing coverage inventory.
+  It writes only `pom.xml` and `.mvn/{jvm,maven}.config`, refuses linked targets, and
+  merges each module's `.mvn/jvm.config` and `maven.config` in first-seen order (seven
+  modules have JVM flags, two set `-Dquarkus.analytics.disabled=true`; a reactor reads
+  only the aggregator's `.mvn`). CodeQL path filters and the Workflow Quality test list
+  now include the new script. No module has a `<parent>` or root-relative paths, and
+  coordinates are unique, so the reactor does not change how any module is modeled.
+
+**Deliberately not done:** Checkstyle stays a per-module loop (~28 s on hosted runners).
+Its `configLocation` values are relative paths resolved per module, and the loop
+produces the per-module warnings JSON that the CodeQL Pages report consumes. Converting
+it would add risk for little gain.
+
+**Local evidence (Windows, Maven 3.10.2, JDK 25, warm `~/.m2`, clean temporary git worktree):**
+- Current sequential loop from a fresh checkout: **235 s**. Reactor from a fresh checkout: **53 s**.
+- Per-module `.class` counts were identical between the two builds for all 12 modules
+  (including Micronaut/Quarkus annotation-processor output).
+- This was a plain compile without CodeQL tracing; the hosted speedup and extraction are unverified.
+
+**Validation (run locally):**
+- Workflow Quality test command (now 189 tests): 186 pass, 0 fail, 3 skipped (the same
+  existing Windows symlink ×2 and `DOCS_SITE_DIR` cases).
+- Sonar tooling-coverage JS globs plus the CodeQL/Pages tests: 405/406 pass, 1 skipped, 0 fail.
+- Snyk scan/report tests 39/39, including the Bash gate regression over all result/outcome cases.
+- actionlint 1.7.12 + ShellCheck 0.11.0 (Docker): exit 0. zizmor 1.32.0 offline medium:
+  no findings (ignored/suppressed counts +2 each from the duplicated scanner-job permission comments).
+- `npm run check --prefix scripts/quality`: exit 0; `npm test --prefix scripts/quality`: 8/8.
+- `node scripts/readmes/render-readmes.mjs` rendered only `docs/SECURITY.md`; `git diff --check` clean.
+
+**Check-name changes:** added `Snyk Code` and `Snyk Open Source`. `Snyk Security Scan` is
+kept (now the gate job) and is the only Snyk check that should be required.
+Artifact `snyk-results` is replaced by `snyk-results-code` and `snyk-results-open-source`
+(nothing in Pages or scripts downloads it).
+
+**Hosted evidence still required (on PR #601):**
+1. Snyk wall time (expected ~150 s, previously 298 s); both SARIF categories still appear
+   in Code Scanning; the gate summary table is populated from job outputs.
+2. A token-less run (e.g. a fork or Dependabot PR): all three jobs succeed and the gate
+   reports "skipped".
+3. CodeQL `Analyze (java-kotlin)`: `Build Java modules` duration (previously 167 s) and
+   total job time (previously 245 s); the Java SARIF and database cover every module.
+   Compare the extracted Java file count, or SARIF `artifacts`, with run 46303619531.
+4. CodeQL's `codeql-build-warnings.json` still lists 11 checked modules.
+
+**Follow-ups:** Phase 3 next (Pages collection, scope plumbing, nested concurrency, PR-ref cache re-measure).
