@@ -5,6 +5,7 @@ import io.smallrye.mutiny.infrastructure.Infrastructure;
 import io.smallrye.mutiny.unchecked.Unchecked;
 import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.http.HttpMethod;
+import io.vertx.core.http.PoolOptions;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.core.net.SocketAddress;
 import io.vertx.ext.web.client.WebClientOptions;
@@ -41,7 +42,6 @@ public class VertxHealthProbeClient implements HealthProbeClient {
         new HttpClientOptions()
             .setKeepAlive(false)
             .setConnectTimeout(3000)
-            .setMaxPoolSize(32)
             .setIdleTimeout(2)
             .setIdleTimeoutUnit(TimeUnit.SECONDS);
 
@@ -50,7 +50,10 @@ public class VertxHealthProbeClient implements HealthProbeClient {
             .setFollowRedirects(true)
             .setUserAgent("orchestrator-health/1.0");
 
-    this.client = WebClient.create(vertx, webClientOptions);
+    // Vert.x 5 moved connection pool sizing from HttpClientOptions to PoolOptions.
+    PoolOptions poolOptions = new PoolOptions().setHttp1MaxSize(32);
+
+    this.client = WebClient.create(vertx, webClientOptions, poolOptions);
   }
 
   /**
@@ -107,13 +110,13 @@ public class VertxHealthProbeClient implements HealthProbeClient {
     return resolveServerAddress(host, requestPort)
         .map(serverAddress ->
             new RequestOptions()
+                .setMethod(HttpMethod.GET)
                 .setServer(serverAddress)
                 .setHost(host)
                 .setPort(requestPort)
                 .setURI(requestPath)
                 .setSsl(requestSsl))
-        .flatMap(requestOptions ->
-            client.request(HttpMethod.GET, requestOptions).timeout(timeoutMs).send())
+        .flatMap(requestOptions -> client.request(requestOptions).timeout(timeoutMs).send())
         .map(resp -> toServiceHealth(endpoint, start, resp.statusCode(), resp.bodyAsString()))
         .onFailure()
         .recoverWithItem(ex -> failedServiceHealth(endpoint, start, ex));
