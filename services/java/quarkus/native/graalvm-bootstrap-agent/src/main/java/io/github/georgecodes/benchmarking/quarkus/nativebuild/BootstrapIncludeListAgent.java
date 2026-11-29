@@ -106,18 +106,14 @@ public final class BootstrapIncludeListAgent {
     }
 
     /**
-     * Logs a patch failure with its cause chain and stack frames through {@link #log(String)}.
-     * The builder JVM has no logging framework yet when the agent runs, so this stays on stderr.
+     * Logs a patch failure and its cause chain (type and message only) through {@link #log(String)}.
+     * The failing class name plus the exception messages pinpoint the incompatible GraalVM internal;
+     * stack frames would only show the agent and ClassFile API internals.
      */
     private static void logFailure(String className, Throwable failure) {
         log("ERROR: failed to patch " + className + ": " + failure);
-        for (Throwable t = failure; t != null; t = t.getCause()) {
-            if (t != failure) {
-                log("Caused by: " + t);
-            }
-            for (StackTraceElement frame : t.getStackTrace()) {
-                log("    at " + frame);
-            }
+        for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+            log("Caused by: " + cause);
         }
     }
 
