@@ -7,10 +7,6 @@ on:
         required: false
   workflow_dispatch:
 
-concurrency:
-  group: java_coverage-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 permissions:
   contents: read
 
@@ -46,16 +42,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
-
-      - name: Select merge group scope
-        id: scope
-        uses: ./.github/actions/workflow-scope
-        with:
-          workflow: java_coverage.yml
 
       - name: Set up JDK 25
-        if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup-java
         with:
           distribution: temurin
@@ -65,28 +53,27 @@ jobs:
             ${{ matrix.module_dir }}/pom.xml
 
       - name: Set up Node for orchestrator smoke tests
-        if: (matrix.name == 'orchestrator') && steps.scope.outputs.run == 'true'
+        if: matrix.name == 'orchestrator'
         uses: ./.github/actions/setup-node
 
       - name: Test orchestrator smoke request boundaries
-        if: (matrix.name == 'orchestrator') && steps.scope.outputs.run == 'true'
+        if: matrix.name == 'orchestrator'
         run: node --test utils/orchestrator/scripts/direct-sse-smoke.test.mjs
 
       - name: Run tests with coverage
-        if: steps.scope.outputs.run == 'true'
         id: build
         working-directory: ${{ matrix.module_dir }}
         run: mvn verify -B -q -Dcheckstyle.skip=true
 
       # ── Parse JaCoCo XML and write GitHub Step Summary ──
       - name: Enforce module coverage thresholds
-        if: (always() && !cancelled()) && steps.scope.outputs.run == 'true'
+        if: always() && !cancelled()
         env:
           MODULE_NAME: ${{ matrix.name }}
         run: python3 "$GITHUB_WORKSPACE/scripts/coverage/coverage_gate.py" "$MODULE_NAME"
 
       - name: Generate coverage summary
-        if: (always() && !cancelled()) && steps.scope.outputs.run == 'true'
+        if: always() && !cancelled()
         env:
           MODULE_NAME: ${{ matrix.name }}
           MODULE_DIR: ${{ matrix.module_dir }}
@@ -94,7 +81,7 @@ jobs:
         run: python3 "$GITHUB_WORKSPACE/scripts/coverage/coverage_summary.py" java
 
       - name: Upload coverage report
-        if: (always() && !cancelled()) && steps.scope.outputs.run == 'true'
+        if: always() && !cancelled()
         uses: ./.github/actions/upload-artifact
         with:
           name: coverage-java-${{ matrix.name }}
@@ -120,7 +107,7 @@ jobs:
       # the `token:` input and add `permissions: id-token: write` to
       # this workflow.
       - name: Upload to Codecov
-        if: (always() && !cancelled() && hashFiles(format('{0}/target/site/jacoco/jacoco.xml', matrix.module_dir)) != '') && steps.scope.outputs.run == 'true'
+        if: always() && !cancelled() && hashFiles(format('{0}/target/site/jacoco/jacoco.xml', matrix.module_dir)) != ''
         uses: ./.github/actions/codecov-upload
         with:
           files: ${{ matrix.module_dir }}/target/site/jacoco/jacoco.xml
@@ -129,18 +116,15 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Collect Java analysis libraries
-        if: steps.scope.outputs.run == 'true'
         working-directory: ${{ matrix.module_dir }}
         run: mvn -B -q org.apache.maven.plugins:maven-dependency-plugin:3.11.0:copy-dependencies -DoutputDirectory=target/sonar-libraries
 
       - name: Stage Sonar coverage inputs
-        if: steps.scope.outputs.run == 'true'
         env:
           MODULE_NAME: ${{ matrix.name }}
         run: node "$GITHUB_WORKSPACE/scripts/coverage/sonar-coverage.mjs" stage "$MODULE_NAME"
 
       - name: Upload Sonar coverage inputs
-        if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/upload-artifact
         with:
           name: sonar-inputs-${{ matrix.name }}

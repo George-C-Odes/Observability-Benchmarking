@@ -325,3 +325,93 @@ exit 0. actionlint 1.7.12 exit 0. zizmor: no findings. `git diff --check` clean.
 **Hosted evidence still required:** a fresh SonarQube Cloud PR analysis must show the three
 issues closed. Passing local tests do not clear the Sonar alerts. All earlier Phase 2 hosted
 checks still apply.
+
+### 2026-11-30 — Phase 2 hosted verification (PR #602, head `b7e5efce`)
+
+All checks passed, including SonarCloud Code Analysis. The three path-traversal issues
+are closed by the fixed-output refactor.
+- **Snyk** (run 46317914049): Code 37 s and Open Source 118 s in parallel, gate 3 s. Wall
+  time is about 121 s, down from 298 s. Both SARIF categories still upload.
+- **CodeQL Java** (run 46317913993): job 247 s (was 245 s). `Build Java modules` 158 s (was
+  167 s). The reactor compile took **119 s versus about 138 s** for the old 12 per-module
+  compiles, a ~19 s saving rather than the 60–90 s the plan predicted. Cause: the
+  hosted runner reports `CODEQL_EXTRACTOR_JAVA_THREADS: 4` on 4 CPUs, so each module's
+  extraction already saturated the runner. Parallel modules mostly contend for the same
+  cores, and the saving is per-invocation Maven/JVM startup. The local 4.4× speedup was
+  measured without CodeQL tracing and does not transfer. Change kept: it is faster and simpler.
+- **Extraction equivalence:** Java SARIF from run 46303619531 (before) and 46317913993
+  (after) lists the same 168 artifact URIs (diff empty), 6,835 Java lines of code, and the
+  same per-module file counts for all 12 modules. `codeql-build-warnings.json` reports
+  `modulesChecked: 11`, `modulesFailed: 0`.
+- **Phase 1 follow-up:** main now saves Qodana caches as `…-2026-W48` for both scopes.
+  Cache usage is 10.7 GB (68 entries) because ~4.8 GB of pre-change per-SHA Qodana entries
+  remain until LRU or 7-day-idle eviction.
+
+### 2026-11-30 — Phase 3 complete (job count and dead plumbing)
+
+**Decision input:** the user does not plan to use GitHub's merge queue (zero `merge_group`
+runs in history), so 3.2 was widened from the four reusable workflows to every workflow.
+
+**Files changed:** `.github/workflows/{java_coverage,go_coverage,django_python_coverage,nextjs_dash_quality,go_quality,django_python_quality,pmd,pages,workflow_quality}.yml`;
+deleted `.github/actions/workflow-scope/action.yml`, `scripts/ci/workflow-scope.mjs`,
+`scripts/ci/workflow-scope.test.mjs`; changed `scripts/pages/github-reports.mjs`,
+`scripts/pages/assemble-reports.test.mjs`, `scripts/ci/workflow-policy.test.mjs`,
+`scripts/ci/github-actions.test.mjs`, `scripts/README.md`, `.github/AUTOMATION.md`.
+
+**Done:**
+- 3.1 **Pages collection: 12 → 6 jobs (Pages run 16 → 10 jobs).** The matrix is now
+  per producer only (`Collect <id>`). Each job stages live and then stage. Each scope has
+  its own `source_<scope>` lookup, `download[_second]_<scope>` steps, `.collected-<scope>/`
+  directory, `finish` record and `collection-<scope>-<id>` artifact, so the assembler is
+  unchanged. `github-reports.mjs` gained `collectionDirectory(scope)`, which returns only
+  the literals `.collected-live` or `.collected-stage` after validation, and `finishReport`,
+  which requires `REPORT_SCOPE` and rejects a `source.json` from the other scope. Job
+  timeout went from 10 to 15 minutes because each job now runs two lookups, each bounded
+  at 240 s. `max-parallel: 5` is kept. The trusted-main checkout, revision check,
+  NOSONAR-reviewed checkout lines, pinned digest-verifying download action and
+  artifact-as-data handling are all unchanged.
+  - **Plan amendment:** the plan's "~5 jobs" target was rejected. One download step can't
+    loop over producers in YAML, so going further would mean replacing the pinned
+    `download-artifact` action with a custom downloader inside a privileged `workflow_run`
+    workflow. That is not worth a few runner slots.
+- 3.2 **Merge-queue scope routing removed everywhere.** The `Select merge group scope`
+  steps (8, across 7 workflows), the merge-group `fetch-depth` expressions, 91
+  `steps.scope.outputs.run` references (rewritten conditions keep their original logic;
+  conditions starting with `!` keep parentheses for YAML), scope-only trigger paths, the
+  dashboard `scope` output and its `Dashboard Coverage` guard (that evidence check now
+  always runs, which is stricter) are all gone, along with the action, script and its test.
+  `scripts/ci/changed-paths.mjs` is kept because `qodana-scopes.mjs` uses it. The
+  `merge_group:` triggers were deliberately kept: they are inert, the existing policy test
+  still requires them, and enabling a queue later would run complete checks.
+  Non-scope tests from the deleted file were moved into `workflow-policy.test.mjs` (Java
+  quality-profile ownership, PMD cache re-verification, Renovate/Dependabot split). A new
+  guard test fails if scope routing comes back.
+- 3.3 **Nested concurrency removed** from the four reusable workflows. The coverage-gate
+  test now asserts that they have none and that `sonar.yml` owns the group with PR cancellation.
+- 3.4 **Deferred** (as planned): cache usage is still inflated by the pre-Phase-1 Qodana
+  entries (see the verification above). Re-measure on or after 2026-12-07, when those
+  entries have aged out, before considering restore-only PR caches.
+
+**Validation (local):**
+- Workflow Quality command (188 tests): 185 pass, 0 fail, 3 skipped (the same existing cases).
+- Tooling JS suites (422): 421 pass, 0 fail, 1 skipped. Pages and policy tests 51/51, including
+  the new scope-directory test (invalid scope, cross-scope rejection, no legacy `.collected`).
+- actionlint 1.7.12 + ShellCheck: exit 0. zizmor medium: no findings. A low-severity diff
+  against HEAD shows only informational `self-repository` changes (−8 from removed scope
+  steps, +3 in Pages from the per-scope steps); there is nothing above Low before or after.
+- `npm run check --prefix scripts/quality` exit 0; `npm test --prefix scripts/quality` 8/8;
+  `git diff --check` clean.
+
+**Check-name changes:** `Collect live / <id>` and `Collect stage / <id>` are replaced by
+`Collect <id>` (Pages only; not expected to be required). No other check names changed.
+
+**Hosted evidence still required:**
+1. The first Pages run after merge: 10 jobs, 12 `collection-*` artifacts, both
+   `/quality/` and `/stage/quality/` indexes populated with the same availability,
+   run IDs and SHAs as the previous deployment for unchanged producers.
+2. PR runs of the edited workflows: every step that previously ran still runs (the
+   guards were always true without a merge queue), and checkouts are single-commit.
+3. Cache usage after 2026-12-07 for 3.4.
+
+**Follow-ups:** Phase 4 (shared verified-archive installer, Renovate route selection,
+setup-java defaults, path-list anchors).

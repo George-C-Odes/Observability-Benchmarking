@@ -60,14 +60,14 @@ explicit rather than introducing a universal workflow with conditional behavior.
 PR concurrency cancels superseded runs. Main scans, Renovate synchronization and
 Pages publishing finish their active run. Language matrices retain `fail-fast: false`.
 
-Go/Django quality and PMD use the shared
-`workflow-scope` action inside merge-group jobs. It reuses each workflow's existing
-positive `push.paths` globs; unsupported rules or unavailable Git diffs run all checks.
-Unrelated groups retain job names while skipping tool installation, execution and
-uploads. PR path filtering remains unchanged for these workflows. CodeQL retains all
-language categories on every triggered run. Coverage workflows are reusable
-producers without path filters, so their retained scope action conservatively
-runs all checks, including on documentation-only merge groups. The dashboard's
+The repository does not use a GitHub merge queue, so workflows carry no merge-group
+routing: the former `workflow-scope` action and its per-step guards were removed,
+and every job checks out a single commit unless it needs history (Sonar blame,
+Semgrep and Codex merge bases, Qodana scope selection). The `merge_group` triggers
+remain, inert, so enabling a queue later would run complete checks. PR path
+filtering is unchanged. CodeQL retains all language categories on every triggered
+run. The reusable coverage workflows declare no concurrency of their own; the
+SonarQube Cloud caller owns it. The dashboard's
 Pages report is now collected from the SonarQube Cloud coordinator run.
 To refresh just that report, choose **Actions > SonarQube Cloud > Run workflow**
 and select **Run dashboard quality and refresh its Pages report only**. Select
@@ -162,7 +162,7 @@ remaining priorities and rollout checks, and the
 
 Django and Snyk pip cache keys enumerate their consumed inputs, excluding unrelated
 workflow-validator and documentation changes. Python Qodana checks out only one
-commit except for merge-group routing; its provenance helper needs no history.
+commit; its provenance helper needs no history.
 Its analyzer remains isolated with
 fresh caches: reviewed run [43743627995](https://github.com/George-C-Odes/Observability-Benchmarking/actions/runs/43743627995)
 spent about 20 seconds pulling the image and about 9 seconds bootstrapping packages,
@@ -178,6 +178,10 @@ URLs. All producers accept success and failure in live and staging. The workflow
 selects one trusted main commit for every job; branch artifacts are data and are
 never executed by the publisher. Fork sources are excluded. Report collection
 runs in parallel with the documentation build, with at most five concurrent jobs.
+Each collection entry is one `Collect <id>` job that stages both scopes in turn:
+live and staging keep separate run lookups, pinned digest-verifying downloads,
+fixed directories (`.collected-live/`, `.collected-stage/`) and collection
+artifacts, and `finish` rejects a source recorded under the other scope.
 Qodana has one collection entry per scan scope, allowing services and orchestrator
 reports to retain independent run IDs, commits and download outcomes.
 

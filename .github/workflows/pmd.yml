@@ -5,9 +5,6 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - '.github/actions/workflow-scope/**'
-      - 'scripts/ci/workflow-scope*.mjs'
-      - 'scripts/ci/changed-paths*.mjs'
       - 'utils/orchestrator/**/*.java'
       - '.github/workflows/pmd.yml'
       - '.github/pmd-lock.json'
@@ -18,9 +15,6 @@ on:
   pull_request:
     branches: [ "main" ]
     paths:
-      - '.github/actions/workflow-scope/**'
-      - 'scripts/ci/workflow-scope*.mjs'
-      - 'scripts/ci/changed-paths*.mjs'
       - 'utils/orchestrator/**/*.java'
       - '.github/workflows/pmd.yml'
       - '.github/pmd-lock.json'
@@ -53,16 +47,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
-
-      - name: Select merge group scope
-        id: scope
-        uses: ./.github/actions/workflow-scope
-        with:
-          workflow: pmd.yml
 
       - name: Set up JDK 25
-        if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup-java
         with:
           java-version: '25'
@@ -71,7 +57,6 @@ jobs:
       # The lock is generated from <pmd.version> in the orchestrator POM by
       # scripts/versions/sync-pmd-version.mjs (and the Renovate relay).
       - name: Read PMD archive pin
-        if: steps.scope.outputs.run == 'true'
         id: pmd_pin
         shell: bash
         run: |
@@ -100,14 +85,12 @@ jobs:
           printf 'version=%s\nsha256=%s\n' "$version" "$sha256" >> "$GITHUB_OUTPUT"
 
       - name: Cache verified PMD archive
-        if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/cache
         with:
           path: ${{ runner.temp }}/pmd-download/pmd.zip
           key: pmd-${{ runner.os }}-${{ runner.arch }}-${{ steps.pmd_pin.outputs.version }}-${{ steps.pmd_pin.outputs.sha256 }}
 
       - name: Install PMD
-        if: steps.scope.outputs.run == 'true'
         # Two sources, each with <=60s retries plus a final <=60s transfer.
         # Leave two minutes for verification and extraction.
         timeout-minutes: 6
@@ -139,7 +122,6 @@ jobs:
 
       - name: Run PMD
         timeout-minutes: 5
-        if: steps.scope.outputs.run == 'true'
         shell: bash
         run: |
           # PMD fails by default on violations and analysis errors.
@@ -150,7 +132,7 @@ jobs:
             --report-file pmd-report.sarif
 
       - name: Upload PMD report artifact
-        if: (always() && hashFiles('pmd-report.sarif') != '') && steps.scope.outputs.run == 'true'
+        if: always() && hashFiles('pmd-report.sarif') != ''
         uses: ./.github/actions/upload-artifact
         with:
           name: PMD Report
@@ -158,7 +140,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload SARIF file
-        if: (always() && hashFiles('pmd-report.sarif') != '') && steps.scope.outputs.run == 'true'
+        if: always() && hashFiles('pmd-report.sarif') != ''
         uses: ./.github/actions/codeql-action
         with:
           phase: upload-sarif
