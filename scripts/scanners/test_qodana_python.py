@@ -770,6 +770,7 @@ class CompatibilityProfileTests(unittest.TestCase):
         versions = inspection.findall("./option[@name='ourVersions']/value/list/item")
         self.assertEqual(["3.13"], [item.get("itemvalue") for item in versions])
         settings_path = root / "services/python/django/quality/profiles_settings.xml"
+        # Fixed repository-owned profile settings, never downloaded report XML.
         # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse
         settings = ElementTree.parse(settings_path)  # noqa: S314
         name = settings.find(".//option[@name='PROJECT_PROFILE']")

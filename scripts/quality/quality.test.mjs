@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { scriptLinter } from './check.mjs';
+import { checkSuppressionText, checkSuppressions } from './suppressions.mjs';
 
 const coveredHelper = 'scripts/ci/workflow-action-versions.mjs';
 
@@ -46,4 +47,25 @@ test('the quality gate requires explicit sort comparators without type services'
     const [result] = await linter.lintText(expression, { filePath: coveredHelper });
     assert.equal(result.errorCount, 0, expression);
   }
+});
+
+
+test('nosemgrep pragmas keep a justification, an intact rule list and the flagged line', () => {
+  const text = (...lines) => lines.join('\n');
+  const ok = text('// Repository-owned input.', '// nosemgrep: a.b.c, d.e.f', 'call();', '# Fixed path.', '# nosemgrep', 'parse()');
+  assert.deepEqual(checkSuppressionText(ok, 'ok'), []);
+  // The Spotless/google-java-format wrap that broke the orchestrator build.
+  const wrapped = checkSuppressionText(
+    text('    // Validated argv.', '    // nosemgrep:', '    // java.lang.security.audit.rule.rule', '    new ProcessBuilder(argv);'),
+    'Wrapped.java',
+  );
+  assert.ok(wrapped.some((problem) => problem.includes('empty or malformed')), wrapped.join('\n'));
+  assert.ok(wrapped.some((problem) => problem.includes('must be the flagged code')), wrapped.join('\n'));
+  assert.match(checkSuppressionText(text('const a = 1;', '// nosemgrep: x.y', 'call();'), 'bare.mjs')[0], /justification/);
+  assert.match(checkSuppressionText(text('// Why.', '// nosemgrep x.y', 'call();'), 'colon.mjs')[0], /bare or followed/);
+  assert.match(checkSuppressionText(text('// Why.', '// nosemgrep: x.y', '', 'call();'), 'gap.mjs')[0], /flagged code/);
+});
+
+test('every tracked nosemgrep pragma follows the suppression convention', () => {
+  assert.deepEqual(checkSuppressions(fileURLToPath(new URL('../../', import.meta.url))), []);
 });
