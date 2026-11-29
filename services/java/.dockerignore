@@ -45,6 +45,9 @@
 !quarkus/native/.mvn/wrapper/maven-wrapper.properties
 !quarkus/native/.mvn/jvm.config
 !quarkus/native/pom.xml
+!quarkus/native/graalvm-bootstrap-agent/
+!quarkus/native/graalvm-bootstrap-agent/src/
+!quarkus/native/graalvm-bootstrap-agent/src/**
 
 !spark/
 !spark/jvm/

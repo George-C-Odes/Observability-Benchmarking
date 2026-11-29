@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - Micrometer metrics with custom counters (hello.request.count)
  * - Quarkus OpenTelemetry SDK integration (not Java agent)
  * - Health endpoints (liveness, readiness)
- * - Caffeine cache metrics
+ * - Netty binder metrics
  */
 @QuarkusTest
 @DisplayName("Quarkus Observability Tests")
@@ -87,9 +87,8 @@ public class HelloResourceObservabilityTest {
 
     @Test
     @Order(5)
-    @DisplayName("Cache metrics are tracked")
-    public void testCacheMetrics() {
-        // Make requests to populate cache
+    @DisplayName("Netty binder metrics are exported")
+    public void testNettyMetrics() {
         given()
             .when().get("/hello/platform")
             .then()
@@ -101,8 +100,10 @@ public class HelloResourceObservabilityTest {
             .statusCode(200)
             .extract().asString();
 
-        // Caffeine cache metrics should be present
-        assertTrue(metrics.contains("cache"), "Cache metrics not found");
+        // The Caffeine cache is intentionally not instrumented (recordStats would add hot-path cost),
+        // so assert on the explicitly enabled Netty binder instead.
+        assertTrue(metrics.contains("netty.allocator.memory.used"), "Netty allocator metrics not found");
+        assertTrue(metrics.contains("netty.eventexecutor.tasks.pending"), "Netty event executor metrics not found");
     }
 
     @Test

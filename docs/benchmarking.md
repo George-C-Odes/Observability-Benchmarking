@@ -132,7 +132,7 @@ memory: 2GB        # Maximum memory
 
 **Frameworks**:
 - Spring Boot: 4.2.0 (3.5.16 also supported)
-- Quarkus: 3.40.1.2
+- Quarkus: 4.0.1
 - Micronaut: 5.2.26
 - Helidon: 4.5.7
 - Spark: 3.0.5

@@ -3,7 +3,7 @@
 # Quarkus JVM Service
 
 ## Overview
-A high-performance REST service implementation built with Quarkus 3.40.1.2 running on the Java Virtual Machine (JVM 25). This service supports three different thread models in a single deployment, making it ideal for benchmarking different concurrency approaches.
+A high-performance REST service implementation built with Quarkus 4.0.1 running on the Java Virtual Machine (JVM 25). This service supports three different thread models in a single deployment, making it ideal for benchmarking different concurrency approaches.
 
 ## Purpose
 - Benchmark Quarkus performance across platform threads, virtual threads, and reactive programming models
@@ -14,14 +14,14 @@ A high-performance REST service implementation built with Quarkus 3.40.1.2 runni
 ## Service Details
 
 ### Framework & Runtime
-- **Framework**: Quarkus 3.40.1.2
+- **Framework**: Quarkus 4.0.1
 - **Java Version**: Eclipse Temurin 25 (patch determined by the selected Maven builder image)
 - **JVM GC**: G1 Garbage Collector
 - **Thread Models**: Platform, Virtual, and Reactive (all in one deployment)
 
 ### Docker
 
-**Image**: `quarkus-jvm:3.40.1.2-java25`
+**Image**: `quarkus-jvm:4.0.1-java25`
 
 | Stage   | Image                                                        |
 |---------|--------------------------------------------------------------|
@@ -302,6 +302,93 @@ Tracks request count per endpoint.
 - **Startup Time**: ~2-3 seconds (JVM)
 - **Container Image Size**: ~235 MB (distroless + custom jlink JRE)
 
+> The benchmark results above were measured before the Quarkus 4 upgrade. See
+> [Quarkus 4 upgrade: Netty buffer allocator change](#quarkus-4-upgrade-netty-buffer-allocator-change).
+
+### Quarkus 4 upgrade: Netty buffer allocator change
+
+Moving from Quarkus 3.x (last used: 3.40.1.2) to Quarkus 4 changes the memory manager behind the
+HTTP server's request and response buffers. No application code changed, but the system under test did.
+
+#### What changed
+
+| Component         | Quarkus 3.x              | Quarkus 4 (verified on 4.0.1) |
+|-------------------|--------------------------|-------------------------------|
+| Vert.x            | 4.x                      | 5.2.3                         |
+| Netty             | 4.1.x                    | 4.2.20.Final                  |
+| Default allocator | `PooledByteBufAllocator` | `AdaptiveByteBufAllocator`    |
+
+Verified from the bytecode of the resolved jars:
+
+- **Netty 4.2** `ByteBufUtil` reads `io.netty.allocator.type` with default `adaptive`. The accepted
+  values are `adaptive`, `pooled`, and `unpooled`. Any other value falls back to `pooled` and logs a warning.
+  Netty 4.1 defaulted to `pooled`.
+- **Vert.x 5** `VertxByteBufAllocator.POOLED_ALLOCATOR` is `ByteBufAllocator.DEFAULT`. If that default is
+  unpooled, Vert.x substitutes a new `AdaptiveByteBufAllocator`, so Vert.x server buffers are never unpooled.
+
+Visible effect in `/q/metrics/json`:
+
+- `netty.allocator.memory.used{name=vertx-pooled}` now reports `allocator.type=AdaptiveByteBufAllocator`.
+- The pooled-allocator meters, such as `netty.allocator.pooled.cache.size`, are no longer exported.
+  `HelloResourceObservabilityTest` previously matched `"cache"` against this meter by accident and was
+  changed to assert the Netty binder metrics explicitly. The Caffeine cache is intentionally not
+  instrumented: `recordStats()` would add hot-path cost that other framework variants do not pay.
+
+#### How the allocators differ
+
+| Aspect                   | `pooled` (Quarkus 3.x default)                                                      | `adaptive` (Quarkus 4 default)                                          |
+|--------------------------|-------------------------------------------------------------------------------------|-------------------------------------------------------------------------|
+| Design                   | jemalloc-style arenas and chunks, plus a cache per thread                           | Groups of buffers shared between threads, no per-thread caches          |
+| Memory footprint         | Larger; reserves big chunks and keeps them                                          | Smaller; grows and shrinks with load                                    |
+| Hot-path speed           | Very fast on event-loop threads with warm caches; slower on threads without a cache | Aims to be close to pooled while using less memory; depends on workload |
+| Thread-count sensitivity | High; arenas and thread caches multiply with threads                                | Low                                                                     |
+
+#### Expected interaction with this service's limits (deductions, not measured)
+
+The compose defaults for this service are `-XX:MaxDirectMemorySize=${OFF_HEAP_MAX:-32M}`,
+`-XX:ActiveProcessorCount=${CORES_LIMIT:-2}`, and `quarkus.http.io-threads: 16`.
+
+1. **`pooled` would get one direct arena.** Netty sizes direct arenas as
+   `min(2 × cores, maxDirectMemory / chunkSize / 2 / 3)`. With 4 MiB chunks that is
+   `min(4, 32 / 4 / 2 / 3) = 1`, so all 16 event loops would compete for a single arena lock under load.
+2. **`adaptive` probably fits the 32M off-heap cap better.** A few 4 MiB pooled chunks use a large share of
+   32M, which raises the risk of direct-memory exhaustion or slowdown near the cap.
+3. **Throughput and p99 latency may move either way.** There may be a small hot-path cost, or a gain
+   given point 1. Only a measured A/B comparison can settle it.
+4. **Cross-framework fairness.** Every Netty-based service, such as Micronaut, Spring Netty, and Vert.x,
+   gets the default of its own Netty version. If some are on Netty 4.1 (`pooled`) and others on 4.2
+   (`adaptive`), comparisons between them also compare allocators.
+
+#### `-Dio.netty.allocator.type` options
+
+| Value                  | Effect on `quarkus-jvm`                                                                                                    | Use when                                                                                                                          |
+|------------------------|----------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| *(unset)* / `adaptive` | Quarkus 4 default; Vert.x server buffers use `AdaptiveByteBufAllocator`                                                    | Benchmarking "Quarkus 4 as shipped" (current setting)                                                                             |
+| `pooled`               | Restores the Quarkus 3.x behaviour and the `netty.allocator.pooled.*` meters                                               | Comparing against Quarkus 3.x runs or Netty 4.1 services. With 32M off-heap, also consider `-Dio.netty.allocator.numDirectArenas` |
+| `unpooled`             | Does **not** make HTTP buffers unpooled: Vert.x substitutes adaptive. Only affects direct `ByteBufAllocator.DEFAULT` users | Not useful for this service                                                                                                       |
+
+Where to set it:
+
+- **JVM container**: `quarkus-jvm` uses the shared `*default_common_java_tool_options` anchor in
+  `compose/docker-compose.yml`. Adding the flag there changes every service that uses that anchor,
+  so use a Quarkus-only override or a separate anchor instead.
+- **Native image** (unverified): Quarkus native may initialise Netty classes at image build time. If so,
+  a runtime `-D` flag is ignored and the property must be passed through
+  `quarkus.native.additional-build-args`. Confirm by checking the `allocator.type` tag in `/q/metrics/json`.
+
+#### Open item: measure the allocator impact
+
+- [ ] Run an A/B comparison with identical load, CPU, memory, and off-heap limits:
+  - Quarkus 3.40.1.2 (Netty 4.1, `pooled`) as the baseline
+  - Quarkus 4 with `adaptive` (default)
+  - Quarkus 4 with `-Dio.netty.allocator.type=pooled`
+  - Optionally, Quarkus 4 with `pooled` and tuned `-Dio.netty.allocator.numDirectArenas`
+- [ ] For each run, record RPS and p99 latency for `/hello/platform`, `/hello/virtual`, and `/hello/reactive`,
+  plus container RSS, NMT summary (`PrintNMTStatistics` is already enabled), and
+  `netty.allocator.memory.used`.
+- [ ] Check which Netty version, and therefore which default allocator, each other Netty-based service uses.
+- [ ] Update the benchmark results above, and decide whether to keep the default or pin the allocator for fairness.
+
 ## Building and Running
 
 ### Prerequisites
@@ -325,9 +412,9 @@ mvn clean package -DskipTests
 ```powershell
 docker buildx build `
   -f services/java/quarkus/jvm/Dockerfile `
-  -t quarkus-jvm:3.40.1.2-java25 `
-  --build-arg QUARKUS_VERSION=3.40.1.2 `
-  --build-arg BUILDKIT_BUILD_NAME=quarkus-jvm:3.40.1.2-java25 `
+  -t quarkus-jvm:4.0.1-java25 `
+  --build-arg QUARKUS_VERSION=4.0.1 `
+  --build-arg BUILDKIT_BUILD_NAME=quarkus-jvm:4.0.1-java25 `
   --load `
   services/java
 ```
@@ -434,6 +521,8 @@ rate(jvm_gc_pause_seconds_sum[1m])
 
 ## Known Issues
 - None currently identified for JVM builds
+- Quarkus 4 switched the Netty buffer allocator from `pooled` to `adaptive`; its performance impact has
+  not been measured yet (see [Quarkus 4 upgrade: Netty buffer allocator change](#quarkus-4-upgrade-netty-buffer-allocator-change))
 - Native builds may have metrics disappearing after some time (see quarkus/native README)
 
 ## Contributing
@@ -450,3 +539,5 @@ When modifying this service:
 - [Quarkus Reactive](https://quarkus.io/guides/mutiny-primer)
 - [Micrometer Metrics](https://micrometer.io/docs)
 - [Caffeine Cache](https://github.com/ben-manes/caffeine)
+- [Netty `AdaptiveByteBufAllocator`](https://netty.io/4.2/api/io/netty/buffer/AdaptiveByteBufAllocator.html)
+- [Netty `PooledByteBufAllocator`](https://netty.io/4.2/api/io/netty/buffer/PooledByteBufAllocator.html)

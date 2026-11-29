@@ -3,7 +3,7 @@
 # Quarkus Native Service
 
 ## Overview
-A high-performance REST service implementation built with Quarkus 3.40.1.2 compiled to a native executable using GraalVM Native Image. This service supports three different thread models in a single deployment, offering fast startup times and low memory footprint.
+A high-performance REST service implementation built with Quarkus 4.0.1 compiled to a native executable using GraalVM Native Image. This service supports three different thread models in a single deployment, offering fast startup times and low memory footprint.
 
 ## Purpose
 - Demonstrate Quarkus native compilation performance benefits
@@ -14,7 +14,7 @@ A high-performance REST service implementation built with Quarkus 3.40.1.2 compi
 ## Service Details
 
 ### Framework & Runtime
-- **Framework**: Quarkus 3.40.1.2
+- **Framework**: Quarkus 4.0.1
 - **Compiler**: GraalVM Native Image (Enterprise or Community)
 - **Base Java**: 25.0.5.0.3
 - **GC**: G1 Garbage Collector (Enterprise only)
@@ -205,6 +205,64 @@ Same as JVM version:
 - **Startup Time**: <100ms
 - **Container Image Size**: ~636 MB
 
+### Quarkus 4 upgrade: Oracle GraalVM builder agent
+
+Quarkus 4 (verified on 4.0.1) generates a native-image `Feature` that calls two builder methods
+whenever the builder reports GraalVM 25.0.4 or newer:
+
+- `FeatureImpl.DuringSetupAccessImpl#registerBuildTimeIndyIncludeList(Executable)`
+- `FeatureImpl.DuringSetupAccessImpl#registerBuildTimeCondyIncludeList(Executable)`
+
+They tell the builder which Quarkus bootstrap methods may run at build time. Not every builder has them:
+
+| Builder image                                                         | Version    | Has the methods | `--gc=G1` |
+|-----------------------------------------------------------------------|------------|-----------------|-----------|
+| `container-registry-frankfurt.oracle.com/graalvm/native-image` (used) | 25.0.5.0.3 | ❌              | ✅        |
+| `ghcr.io/graalvm/native-image-community`                              | 25.0.2     | ❌              | ❌        |
+| `quay.io/quarkus/ubi9-quarkus-mandrel-builder-image`                  | 25.0.5.1   | ✅              | ❌        |
+
+Without them, the Oracle GraalVM build fails in `[1/8] Initializing` with
+`NoSuchMethodError: ...registerBuildTimeIndyIncludeList(java.lang.reflect.Executable)`.
+Faking the GraalVM version doesn't help: the fallback branch Quarkus uses for older versions,
+`DuringSetupAccess#registerBuildTimeBootstrapIndy/Condy`, is not in Oracle GraalVM 25.0.5 either.
+Only Oracle GraalVM supports G1 in native images, so switching builders would change the benchmarked GC.
+
+**Workaround:** `graalvm-bootstrap-agent/` contains a small JDK-only Java agent that runs in the
+**image builder JVM** (`-J-javaagent:` in `QUARKUS_NATIVE_ADDITIONAL_BUILD_ARGS`). It uses
+`java.lang.classfile` to patch two classes as they load, mirroring Mandrel's implementation:
+
+1. `com.oracle.svm.core.bootstrap.BootstrapMethodConfiguration`: Oracle GraalVM already keeps the same
+   allow lists here (`indyBuildTimeAllowList`, `condyBuildTimeAllowList`) as immutable `final` sets.
+   The agent makes those fields non-final `volatile` and adds `addBuildTimeIndy/Condy(Executable)`,
+   which replace each set with an immutable copy that includes the new entry.
+2. `com.oracle.svm.hosted.FeatureImpl$DuringSetupAccessImpl`: the agent adds the two
+   `register...IncludeList` methods, which delegate to `BootstrapMethodConfiguration.singleton()`.
+
+Properties:
+
+- **Build-time only.** The agent never enters the native executable or the runtime image. The
+  resulting binary is still built with Oracle GraalVM and `--gc=G1`.
+- **Self-disabling.** Each patch is skipped when the class already declares the method, so the agent
+  does nothing on Mandrel or on an Oracle GraalVM release that ships the API.
+- **Visible.** The build log prints `[graalvm-bootstrap-agent] installed` and one `patched ...` line
+  per class, or an `ERROR:` line if the expected internals are missing.
+- **Fragile by nature.** It depends on Oracle GraalVM builder internals that may change in any
+  update. Re-check after every builder image bump, and review whether patching Oracle GraalVM
+  builder classes is acceptable under its license terms for your use.
+
+Verified with Oracle GraalVM 25.0.5.0.3 and Quarkus 4.0.1: both patches applied, the image built
+(`Garbage collector: G1 GC`), and the container served `/hello/{platform,virtual,reactive}` and
+`/q/health/ready`.
+
+Remove the agent when either of these happens:
+
+- [ ] Oracle GraalVM ships `registerBuildTime{Indy,Condy}IncludeList` (the agent then logs "already declares").
+- [ ] Quarkus stops calling these methods on Oracle GraalVM builds, for example by gating on the distribution.
+
+The Quarkus 4 upgrade also switched the Vert.x HTTP buffers to Netty's `AdaptiveByteBufAllocator`;
+see the Quarkus JVM README section "Quarkus 4 upgrade: Netty buffer allocator change". The native
+image reports the same `allocator.type=AdaptiveByteBufAllocator` tag.
+
 ## Building and Running
 
 ### Prerequisites
@@ -223,7 +281,7 @@ cd services/java/quarkus/native
 # Build native executable (requires native-image tool)
 ./mvnw verify -Dnative \
   -Dquarkus.profile=stage \
-  -Dquarkus.native.native-image-xmx=9g \
+  -Dquarkus.native.native-image-xmx=12g \
   -Dmaven.compiler.release=25
 ```
 
@@ -231,7 +289,7 @@ cd services/java/quarkus/native
 ```bash
 # Use multi-stage Dockerfile
 cd services/java/quarkus
-docker build -f native/Dockerfile -t quarkus-native:3.40.1.2-java25 .
+docker build -f native/Dockerfile -t quarkus-native:4.0.1-java25 .
 
 # Builder stage: GraalVM Native Image compilation
 # Runner stage: Debian slim with native binary
@@ -362,7 +420,7 @@ process_memory_rss_bytes{service_name="QuarkusNative"}
 ## Troubleshooting
 
 ### Build Failures
-- **Out of Memory**: Increase `-Dquarkus.native.native-image-xmx=9g`
+- **Out of Memory**: The default is `native-image-xmx: 12g` (in `application.yml`). Quarkus 4 with G1 and debug info peaks at about 9 GB of heap and 12.2 GB of process memory (RSS) in stage 8 ("Creating image"), so 9g fails with `OutOfMemoryError: Java heap space`. Raise it with `-Dquarkus.native.native-image-xmx=<size>`, and give Docker at least about 14 GB.
 - **Missing Reflection Config**: Add to `reflect-config.json`
 - **Class Initialization Errors**: Adjust `--initialize-at-build-time` or `--initialize-at-run-time`
 
@@ -389,6 +447,8 @@ process_memory_rss_bytes{service_name="QuarkusNative"}
 - Limited Java agent support (no OTEL agent, no Pyroscope agent)
 - Profile-to-span correlation not available
 - Some Quarkus extensions don't support native compilation
+- Quarkus 4 on Oracle GraalVM 25.0.x needs the build-time `graalvm-bootstrap-agent` workaround
+  (see [Quarkus 4 upgrade: Oracle GraalVM builder agent](#quarkus-4-upgrade-oracle-graalvm-builder-agent))
 
 ## Contributing
 When modifying this service:
