@@ -15,21 +15,17 @@ export const observabilityImages = Object.freeze([
 export const observabilityVersionKeys = Object.freeze(observabilityImages.map(([key]) => key));
 export const observabilityPackageNames = Object.freeze(observabilityImages.map(([, image]) => image));
 
-function escapeRegExp(value) {
-  return value.replaceAll(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`);
-}
-
-// One stable X.Y.Z tag (Alloy publishes a "v" prefix) with an optional digest pin.
-function imagePattern(image) {
-  return new RegExp(String.raw`^ {4}image: ${escapeRegExp(image)}:(v?)(\d+\.\d+\.\d+)(@sha256:[a-f0-9]{64})?\r?$`, 'gm');
-}
+// A literal pattern for each stable X.Y.Z tag (Alloy publishes a "v" prefix) with an
+// optional digest pin. Callers select their image by the captured repository name, so
+// no caller value ever becomes part of a regular expression.
+const imagePinPattern = /^ {4}image: (grafana\/(?:grafana|loki|tempo|mimir|pyroscope|alloy)):(v?)(\d+\.\d+\.\d+)(@sha256:[a-f0-9]{64})?\r?$/gm;
 
 function readImagePin(content, image) {
-  const matches = [...content.matchAll(imagePattern(image))];
+  const matches = [...content.matchAll(imagePinPattern)].filter((match) => match[1] === image);
   if (matches.length !== 1 || content.split(`image: ${image}:`).length !== 2) {
     throw new Error(`Expected one stable ${image}:<X.Y.Z> image in ${observabilityCompose}`);
   }
-  const [{ 0: line, 1: prefix, 2: version, 3: digest = '', index }] = matches;
+  const [{ 0: line, 2: prefix, 3: version, 4: digest = '', index }] = matches;
   return { line: line.replace(/\r$/, ''), prefix, version, digest, index };
 }
 

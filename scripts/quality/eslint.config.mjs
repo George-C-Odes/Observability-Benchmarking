@@ -1,14 +1,19 @@
 import regexp from 'eslint-plugin-regexp';
 import sonarjs from 'eslint-plugin-sonarjs';
+import { localPlugin } from './non-literal-regexp.mjs';
 
 export default [
   { ignores: ['scripts/**/*.test.mjs'] },
   {
     files: ['scripts/**/*.mjs'],
-    plugins: { regexp },
+    plugins: { regexp, local: localPlugin },
     linterOptions: { noInlineConfig: true },
-    // The pinned SonarJS slow-regex rule reports exponential cases only.
-    rules: { 'regexp/no-super-linear-backtracking': 'error' },
+    rules: {
+      // The pinned SonarJS slow-regex rule reports exponential cases only.
+      'regexp/no-super-linear-backtracking': 'error',
+      // Mirrors Semgrep's detect-non-literal-regexp so the finding fails locally first.
+      'local/no-parameter-regexp': 'error',
+    },
   },
   {
     files: [
