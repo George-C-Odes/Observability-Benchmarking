@@ -172,8 +172,11 @@ jobs:
           steps.proposal.outputs.changed == 'true' ||
           steps.python_lock.outputs.changed == 'true' ||
           steps.nextjs.outputs.changed == 'true'
+        env:
+          PROPOSAL_CHANGED: ${{ steps.proposal.outputs.changed }}
+          PYTHON_LOCK_CHANGED: ${{ steps.python_lock.outputs.changed }}
         run: |
-          if [ '${{ steps.proposal.outputs.changed }}' = 'true' ] || [ '${{ steps.python_lock.outputs.changed }}' = 'true' ]; then
+          if [[ "$PROPOSAL_CHANGED" == 'true' || "$PYTHON_LOCK_CHANGED" == 'true' ]]; then
             node scripts/versions/sync-framework-versions.mjs
             node scripts/versions/sync-framework-versions.mjs --check
             python services/python/django/gunicorn/sync_build_locks.py --check

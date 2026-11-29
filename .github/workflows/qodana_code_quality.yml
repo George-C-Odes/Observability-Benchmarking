@@ -145,6 +145,13 @@ jobs:
         env:
           SOURCE_DIR: ${{ matrix.source_dir }}
         run: node scripts/scanners/qodana-project.mjs "$SOURCE_DIR"
+      # Each scope's cache is ~0.3-0.8 GB. A per-commit key saved a new entry on
+      # every main push and pushed the repository past its cache quota. Refresh
+      # at most once per UTC ISO week (or when analysis inputs change) instead.
+      - name: Select Qodana cache refresh bucket
+        if: env.SCAN_ENABLED == 'true'
+        id: cache_bucket
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
       - name: Qodana Scan
         if: env.SCAN_ENABLED == 'true'
         uses: JetBrains/qodana-action@aa698739cd4b8204ad53291bea7e16cd75da3c9f # v2026.3.1
@@ -164,9 +171,10 @@ jobs:
           # caches instead of creating mostly one-off branch-specific entries.
           cache-default-branch-only: true
           # Isolate the two projects and invalidate on analyzer/profile/POM changes.
+          # The workflow file is not hashed: bump qodana-v2 to discard caches deliberately.
           # The restore prefix also finds warm main caches from PR merge refs.
-          primary-cache-key: qodana-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('qodana.yaml', '.idea/misc.xml', '.github/workflows/qodana_code_quality.yml', '.qodana/baseline/qodana-settings.xml', format('{0}/**/pom.xml', matrix.source_dir), 'services/java/quarkus/native/mvnw', 'services/java/quarkus/native/.mvn/**') }}-${{ github.sha }}
-          additional-cache-key: qodana-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('qodana.yaml', '.idea/misc.xml', '.github/workflows/qodana_code_quality.yml', '.qodana/baseline/qodana-settings.xml', format('{0}/**/pom.xml', matrix.source_dir), 'services/java/quarkus/native/mvnw', 'services/java/quarkus/native/.mvn/**') }}-
+          primary-cache-key: qodana-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('qodana.yaml', '.idea/misc.xml', '.qodana/baseline/qodana-settings.xml', format('{0}/**/pom.xml', matrix.source_dir), 'services/java/quarkus/native/mvnw', 'services/java/quarkus/native/.mvn/**') }}-${{ steps.cache_bucket.outputs.week }}
+          additional-cache-key: qodana-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('qodana.yaml', '.idea/misc.xml', '.qodana/baseline/qodana-settings.xml', format('{0}/**/pom.xml', matrix.source_dir), 'services/java/quarkus/native/mvnw', 'services/java/quarkus/native/.mvn/**') }}-
           env-vars-to-linter: QODANA_ONLY_DIRECTORY,JAVA_TOOL_OPTIONS
           post-pr-comment: false
           use-annotations: true
