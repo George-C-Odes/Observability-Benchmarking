@@ -9,6 +9,9 @@
   "ignoreScripts": true,
   "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
   "prConcurrentLimit": 5,
+  "docker-compose": {
+    "managerFilePatterns": ["/^compose\\/obs\\.yml$/"]
+  },
   "customManagers": [
     {
       "customType": "regex",
@@ -268,6 +271,23 @@
       "matchUpdateTypes": ["major", "minor", "patch"],
       "addLabels": ["docker-cli-version"],
       "rebaseWhen": "behind-base-branch"
+    },
+    {
+      "description": "Relay observability stack image versions from compose/obs.yml into documentation using trusted base scripts.",
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["compose/obs.yml"],
+      "matchPackageNames": ["grafana/grafana", "grafana/loki", "grafana/tempo", "grafana/mimir", "grafana/pyroscope", "grafana/alloy"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "addLabels": ["observability-version"],
+      "rebaseWhen": "behind-base-branch",
+      "prBodyNotes": ["compose/obs.yml is authoritative. Framework Version Sync commits the regenerated documentation to this PR. Review the upstream release notes and the matching config under config/ before merging."]
+    },
+    {
+      "description": "Alloy's eBPF profiler fails on Windows WSL2 from 1.11.0; hold Alloy below it until that is resolved (see compose/obs.yml).",
+      "matchManagers": ["docker-compose"],
+      "matchFileNames": ["compose/obs.yml"],
+      "matchPackageNames": ["grafana/alloy"],
+      "allowedVersions": "<1.11.0"
     },
     {
       "description": "Relay the orchestrator's PMD version into the CI archive lock and documentation using trusted base scripts.",

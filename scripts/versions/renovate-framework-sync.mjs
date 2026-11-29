@@ -13,6 +13,7 @@ import { pythonRuntimeLocks, regeneratePythonRuntimeLocks, validatePythonLockCha
 import { documentedActionPaths, validateDocumentedActionChange } from '../ci/workflow-action-versions.mjs';
 import { codeqlActionSha, createCodeqlBundleLock } from '../ci/codeql-bundle.mjs';
 import { dockerCliDockerfile, dockerCliVersionKey, validateDockerCliChange } from './docker-cli-version.mjs';
+import { observabilityCompose, observabilityVersionKeys, validateObservabilityChange } from './observability-versions.mjs';
 import { formatPmdLock, pmdLock, pmdPom, pmdVersionKey, readPmdVersion, resolvePmdDigest, validatePmdChange } from './sync-pmd-version.mjs';
 
 import { readNodeVersion } from './sync-node-versions.mjs';
@@ -33,6 +34,7 @@ const relayCommitMessages = {
   nextjs: 'chore: relay Next.js image tags from package.json',
   actions: 'chore: relay documented GitHub Actions versions',
   dockerCli: 'chore: relay the documented Docker CLI version',
+  observability: 'chore: relay documented observability stack versions',
   pmd: 'chore: relay the PMD version to its CI lock and docs',
   apm: 'chore: refresh the APM package lockfile',
   pythonLock: 'chore: regenerate Python locks and docs for Renovate pins',
@@ -385,6 +387,13 @@ export function dockerCliDocuments() {
   return documentsUsing(dockerCliVersionKey);
 }
 
+// Templates using any observability placeholder, deduplicated in manifest order.
+export function observabilityDocuments() {
+  const seen = new Set();
+  return observabilityVersionKeys.flatMap((key) => documentsUsing(key))
+    .filter(({ file }) => !seen.has(file) && seen.add(file));
+}
+
 export function pmdDocuments() {
   return documentsUsing(pmdVersionKey);
 }
@@ -402,6 +411,22 @@ async function prepareDockerCliDocs(baseTree, headTree, token) {
   const rendered = documents.map(({ template, file }) => ({ file, content: renderReadme(readTrusted(template), variables, readSource) }));
   const docs = selectGeneratedUpdates(rendered, baseTree.entries, headTree.entries);
   return { changed: docs.length ? [dockerCliVersionKey] : [], docs };
+}
+
+async function prepareObservabilityDocs(baseTree, headTree, token) {
+  const documents = observabilityDocuments();
+  validateFrameworkTree(baseTree.entries, headTree.entries, new Set([observabilityCompose, ...documents.map(({ file }) => file)]));
+  const base = await readBlob(baseTree, observabilityCompose, token);
+  const head = await readBlob(headTree, observabilityCompose, token);
+  const changedKeys = validateObservabilityChange(base, head);
+  if (!changedKeys.length) return { changed: [] };
+
+  const variables = imageTemplateVariables(parseColonEnv(readTrusted(envFile)));
+  // The proposed Compose file stays in memory and is read only by the Markdown renderer.
+  const readSource = (file) => (file === observabilityCompose ? head : readTrusted(file));
+  const rendered = documents.map(({ template, file }) => ({ file, content: renderReadme(readTrusted(template), variables, readSource) }));
+  const docs = selectGeneratedUpdates(rendered, baseTree.entries, headTree.entries);
+  return { changed: docs.length ? changedKeys : [], docs };
 }
 
 async function preparePmd(baseTree, headTree, token) {
@@ -475,6 +500,7 @@ export async function prepare(event, token, route = 'env') {
   if (route === 'actions') prepared = await prepareActionGuide(baseTree, headTree, token);
   else if (route === 'apm') prepared = await prepareApm(baseTree, headTree, token);
   else if (route === 'dockerCli') prepared = await prepareDockerCliDocs(baseTree, headTree, token);
+  else if (route === 'observability') prepared = await prepareObservabilityDocs(baseTree, headTree, token);
   else if (route === 'pmd') prepared = await preparePmd(baseTree, headTree, token);
   else if (route === 'pythonLock') prepared = await preparePythonLocks(baseTree, headTree, token);
   else prepared = await prepareVersionInputs(baseTree, headTree, route, token);
@@ -504,7 +530,7 @@ function generatedApmLock(version) {
 function generatedFiles(state) {
   if (state.route === 'actions') return [{ file: actionGuide, content: state.guide }];
   if (state.route === 'apm') return [generatedApmLock(state.apmVersion)];
-  if (state.route === 'dockerCli') return state.docs;
+  if (state.route === 'dockerCli' || state.route === 'observability') return state.docs;
   if (state.route === 'pmd') return state.files;
   return [...new Set(state.route === 'nextjs' ? generatedNextjsPaths() : generatedFrameworkPaths())].map((file) => ({
     file, content: readFileSync(resolveRepoPath(file), 'utf8'),
@@ -550,11 +576,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (mode === 'prepare-actions') await prepare(event, process.env.GH_TOKEN, 'actions');
     else if (mode === 'prepare-apm') await prepare(event, process.env.GH_TOKEN, 'apm');
     else if (mode === 'prepare-docker-cli') await prepare(event, process.env.GH_TOKEN, 'dockerCli');
+    else if (mode === 'prepare-observability') await prepare(event, process.env.GH_TOKEN, 'observability');
     else if (mode === 'prepare-pmd') await prepare(event, process.env.GH_TOKEN, 'pmd');
     else if (mode === 'prepare-python-lock') await prepare(event, process.env.GH_TOKEN, 'pythonLock');
     else if (mode === 'relay-python-lock') relayPythonLocks();
     else if (mode === 'publish') await publish(process.env.GH_TOKEN);
-    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-pmd|prepare-python-lock|relay-python-lock|publish');
+    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-observability|prepare-pmd|prepare-python-lock|relay-python-lock|publish');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

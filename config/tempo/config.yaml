@@ -1,4 +1,4 @@
-# Tempo 3.1.1: one process, local storage, no Kafka.
+# Tempo 3.x (image pinned in compose/obs.yml): one process, local storage, no Kafka.
 target: all
 multitenancy_enabled: false
 

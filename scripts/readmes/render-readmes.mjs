@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { imageTemplateVariables } from '../versions/image-tags.mjs';
 import { workflowActionTemplateVariables } from '../ci/workflow-action-versions.mjs';
 import { dockerCliTemplateVariables } from '../versions/docker-cli-version.mjs';
+import { observabilityTemplateVariables } from '../versions/observability-versions.mjs';
 import { pmdTemplateVariables } from '../versions/sync-pmd-version.mjs';
 import { djangoLockTemplateVariables } from '../versions/django-lock-versions.mjs';
 
@@ -268,12 +269,13 @@ export function templateVariableKeys(templateContent) {
   return new Set(Array.from(templateContent.matchAll(templateVariablePattern), ([, key]) => key));
 }
 
-// readSource supplies repository files that pins are read from (workflows, action wrappers, Dockerfiles, POMs, Python locks).
+// readSource supplies repository files that pins are read from (workflows, action wrappers, Dockerfiles, Compose files, POMs, Python locks).
 export function renderReadme(templateContent, variables, readSource) {
   const keys = templateVariableKeys(templateContent);
   const sourceVariables = {
     ...workflowActionTemplateVariables(keys, readSource),
     ...dockerCliTemplateVariables(keys, readSource),
+    ...observabilityTemplateVariables(keys, readSource),
     ...pmdTemplateVariables(keys, readSource),
     ...djangoLockTemplateVariables(keys, readSource, variables),
   };

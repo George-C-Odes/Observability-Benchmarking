@@ -5,13 +5,14 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { parseColonEnv, resolveRepoPath } from '../readmes/render-readmes.mjs';
-import { api, assertRenovatePullRequest, buildGitHubRequest, dockerCliDocuments, gitBlobSha, pmdDocuments, prepare, publish, regenerateNextjsLock, selectGeneratedUpdates, validateFrameworkTree, validateNextjsChange, validateVersionChange } from './renovate-framework-sync.mjs';
+import { api, assertRenovatePullRequest, buildGitHubRequest, dockerCliDocuments, gitBlobSha, observabilityDocuments, pmdDocuments, prepare, publish, regenerateNextjsLock, selectGeneratedUpdates, validateFrameworkTree, validateNextjsChange, validateVersionChange } from './renovate-framework-sync.mjs';
 import { frameworkVersionKeys, generatedFrameworkPaths, generatedNextjsPaths } from './sync-framework-versions.mjs';
 import { pythonLockVersionKeys, ruffInputs } from './sync-django-versions.mjs';
 import { temporaryDirectory } from '../test-helpers.mjs';
 import { dashboardPackageVersions } from './image-tags.mjs';
 import { documentedActionPaths } from '../ci/workflow-action-versions.mjs';
 import { dockerCliDockerfile, readDockerCliVersion } from './docker-cli-version.mjs';
+import { observabilityCompose, observabilityPackageNames, readObservabilityVersions } from './observability-versions.mjs';
 import { formatPmdLock, pmdLock, pmdPom, readPmdVersion } from './sync-pmd-version.mjs';
 import {
   pythonRuntimeLocks, regeneratePythonRuntimeLocks, runtimeLockCompileArgs, validatePythonLockChange,
@@ -1054,7 +1055,7 @@ test('Renovate routes only orchestrator Docker CLI version bumps to doc regenera
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'docker-cli-version'\)\)\r?\n {4}runs-on:/);
   assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+!contains\([^\n]+ 'action-docs-version'\) &&\s+contains\([^\n]+ 'docker-cli-version'\)\s+id: docker_cli_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-docker-cli/);
-  assert.match(workflow, /steps.docker_cli_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
+  assert.match(workflow, /steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
 function dockerCliFixture(t, onWrite) {
@@ -1166,6 +1167,133 @@ test('Docker CLI relay rejects edits outside the image version and digest before
   assert.ok(mock.mock.calls.every(({ arguments: [, options] }) => options.method === 'GET'));
 });
 
+const observabilityDocs = ['README.md', 'docs/tools-technologies.md'];
+
+test('Renovate scans compose/obs.yml and routes observability image bumps to doc regeneration', () => {
+  assert.ok(config['docker-compose'].managerFilePatterns.includes('/^compose\\/obs\\.yml$/'));
+  const rules = config.packageRules.filter((rule) => rule.addLabels?.includes('observability-version'));
+  assert.equal(rules.length, 1);
+  assert.deepEqual(rules[0].matchManagers, ['docker-compose']);
+  assert.deepEqual(rules[0].matchFileNames, [observabilityCompose]);
+  assert.deepEqual(rules[0].matchPackageNames, [...observabilityPackageNames]);
+  assert.deepEqual(rules[0].matchUpdateTypes, ['major', 'minor', 'patch']);
+  const alloy = config.packageRules.filter((rule) => rule.matchPackageNames?.includes('grafana/alloy') && rule.allowedVersions);
+  assert.deepEqual(alloy.map(({ allowedVersions }) => allowedVersions), ['<1.11.0']);
+  assert.deepEqual(observabilityDocuments().map(({ file }) => file), observabilityDocs);
+  const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
+  assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'observability-version'\) \|\|\r?\n/);
+  assert.match(workflow, /!contains\([^\n]+ 'action-docs-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+contains\([^\n]+ 'observability-version'\)\s+id: observability_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-observability/);
+});
+
+function observabilityFixture(t, onWrite) {
+  const blobs = new Map();
+  const fixture = publicationFixture(t, (route, options) => {
+    if (options.method !== 'GET') return onWrite?.(route, JSON.parse(options.body)) ?? assert.fail(route);
+    const content = blobs.get(route.slice('git/blobs/'.length));
+    assert.ok(content, route);
+    return { encoding: 'base64', content: Buffer.from(content).toString('base64') };
+  });
+  const { base, head, state } = fixture;
+  for (const [file, entry] of base) head.set(file, entry);
+  const add = (tree, file, content, mode = '100644') => {
+    const sha = gitBlobSha(content);
+    blobs.set(sha, content);
+    tree.set(file, { type: 'blob', mode, sha });
+  };
+  const compose = readFileSync(resolveRepoPath(observabilityCompose), 'utf8');
+  for (const file of [observabilityCompose, ...observabilityDocs]) {
+    const content = readFileSync(resolveRepoPath(file), 'utf8');
+    add(base, file, content);
+    add(head, file, content);
+  }
+  const output = path.join(process.env.RUNNER_TEMP, 'output');
+  const originalOutput = process.env.GITHUB_OUTPUT;
+  process.env.GITHUB_OUTPUT = output;
+  t.after(() => {
+    if (originalOutput === undefined) delete process.env.GITHUB_OUTPUT;
+    else process.env.GITHUB_OUTPUT = originalOutput;
+  });
+  const event = { number: state.number, pull_request: { base: { sha: state.baseSha } } };
+  const current = readObservabilityVersions(compose);
+  const bump = (image, version, digest = '') => {
+    const start = compose.indexOf(`image: ${image}:`) + `image: ${image}:`.length;
+    const end = compose.indexOf('\n', start);
+    const prefix = compose[start] === 'v' ? 'v' : '';
+    return `${compose.slice(0, start)}${prefix}${version}${digest}${compose.slice(compose[end - 1] === '\r' ? end - 1 : end)}`;
+  };
+  return { ...fixture, compose, current, bump, output,
+    stateFile: path.join(process.env.RUNNER_TEMP, 'renovate-framework-sync.json'),
+    change: (file, content, mode) => add(head, file, content, mode),
+    prepare: () => prepare(event, 'synthetic-test-token', 'observability') };
+}
+
+test('Observability relay renders the proposed versions into every documented table and repeats as a no-op', async (t) => {
+  const writes = [];
+  const { change, bump, current, prepare: prepareDocs, output, stateFile } = observabilityFixture(t, (route, body) => {
+    writes.push({ route, body });
+    return { sha: String(writes.length).repeat(40) };
+  });
+  change(observabilityCompose, bump('grafana/tempo', '98.7.6'));
+  await prepareDocs();
+  assert.match(readFileSync(output, 'utf8'), /^changed=true\r?\npython_locks=false/m);
+  const { changed, docs } = JSON.parse(readFileSync(stateFile, 'utf8'));
+  assert.deepEqual(changed, ['TEMPO_VERSION']);
+  assert.deepEqual(docs.map(({ file }) => file), observabilityDocs);
+  const normalize = (content) => content.replaceAll(/ +\|/g, ' |').replaceAll(/-+\|/g, '-|');
+  for (const { file, content } of docs) {
+    const original = readFileSync(resolveRepoPath(file), 'utf8');
+    assert.match(content, /\| Tempo +\| 98\.7\.6 +\|/, file);
+    assert.equal(normalize(content.replaceAll('98.7.6', current.TEMPO_VERSION)), normalize(original), file);
+  }
+  await publish('synthetic-test-token');
+  assert.deepEqual(writes.map(({ route }) => route), ['git/blobs', 'git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/renovate%2Fframework']);
+  assert.equal(writes[3].body.message, 'chore: relay documented observability stack versions');
+  for (const { file, content } of docs) change(file, content);
+  await prepareDocs();
+  await publish('synthetic-test-token');
+  assert.equal(writes.length, 5);
+});
+
+test('Observability relay strips the Alloy tag prefix and ignores digest-only refreshes', async (t) => {
+  const { change, compose, current, bump, prepare: prepareDocs, output, stateFile } = observabilityFixture(t);
+  const pinned = bump('grafana/grafana', current.GRAFANA_VERSION, `@sha256:${'f'.repeat(64)}`);
+  assert.notEqual(pinned, compose);
+  change(observabilityCompose, pinned);
+  await prepareDocs();
+  assert.match(readFileSync(output, 'utf8'), /^changed=false/m);
+  assert.deepEqual(JSON.parse(readFileSync(stateFile, 'utf8')).changed, []);
+  assert.match(compose, /image: grafana\/alloy:v\d/);
+  assert.match(current.ALLOY_VERSION, /^\d+\.\d+\.\d+$/);
+});
+
+test('Observability relay rejects edits outside the image versions and digests before publication', async (t) => {
+  const { change, bump, base, head, prepare: prepareDocs, mock, output, stateFile } = observabilityFixture(t);
+  const bumped = bump('grafana/loki', '9.8.7');
+  const beforeState = readFileSync(stateFile, 'utf8');
+  for (const [file, content, error, mode] of [
+    ['compose/docker-compose.yml', 'unrelated compose edit', /Unexpected file/],
+    ['README.template.md', 'template edit', /Unexpected file/],
+    [observabilityCompose, bumped, /unchanged regular file mode/, '120000'],
+    [observabilityCompose, bumped.replace('container_name: loki', 'container_name: evil'), /only observability image versions and digests/],
+    [observabilityCompose, bumped.replace('grafana/loki:9.8.7', 'evil/loki:9.8.7'), /Expected one stable grafana\/loki/],
+    [observabilityCompose, bumped.replace('grafana/loki:9.8.7', 'grafana/loki:9.8.7-rc.1'), /Expected one stable grafana\/loki/],
+    [observabilityCompose, bumped.replace('grafana/loki:9.8.7', 'grafana/loki:latest'), /Expected one stable grafana\/loki/],
+    [observabilityCompose, `${bumped}  extra:\n    image: grafana/loki:1.0.0\n`, /Expected one stable grafana\/loki/],
+    ['README.md', 'unrelated README edit', /Refusing to overwrite/],
+  ]) {
+    change(observabilityCompose, bumped);
+    change(file, content, mode);
+    await assert.rejects(prepareDocs(), error);
+    for (const reset of [file, observabilityCompose]) {
+      if (base.has(reset)) head.set(reset, base.get(reset));
+      else head.delete(reset);
+    }
+    assert.equal(readFileSync(stateFile, 'utf8'), beforeState);
+    assert.equal(existsSync(output), false);
+  }
+  assert.ok(mock.mock.calls.every(({ arguments: [, options] }) => options.method === 'GET'));
+});
+
 const pmdDocs = ['README.md', 'docs/LINTING_AND_CODE_QUALITY.md'];
 
 test('Renovate routes only orchestrator PMD engine bumps to the lock and doc relay', () => {
@@ -1179,9 +1307,9 @@ test('Renovate routes only orchestrator PMD engine bumps to the lock and doc rel
   assert.deepEqual(pmdDocuments().map(({ file }) => file), pmdDocs);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'pmd-version'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+!contains\([^\n]+ 'action-docs-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+contains\([^\n]+ 'pmd-version'\)\s+id: pmd\s[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-pmd/);
-  assert.match(workflow, /!contains\([^\n]+ 'pmd-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+contains\([^\n]+ 'python-lock'\)/);
-  assert.match(workflow, /steps.pmd.outputs.changed == 'true' \|\|\s+steps.docker_cli_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
+  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+!contains\([^\n]+ 'action-docs-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'pmd-version'\)\s+id: pmd\s[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-pmd/);
+  assert.match(workflow, /!contains\([^\n]+ 'pmd-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'python-lock'\)/);
+  assert.match(workflow, /steps.pmd.outputs.changed == 'true' \|\|\s+steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
 function pmdFixture(t, { onWrite, onPublicRequest } = {}) {
@@ -1517,7 +1645,7 @@ test('Renovate labels only runtime lock pin bumps for the trusted Python lock re
   assert.ok(projections.matchFileNames.includes('services/python/django/gunicorn/pip-requirements.txt'));
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'python-lock'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'docker-cli-version'\) &&\s+contains\([^\n]+ 'python-lock'\)\s+id: python_lock[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-python-lock/);
+  assert.match(workflow, /!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'python-lock'\)\s+id: python_lock[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-python-lock/);
   assert.match(workflow, /steps\.python_lock\.outputs\.python_locks == 'true'\r?\n\s+run: \|\r?\n\s+python -m pip install --require-hashes/);
   assert.match(workflow, /lock-compiler\.in\r?\n[\s\S]*?if: steps\.python_lock\.outputs\.changed == 'true'\r?\n\s+run: node scripts\/versions\/renovate-framework-sync.mjs relay-python-lock\r?\n[\s\S]*?node scripts\/versions\/sync-framework-versions.mjs --check\r?\n\s+python services\/python\/django\/gunicorn\/sync_build_locks.py --check/);
   assert.match(workflow, /steps.python_lock.outputs.changed == 'true' \|\|[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);

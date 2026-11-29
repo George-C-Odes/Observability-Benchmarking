@@ -93,6 +93,17 @@ Renovate adds `docker-cli-version` to version updates of the `docker:<X.Y.Z>-cli
 renders and publishes every registered template that uses the placeholder (currently the root README and
 [tools and technologies](../../docs/tools-technologies.md)) from the trusted templates, using the proposed Dockerfile as data.
 
+Renovate scans `compose/obs.yml` with its docker-compose manager (the default file pattern does not match that
+name) and adds `observability-version` to version updates of the Grafana, Loki, Tempo, Mimir, Pyroscope, and
+Alloy images there; digest pins and refreshes are not labeled. Templates read `{{GRAFANA_VERSION}}`,
+`{{LOKI_VERSION}}`, `{{TEMPO_VERSION}}`, `{{MIMIR_VERSION}}`, `{{PYROSCOPE_VERSION}}`, and `{{ALLOY_VERSION}}`
+from those image tags (Alloy's `v` prefix is dropped). The relay accepts only stable `X.Y.Z` tag and digest
+changes to those six `image:` lines, then renders and publishes every registered template that uses one of the
+placeholders (currently the root README and [tools and technologies](../../docs/tools-technologies.md)) from the
+trusted templates, using the proposed Compose file as data. Alloy is held below 1.11.0 because its eBPF profiler
+fails on Windows WSL2 from that release; remove that package rule once a newer release works. Major updates
+still wait for Dependency Dashboard approval, so review the release notes and the matching `config/` files first.
+
 Renovate adds `pmd-version` to its grouped Maven updates of `net.sourceforge.pmd:pmd-core` and `pmd-java` in
 `utils/orchestrator/pom.xml`. Both share the `<pmd.version>` property, which is the single PMD source: Maven's PMD/CPD
 checks use it, templates read `{{PMD_VERSION}}` from it, and `.github/pmd-lock.json` pins the matching CLI archive
