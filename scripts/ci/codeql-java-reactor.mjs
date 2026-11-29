@@ -5,6 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { modules as inventoryModules } from '../coverage/java-modules.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
+// Fixed, repository-relative output. No CLI or environment input selects a path.
+export const reactorDirectoryName = '.codeql-java-reactor';
 // Each module's own Maven JVM/CLI settings. A reactor reads only the aggregator's
 // .mvn directory, so these are merged there to keep every module's settings.
 const configFiles = Object.freeze(['jvm.config', 'maven.config']);
@@ -59,12 +61,13 @@ function refuseLink(target) {
   if (existsSync(target) && lstatSync(target).isSymbolicLink()) throw new Error(`Refusing linked output: ${target}`);
 }
 
-/** Writes pom.xml and merged .mvn settings into an absolute, host-selected directory. */
-export function writeReactor(aggregatorDir, moduleDirs = inventoryModules.map((module) => module.module_dir),
-  root = repositoryRoot) {
-  if (typeof aggregatorDir !== 'string' || !path.isAbsolute(aggregatorDir)) {
-    throw new Error('Reactor directory must be an absolute path');
-  }
+/**
+ * Writes pom.xml and merged .mvn settings into the fixed reactor directory under
+ * the repository root. Tests pass a private fixture root; the CLI takes no arguments.
+ */
+export function writeReactor({ root = repositoryRoot,
+  moduleDirs = inventoryModules.map((module) => module.module_dir) } = {}) {
+  const aggregatorDir = path.join(root, reactorDirectoryName);
   const mvnDir = path.join(aggregatorDir, '.mvn');
   for (const target of [aggregatorDir, mvnDir]) refuseLink(target);
   mkdirSync(mvnDir, { recursive: true });
@@ -82,7 +85,8 @@ export function writeReactor(aggregatorDir, moduleDirs = inventoryModules.map((m
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    console.log(writeReactor(process.argv[2]));
+    if (process.argv.length > 2) throw new Error('codeql-java-reactor.mjs takes no arguments');
+    console.log(writeReactor());
   } catch (error) {
     console.error(`::error::${error.message}`);
     process.exitCode = 1;

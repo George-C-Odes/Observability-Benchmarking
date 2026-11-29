@@ -294,3 +294,34 @@ Artifact `snyk-results` is replaced by `snyk-results-code` and `snyk-results-ope
 4. CodeQL's `codeql-build-warnings.json` still lists 11 checked modules.
 
 **Follow-ups:** Phase 3 next (Pages collection, scope plumbing, nested concurrency, PR-ref cache re-measure).
+
+### 2026-11-30 — Phase 2 correction: Sonar path-traversal findings on the reactor script
+
+**Trigger:** SonarQube Cloud on PR #602 failed with three "Path Traversal via faulty
+LLM-supplied CLI arguments" findings at `scripts/ci/codeql-java-reactor.mjs` lines 59, 70
+and 73 (the `writeFileSync` sinks). The flow was `process.argv[2]` → `aggregatorDir` → writes.
+
+**Fix (construct removed, no suppression):** the script no longer accepts a path. It always
+writes to the fixed directory `<repository root>/.codeql-java-reactor/`. That root is derived
+from `import.meta.url`, and the file names are literals (`pom.xml`, `.mvn/jvm.config`,
+`.mvn/maven.config`). The CLI rejects any argument (`takes no arguments`, exit 1).
+`writeReactor({ root, moduleDirs })` keeps an options object so tests can use a private
+fixture root, and linked outputs are still refused. The CodeQL step now calls
+`node scripts/ci/codeql-java-reactor.mjs` with no arguments. `/.codeql-java-reactor/` was
+added to `.gitignore`. Module paths in the aggregator are now `../<module_dir>`.
+No `NOSONAR` was added.
+
+**Files changed:** `scripts/ci/codeql-java-reactor.mjs`, `scripts/ci/codeql-java-reactor.test.mjs`,
+`scripts/pages/codeql-workflow.test.mjs`, `.github/workflows/codeql.yml`, `.gitignore`,
+`.github/AUTOMATION.md`.
+
+**Validation (local):** reactor + CodeQL workflow tests 14/14, including the Windows junction
+case and a new CLI-argument rejection test. A real `mvn -T 1C` reactor compile from the new
+fixed location: exit 0 (the generated folder was removed afterwards and is git-ignored).
+Workflow Quality command: 187 pass / 0 fail / 3 skipped (the same existing cases).
+Tooling JS suites: 406 pass / 0 fail / 1 skipped. `npm run check --prefix scripts/quality`
+exit 0. actionlint 1.7.12 exit 0. zizmor: no findings. `git diff --check` clean.
+
+**Hosted evidence still required:** a fresh SonarQube Cloud PR analysis must show the three
+issues closed. Passing local tests do not clear the Sonar alerts. All earlier Phase 2 hosted
+checks still apply.

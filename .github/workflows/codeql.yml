@@ -205,7 +205,8 @@ jobs:
           # Maven invocations. The generated aggregator also merges each module's
           # .mvn/jvm.config and maven.config, which a reactor would otherwise ignore.
           # -P!quality affects only the orchestrator; checkstyle.skip only services.
-          reactor_pom="$(node scripts/ci/codeql-java-reactor.mjs "$RUNNER_TEMP/codeql-java-reactor")"
+          # Written to the fixed, git-ignored .codeql-java-reactor/; the script takes no path input.
+          reactor_pom="$(node scripts/ci/codeql-java-reactor.mjs)"
           echo "::group::Compiling ${#build_modules[@]} JVM modules in one reactor"
           mvn -f "$reactor_pom" -T 1C compile -DskipTests -B -q \
             -Dcheckstyle.skip=true '-P!quality'
