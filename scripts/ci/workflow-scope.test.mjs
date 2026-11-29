@@ -46,29 +46,31 @@ test('glob semantics distinguish direct children, nested paths, dots, deletions 
   assert.equal(shouldRun('merge_group', ['services/java/example/Main.java'], source('go_quality')), false);
 });
 
-// The regex translation matchesGlob replaced; kept here only as a differential oracle.
-function regexGlob(path, pattern) {
-  let expression = '^';
-  for (let index = 0; index < pattern.length; index++) {
-    if (pattern.startsWith('**/', index)) {
-      expression += '(?:.*/)?';
-      index += 2;
-    } else if (pattern.startsWith('**', index)) {
-      expression += '.*';
-      index++;
-    } else if (pattern[index] === '*') expression += '[^/]*';
-    else if (pattern[index] === '?') expression += '[^/]';
-    else expression += pattern[index] === '.' ? '\\.' : pattern[index];
-  }
-  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-  return new RegExp(`${expression}$`).test(path);
-}
-
-test('glob matcher agrees with the previous regex translation', () => {
-  const patterns = ['**', '*', '?', '**/*', '**/a', 'a/**', 'a/**/b', 'a/**b', 'a**/b', '*a*', 'a/*/b', 'a?b', '**/**', 'a/**/**/b', '*.java', 'scripts/**/*qodana*', '.github/actions/cache/**'];
+// Expected matches over a fixed path grid. The table was checked case by case
+// against the regex translation matchesGlob replaced, so it pins the old semantics.
+test('glob matcher keeps the previous glob semantics', () => {
   const paths = ['', 'a', 'b', 'ab', 'a/b', 'a/c/b', 'a/c/d/b', 'axb', 'a/xb', 'ax/b', 'a/b/c', 'x.java', 'xjava', 'scripts/ci/qodana.mjs', '.github/actions/cache/action.yml', '/a', 'a/'];
-  for (const pattern of patterns) {
-    for (const path of paths) assert.equal(matchesGlob(path, pattern), regexGlob(path, pattern), `${pattern} vs ${path}`);
+  const expected = [
+    ['**', paths],
+    ['*', ['', 'a', 'b', 'ab', 'axb', 'x.java', 'xjava']],
+    ['?', ['a', 'b']],
+    ['**/*', paths],
+    ['**/a', ['a', '/a']],
+    ['a/**', ['a/b', 'a/c/b', 'a/c/d/b', 'a/xb', 'a/b/c', 'a/']],
+    ['a/**/b', ['a/b', 'a/c/b', 'a/c/d/b']],
+    ['a/**b', ['a/b', 'a/c/b', 'a/c/d/b', 'a/xb']],
+    ['a**/b', ['ab', 'a/b', 'a/c/b', 'a/c/d/b', 'ax/b']],
+    ['*a*', ['a', 'ab', 'axb', 'x.java', 'xjava']],
+    ['a/*/b', ['a/c/b']],
+    ['a?b', ['axb']],
+    ['**/**', paths],
+    ['a/**/**/b', ['a/b', 'a/c/b', 'a/c/d/b']],
+    ['*.java', ['x.java']],
+    ['scripts/**/*qodana*', ['scripts/ci/qodana.mjs']],
+    ['.github/actions/cache/**', ['.github/actions/cache/action.yml']],
+  ];
+  for (const [pattern, matches] of expected) {
+    assert.deepEqual(paths.filter((path) => matchesGlob(path, pattern)), matches, pattern);
   }
 });
 
