@@ -626,6 +626,8 @@ public class WeldProxyBuildTimeInitFeature implements Feature {
             for (String suffix : suffixes) {
                 String proxyClassName = beanClassName + suffix;
                 try {
+                    // Build-time only: names come from the hard-coded bean list plus fixed Weld suffixes.
+                    // nosemgrep: java.lang.security.audit.unsafe-reflection.unsafe-reflection
                     Class<?> proxyClass = Class.forName(proxyClassName, false, cl);
                     tryRegisterClass(proxyClass, "forName");
                 } catch (ClassNotFoundException e) {

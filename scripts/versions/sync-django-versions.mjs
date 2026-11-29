@@ -31,6 +31,8 @@ export const pythonLockVersionKeys = pythonPins.map(({ key }) => key);
 
 function pinInput(content, version, { name, packageName, key }) {
   readLiteralVersion({ [key]: version }, key);
+  // packageName comes from the fixed pythonPins table (letters only).
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const pattern = new RegExp(String.raw`^([\t ]*${packageName})(?:==|>=)[^\s#]+([\t ]*(?:#[^\r\n]*)?\r?)$`, 'gmi');
   if ([...content.matchAll(pattern)].length !== 1) {
     throw new Error(`Expected exactly one active ${name} requirement`);
@@ -39,6 +41,8 @@ function pinInput(content, version, { name, packageName, key }) {
 }
 
 function lockedVersion(content, { name, packageName }) {
+  // packageName comes from the fixed pythonPins table (letters only).
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const pins = [...content.matchAll(new RegExp(String.raw`^${packageName}==([^\s\\]+)(?:[\t ]|\r?$)`, 'gmi'))];
   if (pins.length !== 1) throw new Error(`Expected exactly one locked ${name} version`);
   return pins[0][1];

@@ -27,7 +27,9 @@ class LocalCoverageTests(unittest.TestCase):
             if module["format"] != "java":
                 continue
             pom = coverage_gate.ROOT / module["path"] / "pom.xml"
-            root = ET.parse(pom)
+            # Repository-owned pom.xml, never untrusted input.
+            # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse
+            root = ET.parse(pom)  # noqa: S314
             executions = root.findall('.//m:execution[m:id="coverage-check"]', ns)
             self.assertEqual(len(executions), 1)
             check = executions[0]

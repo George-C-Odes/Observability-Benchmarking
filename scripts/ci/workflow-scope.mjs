@@ -13,21 +13,35 @@ export function pushPatterns(source) {
   return lines.map((line) => line.slice(9, -1));
 }
 
+// Glob semantics: '**/' matches zero or more directories, '**' matches anything,
+// '*' matches within one path segment and '?' matches one non-'/' character.
+// Memoised over (pattern index, path index) instead of compiling a RegExp, so
+// repeated wildcards cannot cause backtracking: each state is solved once, and
+// a wildcard state scans at most the rest of the path.
 export function matchesGlob(path, pattern) {
-  let expression = '^';
-  for (let index = 0; index < pattern.length; index++) {
-    const char = pattern[index];
-    if (pattern.slice(index, index + 3) === '**/') {
-      expression += '(?:.*/)?';
-      index += 2;
-    } else if (pattern.slice(index, index + 2) === '**') {
-      expression += '.*';
-      index++;
-    } else if (char === '*') expression += '[^/]*';
-    else if (char === '?') expression += '[^/]';
-    else expression += char === '.' ? '\\.' : char;
-  }
-  return new RegExp(`${expression}$`).test(path);
+  const memo = new Map();
+  const match = (p, s) => {
+    const key = p * (path.length + 1) + s;
+    if (!memo.has(key)) memo.set(key, matchAt(p, s));
+    return memo.get(key);
+  };
+  const matchAt = (p, s) => {
+    if (p === pattern.length) return s === path.length;
+    if (pattern.startsWith('**/', p)) return match(p + 3, s) || anyEnd(s, (t) => path[t - 1] === '/' && match(p + 3, t));
+    if (pattern.startsWith('**', p)) return anyEnd(s, (t) => match(p + 2, t));
+    if (pattern[p] === '*') return anyEnd(s, (t) => match(p + 1, t), true);
+    if (s === path.length || path[s] === '/' && pattern[p] === '?') return false;
+    return (pattern[p] === '?' || pattern[p] === path[s]) && match(p + 1, s + 1);
+  };
+  // Try every end index t >= s; within a segment, stop before crossing '/'.
+  const anyEnd = (s, test, segmentOnly = false) => {
+    for (let t = s; t <= path.length; t++) {
+      if (test(t)) return true;
+      if (segmentOnly && path[t] === '/') return false;
+    }
+    return false;
+  };
+  return match(0, 0);
 }
 
 export function shouldRun(eventName, paths, source) {

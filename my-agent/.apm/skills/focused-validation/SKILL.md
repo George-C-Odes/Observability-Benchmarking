@@ -16,6 +16,13 @@ Use this skill after code, configuration, documentation, workflow, or agent-pack
 5. For `my-agent`, run `apm install --frozen`, `apm compile --validate`, `apm audit --ci --no-policy`, and `apm pack --dry-run`.
 6. If a command cannot run, record the exact blocker; never imply it passed.
 
+## Match the CI gate, not a nearby command
+
+- Comment-only and suppression-only edits still run the module's formatter check. Spotless (google-java-format) in `utils/orchestrator`, Ruff format, gofmt and oxfmt all re-wrap long comments.
+- Run each module's lifecycle command from its `AGENTS.md` row (for example `mvn verify -B`). Invoking a plugin goal directly, such as `mvn checkstyle:check`, uses the plugin's default rules rather than the project configuration, so its result is meaningless.
+- Use the configuration CI passes. Ruff runs with `--config services/python/django/gunicorn/common/pyproject.toml` for the scanner helpers; a root-level `ruff check` applies a different rule set and line length.
+- When a test compares output with a fixture, rerun it after changing shared helpers such as escaping, even if the change looks additive.
+
 ## CI and helper changes
 
 For workflows, scanner/report wrappers, or their security findings, apply `my-agent/.apm/skills/ci-report-safety/SKILL.md` and the CI recipe in the implementation map. Select checks that can detect the changed failure mode: actionlint for expression contexts, real subprocess deadline cases in addition to mocks, pre-copy source-boundary tests, and malformed/mixed report evidence with CLI exit/diagnostic assertions. Report platform skips and run Linux-specific cases when feasible. A passing YAML parse, a mocked exit code, or a summary of an old SARIF is not proof of a valid workflow or fresh scanner run.

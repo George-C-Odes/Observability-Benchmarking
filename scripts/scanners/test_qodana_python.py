@@ -763,12 +763,15 @@ class CompatibilityProfileTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         profile_path = root / "services/python/django/quality/Project_Default.xml"
         # Fixed repository-owned inspection settings, never downloaded report XML.
+        # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse
         profile = ElementTree.parse(profile_path)  # noqa: S314
         inspection = profile.find(".//inspection_tool[@class='PyCompatibilityInspection']")
         self.assertIsNotNone(inspection)
         versions = inspection.findall("./option[@name='ourVersions']/value/list/item")
         self.assertEqual(["3.13"], [item.get("itemvalue") for item in versions])
         settings_path = root / "services/python/django/quality/profiles_settings.xml"
+        # Fixed repository-owned profile settings, never downloaded report XML.
+        # nosemgrep: python.lang.security.use-defused-xml-parse.use-defused-xml-parse
         settings = ElementTree.parse(settings_path)  # noqa: S314
         name = settings.find(".//option[@name='PROJECT_PROFILE']")
         self.assertEqual("Project Default", name.get("value"))

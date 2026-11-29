@@ -44,6 +44,7 @@ For HTML, CSS, and browser behavior in `utils/nextjs-dash/`, use the [dashboard 
 - Pages privileged event consumers execute literal trusted main checkouts and verify the inventory revision before repository code; artifacts remain data.
 - Changes to JavaScript helpers under `scripts/` require the pinned script quality gate (`npm run check --prefix scripts/quality`) and focused tests. The gate checks for super-linear regex backtracking across production `.mjs` files and also enforces complexity, control-regex, and explicit-sort rules on selected helpers. Supply an explicit comparator for JavaScript `sort`/`toSorted` calls. See the CI/report safety skill.
 - Scanner/report and authenticated API helpers cross command, filesystem, container, URL, and credential trust boundaries; apply the CI/report safety skill before changing them or triaging their alerts.
+- Prefer removing a flagged construct over suppressing it. `nosemgrep` satisfies the repository Semgrep gate but does not close GitHub code-scanning alerts; follow the suppression layout and dismissal rules in section 8 of the CI/report safety skill.
 - For any HTTP request construction, complete the skill's request-safety gate: trace lower-trust inputs to the client, enforce origin/resource scope, and test zero requests for malicious input. Report fresh matching scanner evidence separately; passing tests do not clear an open Sonar alert.
 
 ## Cheapest validation by area
@@ -61,6 +62,8 @@ For HTML, CSS, and browser behavior in `utils/nextjs-dash/`, use the [dashboard 
 | Qodana Maven project helper                          | `npm run check --prefix scripts/quality`, `npm test --prefix scripts/quality`, `node --test scripts/scanners/qodana-project.test.mjs scripts/scanners/qodana-scopes.test.mjs` |
 | Template docs                                        | `node scripts/readmes/render-readmes.mjs` and inspect the generated diff                                                              |
 | `my-agent/**`                                        | `apm install --frozen`, `apm compile --validate`, `apm audit --ci --no-policy`, and `apm pack --dry-run` from `my-agent`      |
+
+Comment-only and suppression-only edits still need the module's row: formatters re-wrap comments. Any `nosemgrep` change also needs `npm run check --prefix scripts/quality`.
 
 Use broader CI reasoning only after the focused path is clean or when shared contracts are changed.
 
