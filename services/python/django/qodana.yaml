@@ -31,7 +31,7 @@ profile:
     - inspection: PyCompatibilityInspection
       enabled: true
 
-linter: jetbrains/qodana-python-community:2026.3@sha256:ea61fa24dcabd75a55f250bed362630f6b944ddaea0df25863b1800f63b1747c
+linter: jetbrains/qodana-python-community:2026.3@sha256:6815511dac6fd30b6bb279166bf00893c56ad7292d2ecde80446f6f1ff8c46a9
 
 # Enforce annotations in shared production code, not Django test methods/hooks.
 include:
