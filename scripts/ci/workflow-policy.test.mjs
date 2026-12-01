@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { modules } from '../coverage/java-modules.mjs';
@@ -133,7 +133,7 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
 
 test('PR workflows cancel stale work and support merge queues', () => {
   for (const file of readdirSync(join(root, '.github/workflows'))) {
-    const source = workflow(file.replace('.yml', ''));
+    const source = workflow(basename(file, '.yml'));
     if (!/^ {2}pull_request:/m.test(source)) continue;
     // On-demand label triggers validate nothing, so merge queues need no run.
     const labelOnly = /^ {2}pull_request:\n {4}types: \[labeled]\n/m.test(source);
@@ -433,7 +433,7 @@ test('merge-queue scope routing stays removed; the repository does not use a mer
   assert.equal(existsSync(join(root, '.github/actions/workflow-scope')), false);
   assert.equal(existsSync(join(root, 'scripts/ci/workflow-scope.mjs')), false);
   for (const file of readdirSync(join(root, '.github/workflows'))) {
-    const text = workflow(file.replace('.yml', ''));
+    const text = workflow(basename(file, '.yml'));
     assert.doesNotMatch(text, /workflow-scope|steps\.scope\.outputs|needs\.quality\.outputs\.scope/, file);
     assert.doesNotMatch(text, /fetch-depth: \$\{\{ github\.event_name == 'merge_group'/, file);
   }
@@ -470,7 +470,7 @@ test('every pinned release download uses the shared verifier, never an inline in
   const consumers = { codeql: 'Download CodeQL bundle', go_quality: 'Download golangci-lint',
     qodana_code_quality: 'Download Qodana CLI', pmd: 'Download PMD' };
   for (const file of readdirSync(join(root, '.github/workflows'))) {
-    const text = workflow(file.replace('.yml', ''));
+    const text = workflow(basename(file, '.yml'));
     assert.doesNotMatch(text, /sha256sum|\bcurl\b/, `${file} must download through .github/actions/download-verified`);
   }
   for (const [name, step] of Object.entries(consumers)) {
@@ -514,7 +514,7 @@ test('workflows with both trigger path lists keep them identical and in the same
   };
   let compared = 0;
   for (const file of readdirSync(join(root, '.github/workflows'))) {
-    const text = workflow(file.replace('.yml', ''));
+    const text = workflow(basename(file, '.yml'));
     assert.doesNotMatch(text, /&[a-z][\w-]*\n|: \*[a-z][\w-]*/, `${file} must not use YAML anchors`);
     const pull = triggerPaths(text, 'pull_request');
     const push = triggerPaths(text, 'push');
@@ -531,7 +531,7 @@ test('actions: read is granted only where a job reads Actions data in this publi
   // the repository becomes private.
   const allowed = new Set(['pages.yml', 'codeql.yml']);
   for (const file of readdirSync(join(root, '.github/workflows'))) {
-    const grants = (workflow(file.replace('.yml', '')).match(/^ {4,6}actions: read\b/gm) || []).length;
+    const grants = (workflow(basename(file, '.yml')).match(/^ {4,6}actions: read\b/gm) || []).length;
     if (allowed.has(file)) assert.equal(grants, 1, file);
     else assert.equal(grants, 0, `${file} must not request actions: read`);
   }
