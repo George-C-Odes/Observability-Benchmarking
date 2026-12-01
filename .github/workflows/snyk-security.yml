@@ -17,9 +17,70 @@ concurrency:
 permissions:
   contents: read
 
+# Snyk Code (SAST) and Open Source (SCA) are independent, so they run in
+# parallel jobs. The final job keeps the existing "Snyk Security Scan" check
+# name and applies one gate to both jobs' results.
 jobs:
-  snyk:
-    name: Snyk Security Scan
+  code:
+    name: Snyk Code
+    permissions:
+      contents: read # for actions/checkout to fetch code
+      security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
+      actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      SNYK_ENABLED: ${{ secrets.SNYK_TOKEN != '' }}
+    outputs:
+      result: ${{ steps.snyk-code.outputs.result }}
+      outcome: ${{ steps.snyk-code.outcome }}
+    steps:
+      - name: Checkout
+        if: env.SNYK_ENABLED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Source-only analysis: no language toolchains or dependency installs.
+      - name: Set up Snyk CLI
+        if: env.SNYK_ENABLED == 'true'
+        uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
+        with:
+          snyk-version: v1.1308.4
+
+      - name: Set up Node.js
+        if: env.SNYK_ENABLED == 'true'
+        uses: ./.github/actions/setup-node
+
+      # Runs Snyk Code (SAST) analysis and exports SARIF for GitHub Code Scanning.
+      # Findings are warnings; continue-on-error also lets uploads run after scan errors.
+      - name: Snyk Code test
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        if: env.SNYK_ENABLED == 'true'
+        id: snyk-code
+        continue-on-error: true
+        shell: bash
+        run: node scripts/scanners/snyk-scan.mjs code || test "$?" -eq 1
+
+      - name: Upload Snyk Code results to GitHub Code Scanning
+        if: always() && !cancelled() && hashFiles('snyk-results/code.sarif') != ''
+        uses: ./.github/actions/codeql-action
+        with:
+          phase: upload-sarif
+          sarif_file: snyk-results/code.sarif
+          category: snyk-code
+
+      - name: Retain Snyk Code diagnostics
+        if: always() && !cancelled() && hashFiles('snyk-results/**') != ''
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: snyk-results-code
+          path: snyk-results/
+          retention-days: 14
+
+  open-source:
+    name: Snyk Open Source
     permissions:
       contents: read # for actions/checkout to fetch code
       security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
@@ -28,21 +89,17 @@ jobs:
     timeout-minutes: 30
     env:
       SNYK_ENABLED: ${{ secrets.SNYK_TOKEN != '' }}
+    outputs:
+      test_result: ${{ steps.snyk-open-source-test.outputs.result }}
+      test_outcome: ${{ steps.snyk-open-source-test.outcome }}
+      monitor_result: ${{ steps.snyk-open-source-monitor.outputs.result }}
+      monitor_outcome: ${{ steps.snyk-open-source-monitor.outcome }}
     steps:
       - name: Checkout
+        if: env.SNYK_ENABLED == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Check SNYK_TOKEN secret
-        if: env.SNYK_ENABLED != 'true'
-        run: |
-          echo "::warning::SNYK_TOKEN secret is not configured in GitHub repository secrets. Snyk scans will be skipped."
-          echo "To enable Snyk scans:"
-          echo "  1. Sign in to https://app.snyk.io"
-          echo "  2. Go to Account Settings -> API Token (or https://app.snyk.io/account)"
-          echo "  3. Copy your API token"
-          echo "  4. Add the secret to GitHub: Settings -> Secrets and variables -> Actions -> 'SNYK_TOKEN'"
 
       - name: Set up Snyk CLI
         if: env.SNYK_ENABLED == 'true'
@@ -108,17 +165,6 @@ jobs:
             services/python/django/gunicorn/WSGI/requirements.txt
             services/python/django/gunicorn/ASGI/requirements.txt
 
-      # Runs Snyk Code (SAST) analysis and exports SARIF for GitHub Code Scanning.
-      # Findings are warnings; continue-on-error also lets uploads run after scan errors.
-      - name: Snyk Code test
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        if: env.SNYK_ENABLED == 'true'
-        id: snyk-code
-        continue-on-error: true
-        shell: bash
-        run: node scripts/scanners/snyk-scan.mjs code || test "$?" -eq 1
-
       # Runs Snyk Open Source (SCA) analysis. The test command reports findings
       # through its exit code; the gate warns on findings but fails on scan errors.
       # Unresolved projects fail closed, not silently skipped.
@@ -146,14 +192,6 @@ jobs:
       # Add a scan scoped to those manifests when they are introduced, rather
       # than recursively parsing Compose and application YAML from the root.
 
-      - name: Upload Snyk Code results to GitHub Code Scanning
-        if: always() && !cancelled() && hashFiles('snyk-results/code.sarif') != ''
-        uses: ./.github/actions/codeql-action
-        with:
-          phase: upload-sarif
-          sarif_file: snyk-results/code.sarif
-          category: snyk-code
-
       # The runner consolidates per-project runs for GitHub's single-run/category
       # requirement. The original test.sarif remains in the diagnostics artifact.
       - name: Upload Snyk Open Source results to GitHub Code Scanning
@@ -164,24 +202,47 @@ jobs:
           sarif_file: snyk-results/test-github.sarif
           category: snyk-open-source
 
-      - name: Retain Snyk diagnostics
+      - name: Retain Snyk Open Source diagnostics
         if: always() && !cancelled() && hashFiles('snyk-results/**') != ''
         uses: ./.github/actions/upload-artifact
         with:
-          name: snyk-results
+          name: snyk-results-open-source
           path: snyk-results/
           retention-days: 14
 
+  snyk:
+    name: Snyk Security Scan
+    needs: [code, open-source]
+    # Evaluate even when a scan job failed: missing outputs block below.
+    if: always() && !cancelled()
+    permissions: {}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      SNYK_ENABLED: ${{ secrets.SNYK_TOKEN != '' }}
+    steps:
+      - name: Check SNYK_TOKEN secret
+        if: env.SNYK_ENABLED != 'true'
+        run: |
+          echo "::warning::SNYK_TOKEN secret is not configured in GitHub repository secrets. Snyk scans will be skipped."
+          echo "To enable Snyk scans:"
+          echo "  1. Sign in to https://app.snyk.io"
+          echo "  2. Go to Account Settings -> API Token (or https://app.snyk.io/account)"
+          echo "  3. Copy your API token"
+          echo "  4. Add the secret to GitHub: Settings -> Secrets and variables -> Actions -> 'SNYK_TOKEN'"
+
+      # Scan jobs that fail before their scan step publish empty outputs, which
+      # the gate treats as incomplete scans.
       - name: Enforce Snyk security gate
         if: always() && !cancelled()
         shell: bash
         env:
-          CODE_OUTCOME: ${{ steps.snyk-code.outcome }}
-          TEST_OUTCOME: ${{ steps.snyk-open-source-test.outcome }}
-          MONITOR_OUTCOME: ${{ steps.snyk-open-source-monitor.outcome }}
-          CODE_RESULT: ${{ steps.snyk-code.outputs.result }}
-          TEST_RESULT: ${{ steps.snyk-open-source-test.outputs.result }}
-          MONITOR_RESULT: ${{ steps.snyk-open-source-monitor.outputs.result }}
+          CODE_OUTCOME: ${{ needs.code.outputs.outcome }}
+          TEST_OUTCOME: ${{ needs.open-source.outputs.test_outcome }}
+          MONITOR_OUTCOME: ${{ needs.open-source.outputs.monitor_outcome }}
+          CODE_RESULT: ${{ needs.code.outputs.result }}
+          TEST_RESULT: ${{ needs.open-source.outputs.test_result }}
+          MONITOR_RESULT: ${{ needs.open-source.outputs.monitor_result }}
         run: |
           if [[ "$SNYK_ENABLED" != 'true' ]]; then
             echo 'Snyk scans skipped: no SNYK_TOKEN is available.' >> "$GITHUB_STEP_SUMMARY"
@@ -208,8 +269,8 @@ jobs:
              [[ "$MONITOR_OUTCOME" == "failure" ]]; then
             # The scan runner already emitted an actionable findings/error
             # annotation. Do not repeat it with a generic custom annotation.
-            echo 'Security gate blocked: incomplete scan or failed monitor upload. See the snyk-results artifact.'
-            echo '**Blocked:** incomplete scan or failed monitor upload. See the scan overviews and snyk-results artifact for details.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Security gate blocked: incomplete scan or failed monitor upload. See the snyk-results-* artifacts.'
+            echo '**Blocked:** incomplete scan or failed monitor upload. See the scan overviews and snyk-results-* artifacts for details.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           if [[ "$CODE_RESULT" == "findings" || "$TEST_RESULT" == "findings" ]]; then

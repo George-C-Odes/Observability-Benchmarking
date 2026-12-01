@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { assembleReports } from './assemble-reports.mjs';
-import { catalog, collectionPlan, resolveReport } from './github-reports.mjs';
+import { catalog, collectionDirectory, collectionPlan, resolveReport } from './github-reports.mjs';
 import { temporaryDirectory } from '../test-helpers.mjs';
 
 test('assembly preserves every catalog URL, nested HTML and failed-run provenance in both scopes', (t) => {
@@ -70,13 +70,13 @@ test('the main and staging indexes link to each other and report pages link to t
 
 test('one Go artifact can be published when the other download fails', (t) => {
   const root = temporaryDirectory(t, 'pages-go-downloads-');
-  const directory = join(root, '.collected');
+  const directory = join(root, '.collected-live');
   mkdirSync(join(directory, 'quality-report-go-simple'), { recursive: true });
   writeFileSync(join(directory, 'source.json'), JSON.stringify({ producer: 'go', scope: 'live', run_id: '123', head_sha: 'a'.repeat(40), conclusion: 'failure', status: 'resolved' }));
   writeFileSync(join(directory, 'quality-report-go-simple/index.html'), '<h1>Go simple report</h1>');
   const script = fileURLToPath(new URL('./github-reports.mjs', import.meta.url));
   const finish = spawnSync(process.execPath, [script, 'finish'], {
-    cwd: root, encoding: 'utf8', env: { ...process.env, DOWNLOAD_OUTCOME: 'failure', SECOND_DOWNLOAD_OUTCOME: 'success' },
+    cwd: root, encoding: 'utf8', env: { ...process.env, REPORT_SCOPE: 'live', DOWNLOAD_OUTCOME: 'failure', SECOND_DOWNLOAD_OUTCOME: 'success' },
   });
   assert.equal(finish.status, 0, finish.stderr);
   const collections = join(root, 'collections');
@@ -184,4 +184,33 @@ test('a Qodana collection cannot substitute the other report provenance', (t) =>
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'source.json'), JSON.stringify({ producer: 'qodana', scope: 'live', report: 'qodana-report-orchestrator' }));
   assert.throws(() => assembleReports(join(root, 'site'), join(root, 'collections'), 'example/benchmark'), /provenance mismatch/);
+});
+
+test('each scope stages into its own fixed directory and finish rejects cross-scope sources', (t) => {
+  assert.equal(collectionDirectory('live'), '.collected-live');
+  assert.equal(collectionDirectory('stage'), '.collected-stage');
+  for (const scope of [undefined, '', 'Live', '../live', '.collected']) {
+    assert.throws(() => collectionDirectory(scope), /Invalid report scope/);
+  }
+  const script = fileURLToPath(new URL('./github-reports.mjs', import.meta.url));
+  const finish = (root, env) => spawnSync(process.execPath, [script, 'finish'], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, DOWNLOAD_OUTCOME: 'success', SECOND_DOWNLOAD_OUTCOME: '', ...env },
+  });
+  const root = temporaryDirectory(t, 'pages-scope-dirs-');
+  for (const scope of ['live', 'stage']) {
+    mkdirSync(join(root, `.collected-${scope}`));
+    writeFileSync(join(root, `.collected-${scope}/source.json`), JSON.stringify({ producer: 'codeql', scope, run_id: '7', status: 'resolved' }));
+  }
+  // An invalid scope fails before any file access; the stage source cannot be finished as live.
+  assert.notEqual(finish(root, { REPORT_SCOPE: '../x' }).status, 0);
+  writeFileSync(join(root, '.collected-live/source.json'), JSON.stringify({ producer: 'codeql', scope: 'stage', run_id: '7' }));
+  const mismatch = finish(root, { REPORT_SCOPE: 'live' });
+  assert.notEqual(mismatch.status, 0);
+  assert.match(mismatch.stderr, /Report scope mismatch/);
+  assert.equal(JSON.parse(readFileSync(join(root, '.collected-live/source.json'), 'utf8')).downloads, undefined);
+  const ok = finish(root, { REPORT_SCOPE: 'stage' });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, '.collected-stage/source.json'), 'utf8')).downloads,
+    { 'quality-report-codeql': 'success' });
+  assert.equal(existsSync(join(root, '.collected')), false);
 });

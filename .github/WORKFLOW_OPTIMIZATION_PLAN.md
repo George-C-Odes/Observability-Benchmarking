@@ -225,3 +225,193 @@ user's approval, since it affects shared repository state.
    must keep running.
 
 **Follow-ups:** Re-measure PR-ref cache usage before Phase 3.4. Phase 2 is next.
+
+### 2026-11-30 — Phase 2 complete (critical-path reduction)
+
+**Branch / PR:** `opt_ci`, PR #601 (Phase 1 already committed there as `76d2f952`).
+
+**Files changed:** `.github/workflows/snyk-security.yml`, `.github/workflows/codeql.yml`,
+`.github/workflows/workflow_quality.yml`, `scripts/ci/codeql-java-reactor.mjs` (new),
+`scripts/ci/codeql-java-reactor.test.mjs` (new), `scripts/pages/codeql-workflow.test.mjs`,
+`scripts/scanners/snyk-report.mjs`, `scripts/scanners/snyk-report.test.mjs`,
+`scripts/scanners/snyk-scan.test.mjs`, `docs/SECURITY.template.md` (+ rendered
+`docs/SECURITY.md`), `.github/AUTOMATION.md`.
+
+**Done:**
+- 2.1 Snyk now has three jobs: `code` ("Snyk Code": checkout, CLI, Node, code scan, SARIF
+  `snyk-code`, artifact `snyk-results-code`; no JDK/Python/Go/pip), `open-source`
+  ("Snyk Open Source": toolchains, Python install, test, main-only monitor, SARIF
+  `snyk-open-source`, artifact `snyk-results-open-source`), and `snyk` ("Snyk Security
+  Scan"): `needs: [code, open-source]`, `if: always() && !cancelled()`, `permissions: {}`,
+  no checkout and no token. It runs the existing gate script unchanged, with the scan
+  results and step outcomes passed in as job outputs. If a scan job fails before its scan
+  step, its outputs are empty, so the gate blocks (fail-closed, as before). `SNYK_TOKEN`
+  is still step-scoped. Report messages now name the artifact for each scan mode.
+- 2.2 CodeQL Java compilation is now one `mvn -f "$reactor_pom" -T 1C compile -DskipTests
+  -B -q -Dcheckstyle.skip=true '-P!quality'` call. `codeql-java-reactor.mjs` generates the
+  aggregator in `$RUNNER_TEMP/codeql-java-reactor` from the existing coverage inventory.
+  It writes only `pom.xml` and `.mvn/{jvm,maven}.config`, refuses linked targets, and
+  merges each module's `.mvn/jvm.config` and `maven.config` in first-seen order (seven
+  modules have JVM flags, two set `-Dquarkus.analytics.disabled=true`; a reactor reads
+  only the aggregator's `.mvn`). CodeQL path filters and the Workflow Quality test list
+  now include the new script. No module has a `<parent>` or root-relative paths, and
+  coordinates are unique, so the reactor does not change how any module is modeled.
+
+**Deliberately not done:** Checkstyle stays a per-module loop (~28 s on hosted runners).
+Its `configLocation` values are relative paths resolved per module, and the loop
+produces the per-module warnings JSON that the CodeQL Pages report consumes. Converting
+it would add risk for little gain.
+
+**Local evidence (Windows, Maven 3.10.2, JDK 25, warm `~/.m2`, clean temporary git worktree):**
+- Current sequential loop from a fresh checkout: **235 s**. Reactor from a fresh checkout: **53 s**.
+- Per-module `.class` counts were identical between the two builds for all 12 modules
+  (including Micronaut/Quarkus annotation-processor output).
+- This was a plain compile without CodeQL tracing; the hosted speedup and extraction are unverified.
+
+**Validation (run locally):**
+- Workflow Quality test command (now 189 tests): 186 pass, 0 fail, 3 skipped (the same
+  existing Windows symlink ×2 and `DOCS_SITE_DIR` cases).
+- Sonar tooling-coverage JS globs plus the CodeQL/Pages tests: 405/406 pass, 1 skipped, 0 fail.
+- Snyk scan/report tests 39/39, including the Bash gate regression over all result/outcome cases.
+- actionlint 1.7.12 + ShellCheck 0.11.0 (Docker): exit 0. zizmor 1.32.0 offline medium:
+  no findings (ignored/suppressed counts +2 each from the duplicated scanner-job permission comments).
+- `npm run check --prefix scripts/quality`: exit 0; `npm test --prefix scripts/quality`: 8/8.
+- `node scripts/readmes/render-readmes.mjs` rendered only `docs/SECURITY.md`; `git diff --check` clean.
+
+**Check-name changes:** added `Snyk Code` and `Snyk Open Source`. `Snyk Security Scan` is
+kept (now the gate job) and is the only Snyk check that should be required.
+Artifact `snyk-results` is replaced by `snyk-results-code` and `snyk-results-open-source`
+(nothing in Pages or scripts downloads it).
+
+**Hosted evidence still required (on PR #601):**
+1. Snyk wall time (expected ~150 s, previously 298 s); both SARIF categories still appear
+   in Code Scanning; the gate summary table is populated from job outputs.
+2. A token-less run (e.g. a fork or Dependabot PR): all three jobs succeed and the gate
+   reports "skipped".
+3. CodeQL `Analyze (java-kotlin)`: `Build Java modules` duration (previously 167 s) and
+   total job time (previously 245 s); the Java SARIF and database cover every module.
+   Compare the extracted Java file count, or SARIF `artifacts`, with run 46303619531.
+4. CodeQL's `codeql-build-warnings.json` still lists 11 checked modules.
+
+**Follow-ups:** Phase 3 next (Pages collection, scope plumbing, nested concurrency, PR-ref cache re-measure).
+
+### 2026-11-30 — Phase 2 correction: Sonar path-traversal findings on the reactor script
+
+**Trigger:** SonarQube Cloud on PR #602 failed with three "Path Traversal via faulty
+LLM-supplied CLI arguments" findings at `scripts/ci/codeql-java-reactor.mjs` lines 59, 70
+and 73 (the `writeFileSync` sinks). The flow was `process.argv[2]` → `aggregatorDir` → writes.
+
+**Fix (construct removed, no suppression):** the script no longer accepts a path. It always
+writes to the fixed directory `<repository root>/.codeql-java-reactor/`. That root is derived
+from `import.meta.url`, and the file names are literals (`pom.xml`, `.mvn/jvm.config`,
+`.mvn/maven.config`). The CLI rejects any argument (`takes no arguments`, exit 1).
+`writeReactor({ root, moduleDirs })` keeps an options object so tests can use a private
+fixture root, and linked outputs are still refused. The CodeQL step now calls
+`node scripts/ci/codeql-java-reactor.mjs` with no arguments. `/.codeql-java-reactor/` was
+added to `.gitignore`. Module paths in the aggregator are now `../<module_dir>`.
+No `NOSONAR` was added.
+
+**Files changed:** `scripts/ci/codeql-java-reactor.mjs`, `scripts/ci/codeql-java-reactor.test.mjs`,
+`scripts/pages/codeql-workflow.test.mjs`, `.github/workflows/codeql.yml`, `.gitignore`,
+`.github/AUTOMATION.md`.
+
+**Validation (local):** reactor + CodeQL workflow tests 14/14, including the Windows junction
+case and a new CLI-argument rejection test. A real `mvn -T 1C` reactor compile from the new
+fixed location: exit 0 (the generated folder was removed afterwards and is git-ignored).
+Workflow Quality command: 187 pass / 0 fail / 3 skipped (the same existing cases).
+Tooling JS suites: 406 pass / 0 fail / 1 skipped. `npm run check --prefix scripts/quality`
+exit 0. actionlint 1.7.12 exit 0. zizmor: no findings. `git diff --check` clean.
+
+**Hosted evidence still required:** a fresh SonarQube Cloud PR analysis must show the three
+issues closed. Passing local tests do not clear the Sonar alerts. All earlier Phase 2 hosted
+checks still apply.
+
+### 2026-11-30 — Phase 2 hosted verification (PR #602, head `b7e5efce`)
+
+All checks passed, including SonarCloud Code Analysis. The three path-traversal issues
+are closed by the fixed-output refactor.
+- **Snyk** (run 46317914049): Code 37 s and Open Source 118 s in parallel, gate 3 s. Wall
+  time is about 121 s, down from 298 s. Both SARIF categories still upload.
+- **CodeQL Java** (run 46317913993): job 247 s (was 245 s). `Build Java modules` 158 s (was
+  167 s). The reactor compile took **119 s versus about 138 s** for the old 12 per-module
+  compiles, a ~19 s saving rather than the 60–90 s the plan predicted. Cause: the
+  hosted runner reports `CODEQL_EXTRACTOR_JAVA_THREADS: 4` on 4 CPUs, so each module's
+  extraction already saturated the runner. Parallel modules mostly contend for the same
+  cores, and the saving is per-invocation Maven/JVM startup. The local 4.4× speedup was
+  measured without CodeQL tracing and does not transfer. Change kept: it is faster and simpler.
+- **Extraction equivalence:** Java SARIF from run 46303619531 (before) and 46317913993
+  (after) lists the same 168 artifact URIs (diff empty), 6,835 Java lines of code, and the
+  same per-module file counts for all 12 modules. `codeql-build-warnings.json` reports
+  `modulesChecked: 11`, `modulesFailed: 0`.
+- **Phase 1 follow-up:** main now saves Qodana caches as `…-2026-W48` for both scopes.
+  Cache usage is 10.7 GB (68 entries) because ~4.8 GB of pre-change per-SHA Qodana entries
+  remain until LRU or 7-day-idle eviction.
+
+### 2026-11-30 — Phase 3 complete (job count and dead plumbing)
+
+**Decision input:** the user does not plan to use GitHub's merge queue (zero `merge_group`
+runs in history), so 3.2 was widened from the four reusable workflows to every workflow.
+
+**Files changed:** `.github/workflows/{java_coverage,go_coverage,django_python_coverage,nextjs_dash_quality,go_quality,django_python_quality,pmd,pages,workflow_quality}.yml`;
+deleted `.github/actions/workflow-scope/action.yml`, `scripts/ci/workflow-scope.mjs`,
+`scripts/ci/workflow-scope.test.mjs`; changed `scripts/pages/github-reports.mjs`,
+`scripts/pages/assemble-reports.test.mjs`, `scripts/ci/workflow-policy.test.mjs`,
+`scripts/ci/github-actions.test.mjs`, `scripts/README.md`, `.github/AUTOMATION.md`.
+
+**Done:**
+- 3.1 **Pages collection: 12 → 6 jobs (Pages run 16 → 10 jobs).** The matrix is now
+  per producer only (`Collect <id>`). Each job stages live and then stage. Each scope has
+  its own `source_<scope>` lookup, `download[_second]_<scope>` steps, `.collected-<scope>/`
+  directory, `finish` record and `collection-<scope>-<id>` artifact, so the assembler is
+  unchanged. `github-reports.mjs` gained `collectionDirectory(scope)`, which returns only
+  the literals `.collected-live` or `.collected-stage` after validation, and `finishReport`,
+  which requires `REPORT_SCOPE` and rejects a `source.json` from the other scope. Job
+  timeout went from 10 to 15 minutes because each job now runs two lookups, each bounded
+  at 240 s. `max-parallel: 5` is kept. The trusted-main checkout, revision check,
+  NOSONAR-reviewed checkout lines, pinned digest-verifying download action and
+  artifact-as-data handling are all unchanged.
+  - **Plan amendment:** the plan's "~5 jobs" target was rejected. One download step can't
+    loop over producers in YAML, so going further would mean replacing the pinned
+    `download-artifact` action with a custom downloader inside a privileged `workflow_run`
+    workflow. That is not worth a few runner slots.
+- 3.2 **Merge-queue scope routing removed everywhere.** The `Select merge group scope`
+  steps (8, across 7 workflows), the merge-group `fetch-depth` expressions, 91
+  `steps.scope.outputs.run` references (rewritten conditions keep their original logic;
+  conditions starting with `!` keep parentheses for YAML), scope-only trigger paths, the
+  dashboard `scope` output and its `Dashboard Coverage` guard (that evidence check now
+  always runs, which is stricter) are all gone, along with the action, script and its test.
+  `scripts/ci/changed-paths.mjs` is kept because `qodana-scopes.mjs` uses it. The
+  `merge_group:` triggers were deliberately kept: they are inert, the existing policy test
+  still requires them, and enabling a queue later would run complete checks.
+  Non-scope tests from the deleted file were moved into `workflow-policy.test.mjs` (Java
+  quality-profile ownership, PMD cache re-verification, Renovate/Dependabot split). A new
+  guard test fails if scope routing comes back.
+- 3.3 **Nested concurrency removed** from the four reusable workflows. The coverage-gate
+  test now asserts that they have none and that `sonar.yml` owns the group with PR cancellation.
+- 3.4 **Deferred** (as planned): cache usage is still inflated by the pre-Phase-1 Qodana
+  entries (see the verification above). Re-measure on or after 2026-12-07, when those
+  entries have aged out, before considering restore-only PR caches.
+
+**Validation (local):**
+- Workflow Quality command (188 tests): 185 pass, 0 fail, 3 skipped (the same existing cases).
+- Tooling JS suites (422): 421 pass, 0 fail, 1 skipped. Pages and policy tests 51/51, including
+  the new scope-directory test (invalid scope, cross-scope rejection, no legacy `.collected`).
+- actionlint 1.7.12 + ShellCheck: exit 0. zizmor medium: no findings. A low-severity diff
+  against HEAD shows only informational `self-repository` changes (−8 from removed scope
+  steps, +3 in Pages from the per-scope steps); there is nothing above Low before or after.
+- `npm run check --prefix scripts/quality` exit 0; `npm test --prefix scripts/quality` 8/8;
+  `git diff --check` clean.
+
+**Check-name changes:** `Collect live / <id>` and `Collect stage / <id>` are replaced by
+`Collect <id>` (Pages only; not expected to be required). No other check names changed.
+
+**Hosted evidence still required:**
+1. The first Pages run after merge: 10 jobs, 12 `collection-*` artifacts, both
+   `/quality/` and `/stage/quality/` indexes populated with the same availability,
+   run IDs and SHAs as the previous deployment for unchanged producers.
+2. PR runs of the edited workflows: every step that previously ran still runs (the
+   guards were always true without a merge queue), and checkouts are single-commit.
+3. Cache usage after 2026-12-07 for 3.4.
+
+**Follow-ups:** Phase 4 (shared verified-archive installer, Renovate route selection,
+setup-java defaults, path-list anchors).

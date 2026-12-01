@@ -264,7 +264,8 @@ Runs without a token (including fork pull requests) explicitly skip scanning; a 
   assessment. Resolve the dependency error and rerun to obtain the full findings report; do not bypass coverage with
   `--skip-unresolved` or relax the severity threshold to make the job green.
 - Available SARIF reports are uploaded to GitHub Code Scanning with separate Code and Open Source categories.
-  The `snyk-results` artifact retains logs, status files, Open Source JSON, and available SARIF for 14 days, including
+  Snyk Code and Open Source run as parallel jobs, gated by the `Snyk Security Scan` job. The `snyk-results-code` and
+  `snyk-results-open-source` artifacts retain logs, status files, Open Source JSON, and available SARIF for 14 days, including
   after scan failures. Each scan also writes its result and exit code to the Actions step summary.
 - `snyk monitor` uploads a dependency snapshot only on non-PR runs on `main`. PR and non-main manual runs still test,
   but do not overwrite the trusted dashboard snapshot. Monitor failures are operational errors and also fail CI.

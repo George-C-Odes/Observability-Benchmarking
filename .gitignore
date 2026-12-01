@@ -192,5 +192,7 @@ vitest-*.json
 
 # Generated Sonar analysis data
 .sonar/
+# Generated CodeQL Java reactor (scripts/ci/codeql-java-reactor.mjs)
+/.codeql-java-reactor/
 # Local Checkov reports
 checkov-results/
