@@ -151,9 +151,12 @@ available. Existing Renovate vulnerability alerts are also retained.
 
 Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) download
 through one composite, `.github/actions/download-verified`. It accepts only HTTPS
-URLs and a destination under `RUNNER_TEMP`, retries within a bounded per-source
-budget, tries one static fallback URL, and verifies SHA-256 before callers extract
-anything. With `cache-key`, cached bytes are re-verified on every run and a mismatch
+URLs and a regular-file destination under `RUNNER_TEMP`. Before creating any
+directory it rejects a symbolic link at any path component between `RUNNER_TEMP`
+and the file, then requires the resolved parent to stay under the resolved
+`RUNNER_TEMP`. Each source runs under `timeout` with one elapsed `max-time`
+deadline covering every attempt and retry delay; it then tries one static fallback
+URL and verifies SHA-256 before callers extract anything. With `cache-key`, cached bytes are re-verified on every run and a mismatch
 fails without downloading again. Its logic lives in `download.sh` (ShellCheck-linted,
 tested by `scripts/ci/download-verified.test.mjs`); inputs reach it only via `env`.
 

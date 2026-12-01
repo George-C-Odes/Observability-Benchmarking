@@ -516,3 +516,51 @@ fix and the #604 Checkov bump) before starting.
 
 **Follow-ups:** Phase 5 (hygiene). Optional later: Renovate route for the golangci-lint
 and Qodana CLI locks.
+
+### 2026-12-01 — Phase 4 review (PR #609, head `c0c9bbea`) and corrections
+
+**Hosted evidence:** 54 checks succeeded, 3 skipped. CodeQL, Go Quality, Qodana and PMD each
+logged `<archive>: OK` from the shared verifier with no fallback warning. PMD restored its
+existing cache entry ("Using the cached archive; verifying it before use"), confirming the
+cache key was preserved. Sonar, PMD and Snyk Open Source set up Temurin 25.0.5 via the
+`setup-java` default. Renovate route selection is still unexercised (it needs a relay PR).
+
+**Findings and fixes (all verified as valid before changing anything):**
+1. **Sonar ×6 — "Call the test context's `skip()` before returning early"** in
+   `download-verified.test.mjs`. The early `return` after a helper that called `t.skip()`
+   internally looked like a silent pass. Fix: Bash availability is detected once and passed as
+   `test(name, { skip }, fn)`, so there are no early returns; the link tests call `t.skip()`
+   themselves before returning (the helper only reports whether a link could be created).
+2. **CodeRabbit — per-source time budget not enforced.** `--retry-max-time` only stops new
+   retries, so a 60 s source could take ~110 s. (The pre-Phase-4 inline scripts had the same
+   gap.) Fix: each source runs under `timeout --kill-after=5 "$MAX_TIME" curl …`. Expiry exits
+   124 and uses the existing fallback. The fake curl in tests is now a PATH executable, since
+   `timeout` can't call shell functions. A new test hangs the primary: it is killed at about
+   10 s (11.3 s observed) and the fallback succeeds.
+3. **CodeRabbit — writes through a symlinked parent directory.** The old check covered only the
+   path string and the final component. Fix: before `mkdir -p` or any read or write, every
+   component between `RUNNER_TEMP` and the file must not be a symlink, must be a directory if
+   it exists, and must not be empty or `.`. Trailing slashes and existing non-files are
+   rejected. After `mkdir -p`, the resolved parent must stay under the resolved `RUNNER_TEMP`.
+   New tests cover existing and dangling linked parents, asserting nothing is written through
+   the link and no link target is created. A mutation check that disabled the component link
+   check made that test fail; the restored script was hash-identical to the original. During
+   the mutation check, Windows briefly locked the rewritten `.sh` (reads denied, ACLs
+   unchanged, no leftover processes); it cleared on its own and was unrelated to the code.
+4. **CodeRabbit — path-list comparison ignored order.** GitHub evaluates path filters in order,
+   so later negations matter. Fix: the guard compares in order. CodeQL's `push` list was
+   reordered to match `pull_request`; it differed only in where `utils/orchestrator/**` sat,
+   and no workflow uses negations, so behavior is unchanged. With the old order stashed, the
+   guard fails.
+
+AUTOMATION.md describes the stronger destination checks and the elapsed deadline.
+
+**Validation (local):** Workflow Quality command 226/229 pass (3 existing skips, 0 fail).
+All JS tooling suites 459/461 pass (2 existing skips, 0 fail). `download-verified.test.mjs`
+9/9 with no skips: directory junctions work on this Windows account, so both link tests ran.
+ShellCheck, actionlint and the script quality gate pass; zizmor medium has no findings;
+`git diff --check` is clean.
+
+**Still required on GitHub:** a fresh SonarQube Cloud PR analysis must show the 6 issues closed
+(local tests don't clear Sonar alerts). The three CodeRabbit threads can be answered with these
+fixes once pushed.

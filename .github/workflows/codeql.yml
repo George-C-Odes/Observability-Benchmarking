@@ -37,10 +37,10 @@ on:
       - main
     paths:
       - 'services/java/**'
-      - 'utils/orchestrator/**'
       - 'services/python/**'
       - 'services/go/**'
       - 'utils/nextjs-dash/**'
+      - 'utils/orchestrator/**'
       - 'scripts/pages/codeql-workflow.test.mjs'
       - 'scripts/pages/generate-codeql-report.mjs'
       - 'scripts/pages/report-helpers.mjs'

@@ -496,14 +496,15 @@ test('Renovate owns version PRs while Dependabot retains its separate security-u
   assert.ok(renovate.packageRules.some((rule) => rule.groupName === 'CodeQL action' && rule.matchManagers.includes('github-actions')));
 });
 
-test('workflows with both trigger path lists keep them identical', () => {
+test('workflows with both trigger path lists keep them identical and in the same order', () => {
   // Duplicated lists are deliberate: zizmor's YAML-anchor support is beta and
   // reduces audit-span accuracy, so this guard replaces anchors (plan item 4.4).
   const triggerPaths = (text, trigger) => {
     const block = text.split(`\n  ${trigger}:\n`)[1]?.split(/\n {2}[a-z_]+:/)[0];
     const list = block?.split(/(?:^|\n) {4}paths:\n/)[1];
     if (!list) return null;
-    return list.split('\n').filter((line) => line.startsWith("      - '")).toSorted((a, b) => a.localeCompare(b));
+    // Order matters: GitHub evaluates path filters in order, so later negations can exclude earlier matches.
+    return list.split('\n').filter((line) => line.startsWith("      - '"));
   };
   let compared = 0;
   for (const file of readdirSync(join(root, '.github/workflows'))) {
