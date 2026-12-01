@@ -564,3 +564,38 @@ ShellCheck, actionlint and the script quality gate pass; zizmor medium has no fi
 **Still required on GitHub:** a fresh SonarQube Cloud PR analysis must show the 6 issues closed
 (local tests don't clear Sonar alerts). The three CodeRabbit threads can be answered with these
 fixes once pushed.
+
+### 2026-12-01 — Follow-up of unreviewed CodeRabbit comments on PR #602 (Phase 2/3)
+
+PR #602 merged with three top-level review comments unaddressed. Each was checked against
+the current code (`main` + `opt_ci` at `b9796c9e`):
+
+1. **Snyk Code path traversal in `codeql-java-reactor.mjs` (alert #501): already resolved.**
+   It was raised against `8a5d235c`, when the output directory still came from
+   `process.argv`. The Phase 2 correction (`b7e5efce`) removed that input, and the alert's
+   latest instance is `fixed`. No open code-scanning alerts remain in any file from these phases.
+2. **Snyk gate ignored scan-job results (Major): valid, a Phase 2 regression, fixed.** The gate
+   read only the scan steps' `result`/`outcome`. A failure after the scan step (for example a
+   Code Scanning SARIF upload, which has no `continue-on-error`) failed the scan job while
+   `Snyk Security Scan` passed. Before the split, that failure failed the single job. The gate
+   now receives `CODE_JOB_RESULT` / `OPEN_SOURCE_JOB_RESULT` from `needs.<job>.result` and
+   blocks unless both are `success`. This runs after the unchanged no-token branch and after
+   the summary table, with a summary line naming both job results. The Bash gate regression
+   test gained 16 cases (each job × `failure`/`cancelled`/`skipped`/missing × clean/findings),
+   all blocking, plus wiring assertions.
+3. **Dangling links accepted by the reactor writer (Minor): valid, fixed.** `refuseLink()` used
+   `existsSync`, which follows links, so a dangling link skipped the check and the later write
+   created its target. It now uses `lstatSync(target, { throwIfNoEntry: false })`: missing
+   outputs are allowed, live and dangling links are refused. New tests cover a dangling
+   directory junction (runs on Windows) and a dangling `pom.xml` file link (skipped here, since
+   file symlinks need privileges; Linux CI runs it). A mutation check restoring the
+   `existsSync` version made the dangling-directory test fail; the restored file is hash-identical.
+
+**Validation (local):** Workflow Quality command 227/231 pass (4 skipped: the 3 existing cases
+plus the new file-link case; 0 fail). All JS tooling suites 460/463 pass (3 skipped, 0 fail).
+Snyk tests 39/39, reactor tests 7/8 (1 platform skip). actionlint passes; zizmor medium has no
+findings; the script quality gate passes; `git diff --check` is clean.
+
+**Hosted evidence still required:** a Snyk run on this branch shows the gate's job-result
+check passing with both jobs `success`. Fresh Snyk/Sonar PR analyses show no new alerts on
+the reactor script.
