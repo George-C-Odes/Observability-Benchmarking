@@ -415,3 +415,104 @@ deleted `.github/actions/workflow-scope/action.yml`, `scripts/ci/workflow-scope.
 
 **Follow-ups:** Phase 4 (shared verified-archive installer, Renovate route selection,
 setup-java defaults, path-list anchors).
+
+### 2026-12-01 — Phase 3 hosted verification (main merge `2460d4d5`, PR #602)
+
+- `origin/main` matches the Phase 3 commit `b5ee5ee1` byte for byte under `.github/` and `scripts/`.
+- **Pages** push run 46736302494: **10 jobs** (was 16), all successful, 1m51s wall time.
+  It produced 12 `collection-*` artifacts. Every `source.json` is `resolved`, every
+  download (including both Go reports) is `success`, each recorded scope matches its
+  artifact name, and live and stage resolved independent producer runs. The five
+  `workflow_run` Pages runs marked `cancelled` started 0 jobs: they were pending runs
+  replaced by `concurrency: pages`, as designed.
+- **Scope removal:** the Go Quality (both legs), Django Python Quality (both jobs) and PMD
+  push runs succeeded with **no skipped steps**, using `fetch-depth: 1` checkouts.
+- **Unrelated failure on the same push:** the Semgrep findings gate (run 46736302345)
+  failed on a newly published `cross-spawn` advisory (OS command injection via Windows
+  batch files) affecting `scripts/quality/package-lock.json` (`cross-spawn@7.0.6`, from
+  the ESLint tooling). The scan itself succeeded; the gate behaved as designed. Dependabot
+  PR #607 bumps it to 7.1.2, and on that PR both Semgrep and Workflow policy (script
+  quality gate) pass. Merge #607 to restore a green main.
+- CodeQL and SonarQube Cloud runs on the merge were still in progress when this was recorded.
+- 3.4 is still deferred until 2026-12-07.
+
+### 2026-12-01 — Phase 4 complete (abstraction and reuse)
+
+**Branch:** `opt_ci`, fast-forwarded to `main` at `b422018e` (includes the #607 `cross-spawn`
+fix and the #604 Checkov bump) before starting.
+
+**Files added:** `.github/actions/download-verified/{action.yml,download.sh}`,
+`.github/golangci-lint-lock.json`, `scripts/ci/release-lock.mjs`,
+`scripts/ci/release-lock.test.mjs`, `scripts/ci/download-verified.test.mjs`.
+**Files changed:** workflows `codeql`, `go_quality`, `qodana_code_quality`, `pmd`,
+`java_coverage`, `snyk-security`, `sonar`, `renovate_framework_sync`, `workflow_quality`;
+`.github/actions/setup-java/action.yml`; `scripts/ci/github-release-asset.mjs` (exports
+`releaseTools`); `scripts/scanners/qodana-scopes.mjs`;
+`scripts/versions/{renovate-framework-sync,sync-java-runtime-versions}.mjs`; tests in
+`scripts/ci`, `scripts/pages`, `scripts/scanners`, `scripts/versions`; `.github/AUTOMATION.md`.
+
+**Done:**
+- 4.1 **Shared verified downloader.** `download-verified` replaces the four inline
+  curl/fallback/sha256 blocks (CodeQL bundle, golangci-lint, Qodana CLI, PMD). Its inputs
+  are passed only via `env` to `download.sh`. The script accepts HTTPS-only primary and
+  fallback URLs, a lowercase 64-hex digest, and `max-time` 10–600 with no leading zeros
+  (bash would read them as octal). The destination must be under `RUNNER_TEMP`, contain
+  no `..`, and not be a symlink. Curl runs with `--proto/--proto-redir =https`, bounded
+  retries, and partial bytes are discarded before the single fallback. SHA-256 is verified
+  on every run; with `cache-key`, cached bytes are re-verified and a mismatch fails with no
+  download (PMD's previous contract, now tested once in `download-verified.test.mjs`).
+  Per-source budgets are kept: golangci-lint and PMD 60 s, CodeQL and Qodana 120 s.
+  All four fallbacks are now static. golangci-lint gained a lock with the same schema as
+  Qodana's; its asset ID 647132535 and digest were checked against GitHub's published
+  release metadata, and Qodana's lock matched too. `release-lock.mjs` (literal lock paths
+  only) validates each lock against the reviewed `releaseTools` profile and derives both
+  URLs, so installation no longer does live metadata lookups. The inline version/SHA env
+  values in Go Quality and Qodana are gone; the lock is the single pin. The asset-lookup
+  CLIs remain as maintainer tools, and their tests moved from scanner jobs into Workflow
+  Quality. A new policy test fails if any workflow contains `curl` or `sha256sum`.
+  - **Deferred:** Renovate automation for the golangci-lint and Qodana CLI locks. They were
+    never Renovate-managed (inline before, lock now), and adding it needs a new route in
+    the privileged sync workflow. AUTOMATION.md documents the manual upgrade procedure.
+- 4.2 **Renovate route selection.** `selectSyncRoute(labels)` / `route` CLI mode returns one
+  literal route by priority (`syncRoutes`); the eight label-chain conditions became
+  `steps.route.outputs.name == '<route>'`. A truth-table test checks all 128 label
+  combinations against the former workflow expressions, transcribed literally, and
+  another asserts the job-level trigger labels equal `syncRoutes`.
+- 4.3 **setup-java defaults.** `distribution: temurin` and `java-version: '25'` are now
+  composite defaults. The five callers dropped both inputs, "Set up JDK 25" became
+  "Set up JDK", and the CodeQL comment no longer embeds the version. The generator now
+  maintains the composite default (CRLF-safe rule) instead of four workflow files.
+  - **Latent bug fixed:** `sonar.yml` pinned `java-version: '25'` but was not in the
+    generator's list, so a JDK bump would have left Sonar's scanner on the old JDK.
+  - The Renovate publication allowlist (`generatedFrameworkPaths`) no longer contains
+    those four workflow files. Java runtime keys remain manual-only (existing test).
+- 4.4 **YAML anchors rejected (per the plan's condition).** actionlint 1.7.12 accepts
+  anchors, but zizmor 1.32.0 warns on them and documents its anchor support as beta, with
+  "misalignment between the deserialized object model … and the source representation".
+  Instead, a policy test requires identical (set-equal) `pull_request`/`push` path lists
+  and forbids anchors. A mutation check (dropping one PMD push path) makes it fail.
+
+**Validation (local):**
+- Workflow Quality command (227 tests): 224 pass, 0 fail, 3 skipped (the same existing cases).
+- All JS tooling suites (`scripts/{ci,coverage,quality,readmes,scanners,versions}`, `scripts/pages`,
+  459 tests): 457 pass, 0 fail, 2 skipped. Python tooling unittest suites: OK.
+- `download-verified.test.mjs` runs the real script in Bash with curl replaced by a logging
+  function, so each case asserts exactly which URLs were requested. The symlinked-output
+  case is skipped silently where links can't be created (this Windows account); Linux CI runs it.
+- actionlint 1.7.12: exit 0. ShellCheck 0.11.0 on all three standalone scripts (now
+  including `download.sh`): exit 0. zizmor medium: no findings.
+- `npm run check --prefix scripts/quality` exit 0; `npm test --prefix scripts/quality` 8/8.
+- `sync-framework-versions.mjs --check` and `sync-java-runtime-versions.mjs --check`: 0 updates.
+  README render: no drift. `git diff --check` clean.
+
+**Check-name changes:** none. Step names changed ("Set up JDK", new Download/Read pin steps).
+
+**Hosted evidence still required:**
+1. PR runs of CodeQL, Go Quality, Qodana and PMD: each Download step logs a primary download
+   and a passing `sha256sum` line. PMD shows a cache hit with "Using the cached archive".
+2. Sonar, Java Coverage, Snyk Open Source, CodeQL Java and PMD set up Temurin 25 via the default.
+3. The next Renovate relay PR logs `name=<route>` and runs only that route's steps.
+4. 3.4 cache re-measure on or after 2026-12-07.
+
+**Follow-ups:** Phase 5 (hygiene). Optional later: Renovate route for the golangci-lint
+and Qodana CLI locks.

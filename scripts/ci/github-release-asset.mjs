@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 // Only these reviewed tool profiles select repositories and asset names.
-const tools = new Map([
+export const releaseTools = new Map([
   ['qodana', {
     repository: 'JetBrains/qodana-cli',
     label: 'Qodana',
@@ -29,7 +29,7 @@ function validateReleaseAssetLock(lock, profile, name, expectedSha256) {
 }
 
 export async function resolveReleaseAsset(tool, version, fetchImpl = fetch, { wait = sleep, warn = console.error, lock, expectedSha256 } = {}) {
-  const profile = tools.get(tool);
+  const profile = releaseTools.get(tool);
   if (!profile) throw new Error('Unsupported release asset tool');
   if (typeof version !== 'string' || version.trim() !== version || !profile.versionPattern.test(version)) {
     throw new Error(`Invalid ${profile.versionLabel} version`);

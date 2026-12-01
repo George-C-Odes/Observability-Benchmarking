@@ -328,7 +328,9 @@ test('complete CLI relays changed env values, detects drift read-only, and is re
   assert.match(nativeDocker, /^ARG JAVA_MINOR_RELEASE=\.1\.2\.3\.4$/m);
   assert.match(readFileSync(path.join(workspace, 'README.md'), 'utf8'), /Java-26-ED8B00/);
   assert.match(readFileSync(path.join(workspace, 'docs/index.html'), 'utf8'), /native-image:26\.1\.2\.3\.4-ol9/);
-  assert.match(readFileSync(path.join(workspace, '.github/workflows/codeql.yml'), 'utf8'), /java-version: '26'/);
+  // Workflows inherit the CI JDK from the setup-java composite default.
+  assert.match(readFileSync(path.join(workspace, '.github/actions/setup-java/action.yml'), 'utf8'), /\n {2}java-version:\r?\n(?: {4}.*\r?\n)*? {4}default: '26'/);
+  assert.doesNotMatch(readFileSync(path.join(workspace, '.github/workflows/codeql.yml'), 'utf8'), /java-version:/);
   assert.match(readFileSync(path.join(workspace, 'qodana.yaml'), 'utf8'), /projectJDK: "26"/);
   assert.match(readFileSync(path.join(workspace, '.idea/misc.xml'), 'utf8'), /languageLevel="JDK_26"/);
   assert.match(readFileSync(path.join(workspace, 'services/java/helidon/mp/native/pom.xml'), 'utf8'), /<graalvm.version>26\.1\.2\.3\.4<\/graalvm.version>/);

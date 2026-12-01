@@ -131,6 +131,14 @@ caches remain selected by their setup actions. Next.js caches only `.next/cache`
 keyed by OS, architecture, Node, lockfile, configuration and source. No credentials,
 complete dependency installs or security-analysis databases are added to caches.
 
+The CI JDK has one literal: the `java-version` default of `.github/actions/setup-java`
+(distribution defaults to Temurin). `scripts/versions/sync-java-runtime-versions.mjs`
+keeps it equal to `JAVA_MAJOR_VERSION` in `compose/.env`; workflows omit both inputs.
+Framework Version Sync selects one route per Renovate PR, by label priority, with
+`renovate-framework-sync.mjs route`; its steps gate on that route rather than label chains.
+`pull_request` and `push` path lists are duplicated deliberately rather than
+anchored (zizmor's YAML-anchor support is beta); a policy test keeps them identical.
+
 Snyk CLI is explicitly version-pinned; the Checkov and Semgrep scanner images are
 digest-pinned in their local Docker actions; the JVM Qodana image is digest-pinned in
 both configuration fields. Update both image fields together. Validator archives
@@ -141,10 +149,28 @@ version PRs, including grouped CodeQL action pins. Dependabot's version PR limit
 zero for every configured ecosystem; its separate security-update channel remains
 available. Existing Renovate vulnerability alerts are also retained.
 
+Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) download
+through one composite, `.github/actions/download-verified`. It accepts only HTTPS
+URLs and a destination under `RUNNER_TEMP`, retries within a bounded per-source
+budget, tries one static fallback URL, and verifies SHA-256 before callers extract
+anything. With `cache-key`, cached bytes are re-verified on every run and a mismatch
+fails without downloading again. Its logic lives in `download.sh` (ShellCheck-linted,
+tested by `scripts/ci/download-verified.test.mjs`); inputs reach it only via `env`.
+
+golangci-lint and the Qodana CLI are pinned only in `.github/golangci-lint-lock.json`
+and `.github/qodana-cli-lock.json` (repository, version, asset name, asset ID and
+SHA-256). `scripts/ci/release-lock.mjs` validates each lock against its reviewed tool
+profile and derives the release URL and the asset-ID API fallback, so installation
+needs no live metadata lookup. These pins are maintained by hand; Renovate does not
+manage them. To upgrade, update version, asset name, asset ID and SHA-256 together,
+taking the asset ID and digest from the release's published metadata
+(`node scripts/ci/golangci-lint-asset.mjs <version>` or
+`node scripts/ci/qodana-cli-asset.mjs <version>` print the asset-ID URL).
+
 PMD reads its CLI version and archive SHA-256 from `pmd-lock.json`, which is generated from
 `<pmd.version>` in the orchestrator POM and refreshed on Renovate PMD PRs from the upstream release
-digest. The workflow fails if the lock and POM disagree. PMD caches its downloaded ZIP by version, digest, OS and architecture. Cached bytes
-are checked against SHA-256 before extraction on every run. Installation is bounded
+digest. The workflow fails if the lock and POM disagree. PMD caches its downloaded ZIP by version,
+digest, OS and architecture through the shared downloader's `cache-key`. Downloading is bounded
 to six minutes; analysis has a separate five-minute limit within a fifteen-minute job.
 
 Java Qodana caches have separate service/orchestrator namespaces, keyed by OS,

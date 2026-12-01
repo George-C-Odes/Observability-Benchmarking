@@ -399,7 +399,7 @@ test('Qodana routes scopes without dropping check names or weakening full analys
   assert.match(source, /SCAN_ENABLED: \$\{\{ needs.changes.outputs\[matrix.name] }}/);
   assert.match(source, /name: Require valid scope selection\n +if: env.SCAN_ENABLED != 'true' && env.SCAN_ENABLED != 'false'\n +run: exit 1/);
   for (const name of ['services-java', 'orchestrator']) assert.ok(source.includes(`- name: ${name}`));
-  for (const step of ['Checkout', 'Test Qodana CLI release lookup', 'Install Qodana CLI', 'Prepare Qodana arguments', 'Qodana Scan']) {
+  for (const step of ['Checkout', 'Read Qodana CLI pin', 'Download Qodana CLI', 'Install Qodana CLI', 'Prepare Qodana arguments', 'Qodana Scan']) {
     assert.ok(source.includes(`- name: ${step}\n        if: env.SCAN_ENABLED == 'true'`), step);
   }
   assert.match(source, /if: always\(\) && !cancelled\(\) && env.SCAN_ENABLED == 'true'/);
@@ -445,28 +445,42 @@ test('Java quality profile ownership stays with Java Coverage while CodeQL extra
   assert.ok(!pom.includes('quality.profile.id'), 'Profile selection happens before property interpolation');
 });
 
-test('PMD rechecks cached bytes before extraction and never downloads an existing archive', (t) => {
-  const bash = spawnSync('bash', ['--version'], { encoding: 'utf8' });
-  if (bash.error?.code === 'ENOENT') return t.skip('Bash required');
-  assert.equal(bash.status, 0, bash.stderr);
+test('PMD downloads through the shared verifier with its version and digest cache key', () => {
+  // Cache re-verification and no-redownload behavior are tested in download-verified.test.mjs.
   const pmd = workflow('pmd');
+  const download = pmd.split('      - name: Download PMD\n')[1].split('\n      - name: ')[0];
+  assert.match(download, /timeout-minutes: 6\n/);
+  assert.match(download, /uses: \.\/\.github\/actions\/download-verified\n/);
+  assert.match(download, /sha256: \$\{\{ steps\.pmd_pin\.outputs\.sha256 }}\n/);
+  assert.match(download, /output: \$\{\{ runner\.temp }}\/pmd-download\/pmd\.zip\n/);
+  assert.match(download, /max-time: '60'\n/);
+  assert.match(download, /cache-key: pmd-\$\{\{ runner\.os }}-\$\{\{ runner\.arch }}-\$\{\{ steps\.pmd_pin\.outputs\.version }}-\$\{\{ steps\.pmd_pin\.outputs\.sha256 }}\n/);
   const install = pmd.split('      - name: Install PMD\n')[1].split('      - name: Run PMD\n')[0];
-  assert.match(install, /timeout-minutes: 6/);
-  assert.match(install, /--retry-max-time 60/);
-  const script = install.split('        run: |\n')[1].replace(/^ {10}/gm, '');
-  for (const valid of [true, false]) {
-    const root = temporaryDirectory(t, 'pmd-cache-');
-    mkdirSync(join(root, 'pmd-download'));
-    writeFileSync(join(root, 'pmd-download/pmd.zip'), valid ? 'verified' : 'tampered');
-    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c',
-      `curl() { echo unexpected-download >&2; return 99; }\nunzip() { touch "$RUNNER_TEMP/extracted"; }\n${script}`], {
-      cwd: root, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: '.',
-        PMD_VERSION: '7.29.0', PMD_SHA256: createHash('sha256').update('verified').digest('hex'),
-        GITHUB_PATH: './path' },
-    });
-    assert.equal(result.status, valid ? 0 : 1, result.stderr);
-    assert.equal(existsSync(join(root, 'extracted')), valid);
-    assert.ok(!result.stderr.includes('unexpected-download'));
+  assert.doesNotMatch(install, /curl|sha256|uses:/, 'Installation only extracts the verified archive');
+  assert.ok(pmd.indexOf('      - name: Read PMD archive pin\n') < pmd.indexOf('      - name: Download PMD\n'));
+});
+
+test('every pinned release download uses the shared verifier, never an inline installer', () => {
+  const consumers = { codeql: 'Download CodeQL bundle', go_quality: 'Download golangci-lint',
+    qodana_code_quality: 'Download Qodana CLI', pmd: 'Download PMD' };
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const text = workflow(file.replace('.yml', ''));
+    assert.doesNotMatch(text, /sha256sum|\bcurl\b/, `${file} must download through .github/actions/download-verified`);
+  }
+  for (const [name, step] of Object.entries(consumers)) {
+    const text = workflow(name);
+    const block = text.split(`      - name: ${step}\n`)[1]?.split('\n      - name: ')[0];
+    assert.ok(block, `${name}: ${step}`);
+    assert.match(block, /uses: \.\/\.github\/actions\/download-verified\n/);
+    assert.match(block, /^ {8}timeout-minutes: \d+\n/m);
+    for (const trigger of text.split(/^ {2}(?:pull_request|push):\n/m).slice(1, 3)) {
+      if (/^ {4}paths:/m.test(trigger)) assert.ok(trigger.includes("- '.github/actions/download-verified/**'"), `${name} trigger paths`);
+    }
+  }
+  for (const [name, tool] of [['go_quality', 'golangci-lint'], ['qodana_code_quality', 'qodana']]) {
+    const text = workflow(name);
+    assert.ok(text.includes(`run: node scripts/ci/release-lock.mjs ${tool}\n`), `${name} reads its lock`);
+    assert.doesNotMatch(text, /_SHA256: '[a-f0-9]{64}'|_VERSION: '\d/, `${name} pins live only in the lock file`);
   }
 });
 
@@ -480,4 +494,26 @@ test('Renovate owns version PRs while Dependabot retains its separate security-u
   assert.ok(!renovate.enabledManagers, 'Do not accidentally restrict ordinary manager discovery');
   assert.equal(renovate.vulnerabilityAlerts.enabled, true);
   assert.ok(renovate.packageRules.some((rule) => rule.groupName === 'CodeQL action' && rule.matchManagers.includes('github-actions')));
+});
+
+test('workflows with both trigger path lists keep them identical', () => {
+  // Duplicated lists are deliberate: zizmor's YAML-anchor support is beta and
+  // reduces audit-span accuracy, so this guard replaces anchors (plan item 4.4).
+  const triggerPaths = (text, trigger) => {
+    const block = text.split(`\n  ${trigger}:\n`)[1]?.split(/\n {2}[a-z_]+:/)[0];
+    const list = block?.split(/(?:^|\n) {4}paths:\n/)[1];
+    if (!list) return null;
+    return list.split('\n').filter((line) => line.startsWith("      - '")).toSorted((a, b) => a.localeCompare(b));
+  };
+  let compared = 0;
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const text = workflow(file.replace('.yml', ''));
+    assert.doesNotMatch(text, /&[a-z][\w-]*\n|: \*[a-z][\w-]*/, `${file} must not use YAML anchors`);
+    const pull = triggerPaths(text, 'pull_request');
+    const push = triggerPaths(text, 'push');
+    if (!pull || !push) continue;
+    compared += 1;
+    assert.deepEqual(pull, push, `${file}: pull_request and push paths differ`);
+  }
+  assert.ok(compared >= 4, 'Expected the path-filtered workflows to be compared');
 });

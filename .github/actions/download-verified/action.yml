@@ -1,0 +1,52 @@
+name: Download verified archive
+description: Download a pinned release archive over HTTPS with a static fallback, and verify its SHA-256 before use.
+
+# Callers extract and install the verified file themselves. Cached bytes are
+# re-verified on every run; a mismatch fails without downloading again.
+inputs:
+  url:
+    description: Primary HTTPS download URL.
+    required: true
+  fallback-url:
+    description: Optional static HTTPS URL tried once the primary download fails.
+    required: false
+    default: ''
+  sha256:
+    description: Expected lowercase hex SHA-256 of the downloaded file.
+    required: true
+  output:
+    description: Absolute destination file path under the runner temporary directory.
+    required: true
+  max-time:
+    description: Per-source transfer and retry budget in seconds (10-600).
+    required: false
+    default: '120'
+  cache-key:
+    description: Optional cache key for the downloaded file; omit to always download.
+    required: false
+    default: ''
+
+outputs:
+  path:
+    description: The verified file path.
+    value: ${{ inputs.output }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore cached archive
+      if: inputs.cache-key != ''
+      uses: ./.github/actions/cache
+      with:
+        path: ${{ inputs.output }}
+        key: ${{ inputs.cache-key }}
+
+    - name: Download and verify archive
+      shell: bash
+      env:
+        DOWNLOAD_URL: ${{ inputs.url }}
+        FALLBACK_URL: ${{ inputs.fallback-url }}
+        EXPECTED_SHA256: ${{ inputs.sha256 }}
+        OUTPUT_FILE: ${{ inputs.output }}
+        MAX_TIME: ${{ inputs.max-time }}
+      run: bash "$GITHUB_ACTION_PATH/download.sh"

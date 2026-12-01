@@ -107,12 +107,10 @@ jobs:
         with:
           snyk-version: v1.1308.4
 
-      - name: Set up JDK 25
+      - name: Set up JDK
         if: env.SNYK_ENABLED == 'true'
         uses: ./.github/actions/setup-java
         with:
-          distribution: temurin
-          java-version: '25'
           cache: maven
           cache-dependency-path: |
             services/java/**/pom.xml

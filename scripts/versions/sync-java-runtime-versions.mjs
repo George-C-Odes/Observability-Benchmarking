@@ -10,8 +10,9 @@ export const javaRuntimeVersionKeys = ['JAVA_MAJOR_VERSION', 'JAVA_MINOR_PATCH_V
 const modules = [...new Set(javaFrameworkVersions.flatMap(({ modules }) => modules))];
 const dockerfiles = [...new Set(modules.map((module) => `services/java/${module.replace(/\/(netty|tomcat)$/, '')}/Dockerfile`)), 'utils/orchestrator/Dockerfile'];
 const poms = [...modules.map((module) => `services/java/${module}/pom.xml`), 'utils/orchestrator/pom.xml'];
-const workflows = ['codeql', 'java_coverage', 'pmd', 'snyk-security'].map((name) => `.github/workflows/${name}.yml`);
-export const javaRuntimeGeneratedPaths = [...poms, ...dockerfiles, ...workflows, '.idea/misc.xml', 'qodana.yaml'];
+// Workflows inherit the CI JDK from the setup-java composite's default.
+const setupJavaAction = '.github/actions/setup-java/action.yml';
+export const javaRuntimeGeneratedPaths = [...poms, ...dockerfiles, setupJavaAction, '.idea/misc.xml', 'qodana.yaml'];
 
 export function readJavaRuntimeVersion(variables) {
   const major = variables.JAVA_MAJOR_VERSION;
@@ -54,11 +55,10 @@ export function syncJavaRuntimeContent(content, file, version) {
     if (!/projectJDK: "\d+"/.test(content)) throw new Error('Missing Qodana project JDK');
     return content.replace(/(projectJDK: ")\d+(")/g, `$1${major}$2`);
   }
-  if (file.endsWith('.yml')) {
-    if (!/java-version: '\d+'/.test(content)) throw new Error('Missing Java CI version');
-    return content.replace(/(java-version: ')\d+(')/g, `$1${major}$2`)
-      .replace(/(JDK )\d+/g, `$1${major}`)
-      .replace(/(maven\.compiler\.release=)\d+/g, `$1${major}`);
+  if (file === setupJavaAction) {
+    const input = /(\r?\n {2}java-version:\r?\n(?: {4}.*\r?\n)*? {4}default: ')\d+(')/;
+    if (!input.test(content)) throw new Error('Missing setup-java default Java version');
+    return content.replace(input, `$1${major}$2`);
   }
   if (file === '.idea/misc.xml') {
     return content.replace(/(languageLevel="JDK_)\d+/g, `$1${major}`)

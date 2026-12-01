@@ -14,7 +14,9 @@ on:
       - 'services/java/**'
       - 'utils/orchestrator/**'
       - '.github/workflows/qodana_code_quality.yml'
-      - 'scripts/ci/qodana-cli-asset*.mjs'
+      - 'scripts/ci/release-lock*.mjs'
+      - '.github/actions/download-verified/**'
+      - '.github/actions/cache/**'
       - 'scripts/scanners/qodana-scopes*.mjs'
       - 'scripts/ci/changed-paths*.mjs'
       - 'scripts/scanners/qodana-project*.mjs'
@@ -87,36 +89,25 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Test Qodana CLI release lookup
+      # Version, digest and asset ID come from .github/qodana-cli-lock.json only.
+      - name: Read Qodana CLI pin
         if: env.SCAN_ENABLED == 'true'
-        run: node --test scripts/ci/qodana-cli-asset.test.mjs scripts/ci/github-release-asset.test.mjs
+        id: cli_pin
+        run: node scripts/ci/release-lock.mjs qodana
+
+      - name: Download Qodana CLI
+        if: env.SCAN_ENABLED == 'true'
+        timeout-minutes: 10
+        uses: ./.github/actions/download-verified
+        with:
+          url: ${{ steps.cli_pin.outputs.url }}
+          fallback-url: ${{ steps.cli_pin.outputs.fallback_url }}
+          sha256: ${{ steps.cli_pin.outputs.sha256 }}
+          output: ${{ runner.temp }}/qodana-cli.tar.gz
 
       - name: Install Qodana CLI
         if: env.SCAN_ENABLED == 'true'
-        timeout-minutes: 10
-        shell: bash
-        env:
-          # Pin the CLI independently; verify the archive before installing it.
-          # Refresh .github/qodana-cli-lock.json for offline asset lookup when
-          # bumping these pins. Other versions use bounded live metadata lookup.
-          QODANA_CLI_VERSION: '2026.2.3'
-          QODANA_CLI_SHA256: '86554e8ac62f65009245211baf56b184d0f57df86dbcddd54fbffcd6dc0cfe96'
         run: |
-          download_qodana() {
-            curl --fail --silent --show-error --location \
-              --retry 3 --retry-all-errors --retry-delay 10 --retry-max-time 120 \
-              --connect-timeout 15 --max-time 120 \
-              --proto '=https' --proto-redir '=https' \
-              --header 'Accept: application/octet-stream' \
-              --output "$RUNNER_TEMP/qodana-cli.tar.gz" "$1"
-          }
-          if ! download_qodana "https://github.com/JetBrains/qodana-cli/releases/download/v${QODANA_CLI_VERSION}/qodana_linux_x86_64.tar.gz"; then
-            echo '::warning::Qodana CLI release download failed; trying the public release-asset API.'
-            # Resolve the exact version, never reuse an older release's asset ID.
-            asset_url="$(node scripts/ci/qodana-cli-asset.mjs "$QODANA_CLI_VERSION" "$QODANA_CLI_SHA256")"
-            download_qodana "$asset_url"
-          fi
-          printf '%s  %s\n' "$QODANA_CLI_SHA256" "$RUNNER_TEMP/qodana-cli.tar.gz" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/qodana-cli"
           tar -xzf "$RUNNER_TEMP/qodana-cli.tar.gz" -C "$RUNNER_TEMP/qodana-cli" qodana
           chmod +x "$RUNNER_TEMP/qodana-cli/qodana"

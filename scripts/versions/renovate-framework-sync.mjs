@@ -567,11 +567,30 @@ export async function publish(token) {
   console.log(`Committed ${updates.length} generated files to the Renovate PR`);
 }
 
+// Synchronization routes by label, highest priority first. A PR carrying several
+// relay labels runs only the first matching route, as the workflow always has.
+export const syncRoutes = Object.freeze([
+  ['framework-version', 'framework'],
+  ['nextjs-version', 'nextjs'],
+  ['action-docs-version', 'actions'],
+  ['docker-cli-version', 'docker-cli'],
+  ['observability-version', 'observability'],
+  ['pmd-version', 'pmd'],
+  ['python-lock', 'python-lock'],
+]);
+
+/** Returns the single route for the PR's labels, or 'none'. Only literal route names are returned. */
+export function selectSyncRoute(labels) {
+  const names = new Set((Array.isArray(labels) ? labels : []).map((label) => label?.name).filter((name) => typeof name === 'string'));
+  return syncRoutes.find(([label]) => names.has(label))?.[1] ?? 'none';
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const mode = process.argv[2];
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    if (mode === 'prepare') await prepare(event, process.env.GH_TOKEN);
+    if (mode === 'route') appendFileSync(process.env.GITHUB_OUTPUT, `name=${selectSyncRoute(event.pull_request?.labels)}\n`);
+    else if (mode === 'prepare') await prepare(event, process.env.GH_TOKEN);
     else if (mode === 'prepare-nextjs') await prepare(event, process.env.GH_TOKEN, 'nextjs');
     else if (mode === 'prepare-actions') await prepare(event, process.env.GH_TOKEN, 'actions');
     else if (mode === 'prepare-apm') await prepare(event, process.env.GH_TOKEN, 'apm');
@@ -581,7 +600,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (mode === 'prepare-python-lock') await prepare(event, process.env.GH_TOKEN, 'pythonLock');
     else if (mode === 'relay-python-lock') relayPythonLocks();
     else if (mode === 'publish') await publish(process.env.GH_TOKEN);
-    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-observability|prepare-pmd|prepare-python-lock|relay-python-lock|publish');
+    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs route|prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-observability|prepare-pmd|prepare-python-lock|relay-python-lock|publish');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

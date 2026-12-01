@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { parseColonEnv, resolveRepoPath } from '../readmes/render-readmes.mjs';
-import { api, assertRenovatePullRequest, buildGitHubRequest, dockerCliDocuments, gitBlobSha, observabilityDocuments, pmdDocuments, prepare, publish, regenerateNextjsLock, selectGeneratedUpdates, validateFrameworkTree, validateNextjsChange, validateVersionChange } from './renovate-framework-sync.mjs';
+import { api, assertRenovatePullRequest, buildGitHubRequest, dockerCliDocuments, gitBlobSha, observabilityDocuments, pmdDocuments, prepare, publish, regenerateNextjsLock, selectGeneratedUpdates, validateFrameworkTree, validateNextjsChange, validateVersionChange, selectSyncRoute, syncRoutes } from './renovate-framework-sync.mjs';
 import { frameworkVersionKeys, generatedFrameworkPaths, generatedNextjsPaths } from './sync-framework-versions.mjs';
 import { pythonLockVersionKeys, ruffInputs } from './sync-django-versions.mjs';
 import { temporaryDirectory } from '../test-helpers.mjs';
@@ -607,7 +607,7 @@ test('Renovate routes only the documented action wrappers to guide regeneration'
   assert.deepEqual(config.packageRules.find((rule) => rule.groupName === 'CodeQL action').matchPackageNames, ['github/codeql-action']);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'action-docs-version'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+contains\([^\n]+ 'action-docs-version'\)\s+id: actions_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-actions/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'actions'\s+id: actions_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-actions/);
   assert.match(workflow, /steps.actions_docs.outputs.changed == 'true' \|\|[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
@@ -1054,7 +1054,7 @@ test('Renovate routes only orchestrator Docker CLI version bumps to doc regenera
   assert.deepEqual(dockerCliDocuments().map(({ file }) => file), dockerCliDocs);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'docker-cli-version'\)\)\r?\n {4}runs-on:/);
-  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+!contains\([^\n]+ 'action-docs-version'\) &&\s+contains\([^\n]+ 'docker-cli-version'\)\s+id: docker_cli_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-docker-cli/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'docker-cli'\s+id: docker_cli_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-docker-cli/);
   assert.match(workflow, /steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
@@ -1182,7 +1182,7 @@ test('Renovate scans compose/obs.yml and routes observability image bumps to doc
   assert.deepEqual(observabilityDocuments().map(({ file }) => file), observabilityDocs);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'observability-version'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'action-docs-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+contains\([^\n]+ 'observability-version'\)\s+id: observability_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-observability/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'observability'\s+id: observability_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-observability/);
 });
 
 function observabilityFixture(t, onWrite) {
@@ -1307,8 +1307,8 @@ test('Renovate routes only orchestrator PMD engine bumps to the lock and doc rel
   assert.deepEqual(pmdDocuments().map(({ file }) => file), pmdDocs);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'pmd-version'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+!contains\([^\n]+ 'action-docs-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'pmd-version'\)\s+id: pmd\s[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-pmd/);
-  assert.match(workflow, /!contains\([^\n]+ 'pmd-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'python-lock'\)/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'pmd'\s+id: pmd\s[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-pmd/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'python-lock'\s+id: python_lock\s/);
   assert.match(workflow, /steps.pmd.outputs.changed == 'true' \|\|\s+steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
@@ -1645,8 +1645,56 @@ test('Renovate labels only runtime lock pin bumps for the trusted Python lock re
   assert.ok(projections.matchFileNames.includes('services/python/django/gunicorn/pip-requirements.txt'));
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'python-lock'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'python-lock'\)\s+id: python_lock[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-python-lock/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'python-lock'\s+id: python_lock[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-python-lock/);
   assert.match(workflow, /steps\.python_lock\.outputs\.python_locks == 'true'\r?\n\s+run: \|\r?\n\s+python -m pip install --require-hashes/);
   assert.match(workflow, /lock-compiler\.in\r?\n[\s\S]*?if: steps\.python_lock\.outputs\.changed == 'true'\r?\n\s+run: node scripts\/versions\/renovate-framework-sync.mjs relay-python-lock\r?\n[\s\S]*?node scripts\/versions\/sync-framework-versions.mjs --check\r?\n\s+python services\/python\/django\/gunicorn\/sync_build_locks.py --check/);
   assert.match(workflow, /steps.python_lock.outputs.changed == 'true' \|\|[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
+});
+
+test('route selection reproduces the former workflow label conditions for every label combination', () => {
+  const labels = ['framework-version', 'nextjs-version', 'action-docs-version', 'docker-cli-version',
+    'observability-version', 'pmd-version', 'python-lock'];
+  // The pre-route workflow `if:` expressions, transcribed literally per step.
+  const formerConditions = {
+    framework: (has) => has('framework-version'),
+    nextjs: (has) => !has('framework-version') && has('nextjs-version'),
+    actions: (has) => !has('framework-version') && !has('nextjs-version') && has('action-docs-version'),
+    'docker-cli': (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && has('docker-cli-version'),
+    observability: (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && !has('docker-cli-version') && has('observability-version'),
+    pmd: (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && !has('docker-cli-version') && !has('observability-version') && has('pmd-version'),
+    'python-lock': (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && !has('pmd-version') && !has('docker-cli-version') && !has('observability-version') && has('python-lock'),
+  };
+  for (let mask = 0; mask < 2 ** labels.length; mask++) {
+    const present = labels.filter((_, index) => mask & (1 << index));
+    const has = (label) => present.includes(label);
+    const former = Object.entries(formerConditions).filter(([, condition]) => condition(has)).map(([name]) => name);
+    assert.ok(former.length <= 1, `former conditions were mutually exclusive: ${present}`);
+    const payload = [...present.map((name) => ({ name })), { name: 'dependencies' }, { color: 'ffffff' }, null];
+    assert.equal(selectSyncRoute(payload), former[0] ?? 'none', present.join(','));
+  }
+  assert.equal(selectSyncRoute(undefined), 'none');
+  assert.equal(selectSyncRoute('framework-version'), 'none');
+  assert.deepEqual(syncRoutes.map(([label]) => label), labels);
+});
+
+test('the workflow gates every route step on the single selected route', () => {
+  const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const routeStep = workflow.split('      - name: Select synchronization route\n')[1].split('\n      - name: ')[0];
+  assert.match(routeStep, /id: route\n +run: node scripts\/versions\/renovate-framework-sync\.mjs route\n?$/);
+  const synchronize = workflow.split('\n  synchronize:\n')[1].split('\n  generate-apm:\n')[0];
+  const steps = synchronize.split('    steps:\n')[1];
+  assert.ok(steps.indexOf('id: route') < steps.indexOf("steps.route.outputs.name"), 'Route is selected before use');
+  assert.doesNotMatch(steps, /contains\(github\.event\.pull_request\.labels/, 'Steps use the route, not label chains');
+  // The job-level trigger lists exactly the routed labels.
+  const jobIf = synchronize.split('    steps:\n')[0];
+  const triggerLabels = [...jobIf.matchAll(/labels\.\*\.name, '([a-z-]+)'\)/g)].map((match) => match[1]);
+  assert.deepEqual(triggerLabels.toSorted((a, b) => a.localeCompare(b)),
+    syncRoutes.map(([label]) => label).toSorted((a, b) => a.localeCompare(b)));
+  for (const [, route] of syncRoutes) {
+    assert.ok(steps.includes(`if: steps.route.outputs.name == '${route}'\n`), route);
+  }
 });

@@ -26,6 +26,14 @@ test('shared scanner changes invalidate both scopes; reviewed baselines select o
     assert.deepEqual(selectScopes([path]), both, path);
   }
   for (const path of ['.idea/misc.xml', 'scripts/scanners/qodana-project.mjs', 'scripts/ci/changed-paths.mjs']) assert.deepEqual(selectScopes([path]), both);
+  // The CLI installer's lock reader, shared downloader and its cache are analyzer inputs too.
+  for (const path of ['scripts/ci/release-lock.mjs', 'scripts/ci/release-lock.test.mjs',
+    '.github/actions/download-verified/action.yml', '.github/actions/download-verified/download.sh',
+    '.github/actions/cache/action.yml']) {
+    assert.deepEqual(selectScopes([path]), both, path);
+  }
+  // Maintainer-only asset lookup helpers no longer run in the Qodana job.
+  assert.deepEqual(selectScopes(['scripts/ci/qodana-cli-asset.mjs']), none);
   assert.deepEqual(selectScopes(['services/java/quarkus/native/mvnw']), { ...none, 'services-java': true });
   for (const name of Object.keys(both)) assert.deepEqual(selectScopes([`.qodana/baseline/${name}.sarif.json`]), { ...none, [name]: true });
 });
