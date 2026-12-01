@@ -681,3 +681,15 @@ drift; `git diff --check` is clean.
 3. The next Renovate run opens a `release-tool-version` PR that changes only
    `.github/release-tools.json`. The relay commits regenerated locks, and Go Quality and Qodana
    download the new versions with passing digests.
+
+### 2026-12-02 — Renovate config validation (run by the user)
+
+`npx --yes --package renovate -- renovate-config-validator renovate.json` reported "Config validated
+successfully against 1 file(s)". Two caveats:
+- RE2's native module failed to load on this Windows npx install (`re2.node` missing), so the
+  validator fell back to JavaScript `RegExp`. The new managers use only character classes, `\s*`
+  and named groups, and the existing production managers already use the same
+  `(?<currentValue>…)` syntax under Renovate's RE2, so no engine-specific risk applies.
+- Passing a path validated the file "as global config". Recommended follow-up: run the validator
+  with no arguments from the repository root so `renovate.json` is checked as repository config,
+  or confirm the Renovate app's Dependency Dashboard shows no config errors after merge.

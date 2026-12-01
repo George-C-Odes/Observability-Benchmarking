@@ -1763,8 +1763,12 @@ function releaseToolsFixture(t, { onWrite, onPublicRequest } = {}) {
   });
   const event = { number: state.number, pull_request: { base: { sha: state.baseSha } } };
   const current = JSON.parse(pins);
-  const bump = (tool, version) => pins.replace(`"${tool}": "${current[tool]}"`, `"${tool}": "${version}"`);
-  return { ...fixture, pins, bump, output,
+  // The pin file is canonical JSON, so proposals are built as data, not by string edits.
+  const serialize = (value) => `${JSON.stringify(value, null, 2)}\n`;
+  assert.equal(serialize(current), pins, 'The pin file must stay in canonical form');
+  const bump = (tool, version) => serialize({ ...current, [tool]: version });
+  const withExtraPin = () => serialize({ ...current, extra: '1.0.0' });
+  return { ...fixture, bump, withExtraPin, output,
     stateFile: path.join(process.env.RUNNER_TEMP, 'renovate-framework-sync.json'),
     change: (file, content, mode) => add(head, file, content, mode),
     prepare: () => prepare(event, 'synthetic-test-token', 'releaseTools') };
@@ -1823,7 +1827,7 @@ test('release tool relay pins the upstream asset ID and digest, and repeats as a
 
 test('release tool relay rejects other edits and invalid pins before any upstream lookup', async (t) => {
   let lookups = 0;
-  const { change, bump, pins, base, head, prepare: prepareRelay, mock, output, stateFile } = releaseToolsFixture(t, {
+  const { change, bump, withExtraPin, base, head, prepare: prepareRelay, mock, output, stateFile } = releaseToolsFixture(t, {
     onPublicRequest: (url) => {
       lookups += 1;
       return golangciRelease(url);
@@ -1845,7 +1849,7 @@ test('release tool relay rejects other edits and invalid pins before any upstrea
     [releaseToolsPath, bump('golangci-lint', '2.16.0/../../evil'), /Invalid golangci-lint version pin/],
     [releaseToolsPath, bump('golangci-lint', '2.16.0-rc1'), /Invalid golangci-lint version pin/],
     [releaseToolsPath, bump('qodana', '2026.3'), /Invalid Qodana CLI version pin/],
-    [releaseToolsPath, pins.replace('{', '{\n  "extra": "1.0.0",'), /must pin exactly/],
+    [releaseToolsPath, withExtraPin(), /must pin exactly/],
     [releaseToolsPath, 'not json', /valid JSON/],
   ]) {
     change(releaseToolsPath, bumped);
