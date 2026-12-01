@@ -24,6 +24,7 @@ jobs:
        contains(github.event.pull_request.labels.*.name, 'action-docs-version') ||
        contains(github.event.pull_request.labels.*.name, 'python-lock') ||
        contains(github.event.pull_request.labels.*.name, 'pmd-version') ||
+       contains(github.event.pull_request.labels.*.name, 'release-tool-version') ||
        contains(github.event.pull_request.labels.*.name, 'observability-version') ||
        contains(github.event.pull_request.labels.*.name, 'docker-cli-version'))
     runs-on: ubuntu-26.04
@@ -112,6 +113,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/versions/renovate-framework-sync.mjs prepare-pmd
 
+      # The locks are data, so the sync token needs no workflow-file permission.
+      - name: Validate Renovate release tool pins and refresh their locks
+        if: steps.route.outputs.name == 'release-tools'
+        id: release_tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/versions/renovate-framework-sync.mjs prepare-release-tools
+
       - name: Validate Renovate Python lock pins
         if: steps.route.outputs.name == 'python-lock'
         id: python_lock
@@ -169,7 +178,8 @@ jobs:
           steps.actions_docs.outputs.changed == 'true' ||
           steps.pmd.outputs.changed == 'true' ||
           steps.docker_cli_docs.outputs.changed == 'true' ||
-          steps.observability_docs.outputs.changed == 'true'
+          steps.observability_docs.outputs.changed == 'true' ||
+          steps.release_tools.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           # Required to trigger the usual path-scoped CI on the generated commit.

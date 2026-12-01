@@ -219,6 +219,8 @@ test('complete CLI relays changed env values, detects drift read-only, and is re
     'scripts/readmes/render-readmes.manifest.json',
     'scripts/ci/workflow-action-versions.mjs',
     'scripts/ci/codeql-bundle.mjs',
+    'scripts/ci/github-release-asset.mjs',
+    'scripts/ci/release-lock.mjs',
   ];
   const files = [...new Set([
     'compose/.env', 'utils/nextjs-dash/package.json', ...generatedFrameworkPaths(), ...loadManifestTemplatePaths('scripts/readmes/render-readmes.manifest.json'),

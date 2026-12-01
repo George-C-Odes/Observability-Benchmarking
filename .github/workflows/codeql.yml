@@ -16,7 +16,6 @@ on:
       - 'services/go/**'
       - 'utils/nextjs-dash/**'
       - 'utils/orchestrator/**'
-      - 'scripts/pages/codeql-workflow.test.mjs'
       - 'scripts/pages/generate-codeql-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
       - 'scripts/ci/codeql-bundle*.mjs'
@@ -41,7 +40,6 @@ on:
       - 'services/go/**'
       - 'utils/nextjs-dash/**'
       - 'utils/orchestrator/**'
-      - 'scripts/pages/codeql-workflow.test.mjs'
       - 'scripts/pages/generate-codeql-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
       - 'scripts/ci/codeql-bundle*.mjs'
@@ -125,7 +123,6 @@ jobs:
         env:
           CODEQL_LANGUAGE: ${{ matrix.language }}
         run: |
-          node --test scripts/ci/codeql-bundle.test.mjs
           node scripts/ci/codeql-bundle.mjs "$CODEQL_LANGUAGE" >> "$GITHUB_OUTPUT"
 
       - name: Download CodeQL bundle
@@ -330,9 +327,6 @@ jobs:
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-node
-
-      - name: Validate CodeQL workflow contract
-        run: node --test scripts/pages/codeql-workflow.test.mjs
 
       - name: Generate HTML report
         run: node scripts/pages/generate-codeql-report.mjs

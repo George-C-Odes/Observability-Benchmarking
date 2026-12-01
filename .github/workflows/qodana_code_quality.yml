@@ -22,6 +22,7 @@ on:
       - 'scripts/scanners/qodana-project*.mjs'
       - 'scripts/ci/github-release-asset*.mjs'
       - '.github/qodana-cli-lock.json'
+      - '.github/release-tools.json'
       - '.github/actions/upload-artifact/**'
       - 'qodana.yaml'
       - '.idea/misc.xml'
@@ -83,12 +84,14 @@ jobs:
       - name: Require valid scope selection
         if: env.SCAN_ENABLED != 'true' && env.SCAN_ENABLED != 'false'
         run: exit 1
+      # Single-commit checkout: scope selection (the changes job) owns history.
+      # The scan uses pr-mode: false and no --diff-start; restore fetch-depth: 0
+      # only if incremental (PR or diff) analysis is enabled.
       - name: Checkout
         if: env.SCAN_ENABLED == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       # Version, digest and asset ID come from .github/qodana-cli-lock.json only.
       - name: Read Qodana CLI pin
         if: env.SCAN_ENABLED == 'true'

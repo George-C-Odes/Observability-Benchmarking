@@ -13,7 +13,7 @@ export function selectScopes(paths) {
     if (path === '.qodana/baseline/services-java.sarif.json') selected['services-java'] = true;
     else if (path === '.qodana/baseline/orchestrator.sarif.json') selected.orchestrator = true;
     else if (path === 'qodana.yaml' || path === '.idea/misc.xml' || path.startsWith('.qodana/baseline/') ||
-      path === '.github/workflows/qodana_code_quality.yml' || path === '.github/qodana-cli-lock.json' ||
+      path === '.github/workflows/qodana_code_quality.yml' || path === '.github/qodana-cli-lock.json' || path === '.github/release-tools.json' ||
       path.startsWith('.github/actions/upload-artifact/') || path.startsWith('.github/actions/download-verified/') ||
       path.startsWith('.github/actions/cache/') ||
       /^scripts\/(?:ci\/(?:release-lock|changed-paths|github-release-asset)|scanners\/qodana-(?:scopes|project)).*\.mjs$/.test(path)) return all();

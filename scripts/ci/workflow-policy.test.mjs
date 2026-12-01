@@ -416,6 +416,12 @@ test('Qodana routes scopes without dropping check names or weakening full analys
   assert.match(source, /- name: Select Qodana cache refresh bucket\n +if: env.SCAN_ENABLED == 'true'\n +id: cache_bucket\n +run: echo "week=\$\(date -u \+%G-W%V\)" >> "\$GITHUB_OUTPUT"\n/);
   assert.match(source, /cache-default-branch-only: true/);
   assert.match(source, /pr-mode: false/);
+  // Only scope selection needs history; the full (non-PR-mode) scan uses one commit.
+  const changes = source.split('\n  changes:\n')[1].split('\n  qodana:\n')[0];
+  const scan = source.split('\n  qodana:\n')[1];
+  assert.match(changes, /fetch-depth: 0\n/);
+  assert.doesNotMatch(scan, /^ +fetch-depth:/m);
+  assert.doesNotMatch(scan, /^ +pr-mode: true|^ +args: .*--diff-start/m, 'Incremental analysis needs history; restore fetch-depth: 0');
   assert.match(source, /env-vars-to-linter: QODANA_ONLY_DIRECTORY,JAVA_TOOL_OPTIONS/);
   assert.ok(workflow('workflow_quality').includes('scripts/scanners/qodana-scopes.test.mjs'));
 });
@@ -517,4 +523,23 @@ test('workflows with both trigger path lists keep them identical and in the same
     assert.deepEqual(pull, push, `${file}: pull_request and push paths differ`);
   }
   assert.ok(compared >= 4, 'Expected the path-filtered workflows to be compared');
+});
+
+test('actions: read is granted only where a job reads Actions data in this public repository', () => {
+  // upload-sarif needs it only in private repositories. Pages reads other runs'
+  // artifacts; CodeQL analysis reads workflow metadata. Re-add elsewhere only if
+  // the repository becomes private.
+  const allowed = new Set(['pages.yml', 'codeql.yml']);
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const grants = (workflow(file.replace('.yml', '')).match(/^ {4,6}actions: read\b/gm) || []).length;
+    if (allowed.has(file)) assert.equal(grants, 1, file);
+    else assert.equal(grants, 0, `${file} must not request actions: read`);
+  }
+});
+
+test('Dependency Review reads the dependency graph without checking out PR code', () => {
+  const review = workflow('dependency-review');
+  assert.doesNotMatch(review, /actions\/checkout@/);
+  assert.doesNotMatch(review, /^\s+config-file:/m, 'A local config-file would require a checkout');
+  assert.match(review, /uses: actions\/dependency-review-action@[a-f0-9]{40} # v\d+\.\d+\.\d+\n/);
 });

@@ -599,3 +599,85 @@ findings; the script quality gate passes; `git diff --check` is clean.
 **Hosted evidence still required:** a Snyk run on this branch shows the gate's job-result
 check passing with both jobs `success`. Fresh Snyk/Sonar PR analyses show no new alerts on
 the reactor script.
+
+### 2026-12-02 — Phase 5 complete (hygiene) and Renovate release-tool relay
+
+**Base:** `opt_ci` at `5074fa10`, the PR #609 head. #609 was still open, with SonarQube Cloud
+reporting **0 new issues**, so its six skip-pattern issues are closed. These changes are
+uncommitted on top of it.
+
+**Phase 5 done:**
+- **Helper tests in producer jobs.** `codeql-bundle.test` no longer runs in all 4 CodeQL language
+  legs, `codeql-workflow.test` no longer runs in the CodeQL report job, and
+  `generate-nextjs-quality-report.test` no longer runs in the dashboard job. Workflow Quality
+  runs all three on every PR: `codeql-bundle.test` was added to its list, and the other two
+  were already covered by `scripts/pages/*.test.mjs`. The now-meaningless
+  `scripts/pages/codeql-workflow.test.mjs` trigger path was removed from both CodeQL lists.
+  `direct-sse-smoke.test` stays in Java Coverage: it is the orchestrator module's own test,
+  not a CI helper. The CodeQL contract test now asserts no in-job `node --test` and
+  Workflow Quality ownership.
+- **`actions: read`.** Removed from PMD, Semgrep, Snyk Code, Snyk Open Source and Checkov
+  (5 grants). Their own comments said it was needed only for private repositories by
+  upload-sarif. Kept where it is used: Pages `collect` (reads other runs' artifacts) and CodeQL
+  analysis. Claude review's value is an action input, not a grant. A new policy test allows
+  the grant only in `pages.yml` and `codeql.yml`.
+- **Dependency Review checkout removed.** The action compares base and head through the
+  dependency-graph API (`contents: read` kept); a guard test fails if a checkout or a local
+  `config-file` appears.
+- **Qodana scan job is single-commit.** The evidence: run 46750932898's scan output shows no
+  git use beyond checkout, no Qodana Cloud link, no contributor counting and no baseline or diff
+  (`pr-mode: false`, no `--diff-start`). The Django Qodana job has always scanned
+  single-commit. The `changes` job keeps `fetch-depth: 0`. Tests assert both, and that
+  enabling `pr-mode: true` or `--diff-start` requires restoring history.
+
+**Renovate release-tool relay (the deferred Phase 4 follow-up):**
+- **Why a separate pin file:** `selectGeneratedUpdates` refuses to overwrite any file the PR
+  changed. If Renovate edited a lock directly, the relay could never publish the regenerated
+  lock, and weakening that safeguard in privileged code was ruled out. As with PMD (version in
+  the POM, digest in `pmd-lock.json`), the versions now live in `.github/release-tools.json`.
+- **Renovate:** two regex managers (`github-releases`, tag pattern `^v(X.Y.Z)$`) match only the
+  pin file. A package rule adds label `release-tool-version`, rebases when behind, and adds
+  a PR note.
+- **Relay:** `syncRoutes` gains `release-tool-version` → `release-tools`, after `pmd-version`
+  and before `python-lock`. `prepareReleaseTools` runs on the trusted base. It allows only the
+  pin file plus the two generated locks to differ, parses both pin versions strictly (exactly
+  the reviewed tools and patterns), and for each changed tool calls the new
+  `resolveReleaseLock`: an anonymous, redirect-free GET of that tag's release. The lock takes
+  the validated asset ID and the GitHub-published `sha256:` digest; asset URLs are ignored,
+  and missing or invalid digests fail. `formatReleaseLock` writes canonical JSON that is
+  byte-identical to the checked-in locks, so repeat runs are no-ops. Publication goes through
+  the unchanged scoped-token path; no workflow files are written. The workflow has a new
+  route step, `release_tools`, and the commit condition includes it.
+- **Consistency:** `release-lock.mjs` now also requires each lock to match its pin, so Go
+  Quality and Qodana fail on a stale lock. The pin file is in both workflows' triggers and in
+  Qodana's scope inputs. `github-release-asset.mjs` was refactored (shared `fetchRelease`);
+  `resolveReleaseAsset` behavior and tests are unchanged.
+- **Tests:** pin parsing and rejection; canonical lock round-trip; stale-lock rejection; the
+  route truth table extended (historical equivalence still holds for every combination
+  without the new label, and its priority is pinned); Renovate config shape, including that
+  locks are never matched; the relay end to end (exactly one anonymous lookup, attacker
+  asset URL ignored, one blob/tree/commit/ref write, no workflow paths, repeat run writes
+  nothing); rejection before lookup (workflow, script and installer edits, symlink mode,
+  traversal and pre-release versions, extra keys, invalid JSON); no lookup for an unchanged
+  pin file; refusal to overwrite a PR-edited lock; and fail-closed on 4 invalid-digest
+  shapes. Two existing PMD and Docker-CLI tests now assert the exact new commit-condition
+  tail. The framework-sync end-to-end fixture copies the two newly imported modules.
+
+**Validation (local):** Workflow Quality command 249/253 pass (4 platform skips, 0 fail).
+All JS tooling suites 468/471 pass (3 platform skips, 0 fail). Renovate relay suite 67/67.
+Python tooling OK. actionlint, ShellCheck and the script quality gate pass; zizmor medium has
+no findings; `sync-framework-versions --check` reports 0 updates; README render shows no
+drift; `git diff --check` is clean.
+- **Not run:** Renovate's official config validator (`renovate-config-validator`). Installing
+  and running the `renovate` package locally was denied by this session's permission
+  policy. Validate it before merging (see below), or confirm the Renovate app reports no
+  config errors on its next run.
+
+**Hosted evidence still required:**
+1. PMD, Semgrep, Snyk ×2 and Checkov still upload SARIF without `actions: read` (Code Scanning
+   shows fresh analyses for each category).
+2. Dependency Review passes without a checkout; the Qodana scan succeeds from a single-commit
+   checkout.
+3. The next Renovate run opens a `release-tool-version` PR that changes only
+   `.github/release-tools.json`. The relay commits regenerated locks, and Go Quality and Qodana
+   download the new versions with passing digests.

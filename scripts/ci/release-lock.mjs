@@ -4,6 +4,14 @@ import { pathToFileURL } from 'node:url';
 
 import { releaseTools } from './github-release-asset.mjs';
 
+// Renovate bumps only these version pins; the trusted relay regenerates each
+// tool's lock (asset name, asset ID, SHA-256) from GitHub's release metadata.
+export const releaseToolsPath = '.github/release-tools.json';
+export const releaseLockPaths = Object.freeze({
+  'golangci-lint': '.github/golangci-lint-lock.json',
+  qodana: '.github/qodana-cli-lock.json',
+});
+
 // Each tool's checked-in lock. Only these literal files can be read.
 function lockFile(tool) {
   if (tool === 'qodana') return new URL('../../.github/qodana-cli-lock.json', import.meta.url);
@@ -33,8 +41,52 @@ export function releaseLockOutputs(tool, lock) {
   };
 }
 
+/** Parses the pin file: exactly one valid version per reviewed tool, nothing else. */
+export function parseReleaseToolPins(content) {
+  let pins;
+  try {
+    pins = JSON.parse(content);
+  } catch {
+    throw new Error(`${releaseToolsPath} must be valid JSON`);
+  }
+  if (!pins || typeof pins !== 'object' || Array.isArray(pins)) throw new Error(`${releaseToolsPath} must be a JSON object`);
+  const expected = Object.keys(releaseLockPaths);
+  const keys = Object.keys(pins);
+  if (keys.length !== expected.length || !expected.every((tool) => Object.hasOwn(pins, tool))) {
+    throw new Error(`${releaseToolsPath} must pin exactly: ${expected.join(', ')}`);
+  }
+  for (const tool of expected) {
+    const profile = releaseTools.get(tool);
+    if (typeof pins[tool] !== 'string' || !profile.versionPattern.test(pins[tool])) {
+      throw new Error(`Invalid ${profile.versionLabel} version pin`);
+    }
+  }
+  return Object.fromEntries(expected.map((tool) => [tool, pins[tool]]));
+}
+
+/** Serializes a validated lock record in the checked-in canonical form. */
+export function formatReleaseLock(tool, lock) {
+  releaseLockOutputs(tool, lock);
+  const { repository, version, assetName, assetId, sha256 } = lock;
+  return `${JSON.stringify({ repository, version, assetName, assetId, sha256 }, null, 2)}\n`;
+}
+
+export function readReleaseToolPins() {
+  return parseReleaseToolPins(readFileSync(new URL('../../.github/release-tools.json', import.meta.url), 'utf8'));
+}
+
+/** Validates a lock and requires it to match the tool's version pin. */
+export function pinnedReleaseLockOutputs(tool, lock, pins) {
+  const outputs = releaseLockOutputs(tool, lock);
+  if (outputs.version !== pins[tool]) {
+    throw new Error(`${releaseLockPaths[tool]} pins ${outputs.version} but ${releaseToolsPath} pins ${pins[tool]}; the Framework Version Sync relay regenerates the lock`);
+  }
+  return outputs;
+}
+
 export function readReleaseLock(tool) {
-  return releaseLockOutputs(tool, JSON.parse(readFileSync(lockFile(tool), 'utf8')));
+  const lock = JSON.parse(readFileSync(lockFile(tool), 'utf8'));
+  return pinnedReleaseLockOutputs(tool, lock, readReleaseToolPins());
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

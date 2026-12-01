@@ -160,15 +160,22 @@ URL and verifies SHA-256 before callers extract anything. With `cache-key`, cach
 fails without downloading again. Its logic lives in `download.sh` (ShellCheck-linted,
 tested by `scripts/ci/download-verified.test.mjs`); inputs reach it only via `env`.
 
-golangci-lint and the Qodana CLI are pinned only in `.github/golangci-lint-lock.json`
-and `.github/qodana-cli-lock.json` (repository, version, asset name, asset ID and
-SHA-256). `scripts/ci/release-lock.mjs` validates each lock against its reviewed tool
-profile and derives the release URL and the asset-ID API fallback, so installation
-needs no live metadata lookup. These pins are maintained by hand; Renovate does not
-manage them. To upgrade, update version, asset name, asset ID and SHA-256 together,
-taking the asset ID and digest from the release's published metadata
-(`node scripts/ci/golangci-lint-asset.mjs <version>` or
-`node scripts/ci/qodana-cli-asset.mjs <version>` print the asset-ID URL).
+golangci-lint and the Qodana CLI versions live in `.github/release-tools.json`; their
+locks `.github/golangci-lint-lock.json` and `.github/qodana-cli-lock.json` add the
+asset name, asset ID and SHA-256. `scripts/ci/release-lock.mjs` validates each lock
+against its reviewed tool profile, requires it to match its pin, and derives the
+release URL and the asset-ID API fallback, so installation needs no live lookup.
+
+Renovate bumps only the pin file (regex managers on the `github-releases`
+datasource) and labels the PR `release-tool-version`. Framework Version Sync's
+`release-tools` route then runs trusted base code: it accepts a PR that changes only
+the pin file (plus the generated locks on a repeat run), validates each changed
+version, and anonymously reads that release's metadata. Asset IDs and the
+GitHub-published SHA-256 digest come from that metadata, never from the PR, and
+supplied URLs are ignored. It commits the regenerated locks with the scoped sync token
+and refuses to overwrite a PR edit to a lock. Releases without a published digest fail
+closed. Manual upgrades follow the same rule: edit the pin, then regenerate the lock from
+release metadata.
 
 PMD reads its CLI version and archive SHA-256 from `pmd-lock.json`, which is generated from
 `<pmd.version>` in the orchestrator POM and refreshed on Renovate PMD PRs from the upstream release

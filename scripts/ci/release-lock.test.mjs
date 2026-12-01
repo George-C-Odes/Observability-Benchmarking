@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { readReleaseLock, releaseLockOutputs } from './release-lock.mjs';
+import { formatReleaseLock, parseReleaseToolPins, pinnedReleaseLockOutputs, readReleaseLock, releaseLockOutputs, releaseLockPaths } from './release-lock.mjs';
 
 const locks = {
   qodana: JSON.parse(readFileSync(new URL('../../.github/qodana-cli-lock.json', import.meta.url), 'utf8')),
@@ -51,4 +51,27 @@ test('the CLI accepts only one known tool and writes step outputs', () => {
     assert.equal(result.status, 1, JSON.stringify(args));
     assert.match(result.stderr, /::error::/);
   }
+});
+
+test('the pin file names exactly the reviewed tools with valid versions', () => {
+  assert.deepEqual(parseReleaseToolPins(readFileSync(new URL('../../.github/release-tools.json', import.meta.url), 'utf8')),
+    { 'golangci-lint': locks['golangci-lint'].version, qodana: locks.qodana.version });
+  for (const content of ['', '[]', 'null', '{}', '{"golangci-lint": "2.15.0"}',
+    '{"golangci-lint": "2.15.0", "qodana": "2026.2.3", "extra": "1.0.0"}',
+    '{"golangci-lint": "2.15", "qodana": "2026.2.3"}', '{"golangci-lint": "2.15.0", "qodana": "2026.2.3-rc1"}',
+    '{"golangci-lint": "2.15.0/../x", "qodana": "2026.2.3"}', '{"golangci-lint": 2, "qodana": "2026.2.3"}']) {
+    assert.throws(() => parseReleaseToolPins(content), Error, content);
+  }
+});
+
+test('checked-in locks are canonical and agree with their pins; a stale lock is rejected', () => {
+  const pins = parseReleaseToolPins(readFileSync(new URL('../../.github/release-tools.json', import.meta.url), 'utf8'));
+  for (const [tool, lock] of Object.entries(locks)) {
+    const file = readFileSync(new URL(`../../${releaseLockPaths[tool]}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    assert.equal(formatReleaseLock(tool, lock), file, `${tool} lock must match the relay's serialization`);
+    assert.equal(pinnedReleaseLockOutputs(tool, lock, pins).version, pins[tool]);
+  }
+  assert.throws(() => pinnedReleaseLockOutputs('golangci-lint', locks['golangci-lint'], { ...pins, 'golangci-lint': '2.16.0' }),
+    /pins 2\.15\.0 but \.github\/release-tools\.json pins 2\.16\.0/);
+  assert.throws(() => formatReleaseLock('qodana', { ...locks.qodana, sha256: 'x' }), /SHA-256/);
 });

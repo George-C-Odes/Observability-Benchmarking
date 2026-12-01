@@ -82,7 +82,9 @@ test('Go setup precedes CodeQL initialization so manual builds use its tracing w
 });
 
 test('every language uses a verified local bundle and the wrapper forwards tools', () => {
-  assert.match(step('Resolve CodeQL bundle'), /node --test scripts\/ci\/codeql-bundle.test.mjs/);
+  // Resolver unit tests run once in Workflow Quality, not in every language leg.
+  assert.doesNotMatch(step('Resolve CodeQL bundle'), /node --test/);
+  assert.ok(readFileSync(join(root, '.github/workflows/workflow_quality.yml'), 'utf8').includes('scripts/ci/codeql-bundle.test.mjs'));
   assert.match(step('Resolve CodeQL bundle'), /CODEQL_LANGUAGE: \$\{\{ matrix.language }}/);
   const download = step('Download CodeQL bundle');
   assert.match(download, /uses: \.\/\.github\/actions\/download-verified\n/);
