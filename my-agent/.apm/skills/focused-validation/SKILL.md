@@ -22,6 +22,8 @@ Use this skill after code, configuration, documentation, workflow, or agent-pack
 - Run each module's lifecycle command from its `AGENTS.md` row (for example `mvn verify -B`). Invoking a plugin goal directly, such as `mvn checkstyle:check`, uses the plugin's default rules rather than the project configuration, so its result is meaningless.
 - Use the configuration CI passes. Ruff runs with `--config services/python/django/gunicorn/common/pyproject.toml` for the scanner helpers; a root-level `ruff check` applies a different rule set and line length.
 - When a test compares output with a fixture, rerun it after changing shared helpers such as escaping, even if the change looks additive.
+- When tests read or assert version pins or generated locks, run the simulated-bump check from `ci-report-safety` section 9: bump the live pin and lock, rerun the suites, restore both files, then confirm `git diff` is clean.
+- Run mutation checks for new guards: disable the guard briefly and confirm that a test fails, then restore the file. A test that still passes is not proving the guard.
 
 ## CI and helper changes
 

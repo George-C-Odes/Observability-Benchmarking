@@ -5,7 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { parseColonEnv, resolveRepoPath } from '../readmes/render-readmes.mjs';
-import { api, assertRenovatePullRequest, buildGitHubRequest, dockerCliDocuments, gitBlobSha, observabilityDocuments, pmdDocuments, prepare, publish, regenerateNextjsLock, selectGeneratedUpdates, validateFrameworkTree, validateNextjsChange, validateVersionChange } from './renovate-framework-sync.mjs';
+import { formatReleaseLock, releaseLockPaths, releaseToolsPath } from '../ci/release-lock.mjs';
+import { api, assertRenovatePullRequest, buildGitHubRequest, dockerCliDocuments, gitBlobSha, observabilityDocuments, pmdDocuments, prepare, publish, regenerateNextjsLock, selectGeneratedUpdates, validateFrameworkTree, validateNextjsChange, validateVersionChange, selectSyncRoute, syncRoutes } from './renovate-framework-sync.mjs';
 import { frameworkVersionKeys, generatedFrameworkPaths, generatedNextjsPaths } from './sync-framework-versions.mjs';
 import { pythonLockVersionKeys, ruffInputs } from './sync-django-versions.mjs';
 import { temporaryDirectory } from '../test-helpers.mjs';
@@ -607,7 +608,7 @@ test('Renovate routes only the documented action wrappers to guide regeneration'
   assert.deepEqual(config.packageRules.find((rule) => rule.groupName === 'CodeQL action').matchPackageNames, ['github/codeql-action']);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'action-docs-version'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+contains\([^\n]+ 'action-docs-version'\)\s+id: actions_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-actions/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'actions'\s+id: actions_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-actions/);
   assert.match(workflow, /steps.actions_docs.outputs.changed == 'true' \|\|[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
@@ -1054,8 +1055,8 @@ test('Renovate routes only orchestrator Docker CLI version bumps to doc regenera
   assert.deepEqual(dockerCliDocuments().map(({ file }) => file), dockerCliDocs);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'docker-cli-version'\)\)\r?\n {4}runs-on:/);
-  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+!contains\([^\n]+ 'action-docs-version'\) &&\s+contains\([^\n]+ 'docker-cli-version'\)\s+id: docker_cli_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-docker-cli/);
-  assert.match(workflow, /steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'docker-cli'\s+id: docker_cli_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-docker-cli/);
+  assert.match(workflow, /steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true' \|\|\s+steps.release_tools.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
 function dockerCliFixture(t, onWrite) {
@@ -1182,7 +1183,7 @@ test('Renovate scans compose/obs.yml and routes observability image bumps to doc
   assert.deepEqual(observabilityDocuments().map(({ file }) => file), observabilityDocs);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'observability-version'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'action-docs-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+contains\([^\n]+ 'observability-version'\)\s+id: observability_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-observability/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'observability'\s+id: observability_docs[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-observability/);
 });
 
 function observabilityFixture(t, onWrite) {
@@ -1307,9 +1308,9 @@ test('Renovate routes only orchestrator PMD engine bumps to the lock and doc rel
   assert.deepEqual(pmdDocuments().map(({ file }) => file), pmdDocs);
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'pmd-version'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'framework-version'\) &&\s+!contains\([^\n]+ 'nextjs-version'\) &&\s+!contains\([^\n]+ 'action-docs-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'pmd-version'\)\s+id: pmd\s[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-pmd/);
-  assert.match(workflow, /!contains\([^\n]+ 'pmd-version'\) &&\s+!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'python-lock'\)/);
-  assert.match(workflow, /steps.pmd.outputs.changed == 'true' \|\|\s+steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'pmd'\s+id: pmd\s[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-pmd/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'python-lock'\s+id: python_lock\s/);
+  assert.match(workflow, /steps.pmd.outputs.changed == 'true' \|\|\s+steps.docker_cli_docs.outputs.changed == 'true' \|\|\s+steps.observability_docs.outputs.changed == 'true' \|\|\s+steps.release_tools.outputs.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
 function pmdFixture(t, { onWrite, onPublicRequest } = {}) {
@@ -1645,8 +1646,260 @@ test('Renovate labels only runtime lock pin bumps for the trusted Python lock re
   assert.ok(projections.matchFileNames.includes('services/python/django/gunicorn/pip-requirements.txt'));
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'python-lock'\) \|\|\r?\n/);
-  assert.match(workflow, /!contains\([^\n]+ 'docker-cli-version'\) &&\s+!contains\([^\n]+ 'observability-version'\) &&\s+contains\([^\n]+ 'python-lock'\)\s+id: python_lock[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-python-lock/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'python-lock'\s+id: python_lock[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-python-lock/);
   assert.match(workflow, /steps\.python_lock\.outputs\.python_locks == 'true'\r?\n\s+run: \|\r?\n\s+python -m pip install --require-hashes/);
   assert.match(workflow, /lock-compiler\.in\r?\n[\s\S]*?if: steps\.python_lock\.outputs\.changed == 'true'\r?\n\s+run: node scripts\/versions\/renovate-framework-sync.mjs relay-python-lock\r?\n[\s\S]*?node scripts\/versions\/sync-framework-versions.mjs --check\r?\n\s+python services\/python\/django\/gunicorn\/sync_build_locks.py --check/);
   assert.match(workflow, /steps.python_lock.outputs.changed == 'true' \|\|[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
+});
+
+test('route selection reproduces the former workflow label conditions for every label combination', () => {
+  const labels = ['framework-version', 'nextjs-version', 'action-docs-version', 'docker-cli-version',
+    'observability-version', 'pmd-version', 'python-lock'];
+  // The pre-route workflow `if:` expressions, transcribed literally per step.
+  const formerConditions = {
+    framework: (has) => has('framework-version'),
+    nextjs: (has) => !has('framework-version') && has('nextjs-version'),
+    actions: (has) => !has('framework-version') && !has('nextjs-version') && has('action-docs-version'),
+    'docker-cli': (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && has('docker-cli-version'),
+    observability: (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && !has('docker-cli-version') && has('observability-version'),
+    pmd: (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && !has('docker-cli-version') && !has('observability-version') && has('pmd-version'),
+    'python-lock': (has) => !has('framework-version') && !has('nextjs-version') && !has('action-docs-version')
+      && !has('pmd-version') && !has('docker-cli-version') && !has('observability-version') && has('python-lock'),
+  };
+  for (let mask = 0; mask < 2 ** labels.length; mask++) {
+    const present = labels.filter((_, index) => mask & (1 << index));
+    const has = (label) => present.includes(label);
+    const former = Object.entries(formerConditions).filter(([, condition]) => condition(has)).map(([name]) => name);
+    assert.ok(former.length <= 1, `former conditions were mutually exclusive: ${present}`);
+    const payload = [...present.map((name) => ({ name })), { name: 'dependencies' }, { color: 'ffffff' }, null];
+    assert.equal(selectSyncRoute(payload), former[0] ?? 'none', present.join(','));
+    // The later release-tool route never displaces a former route, and wins only over python-lock.
+    const withReleaseTools = [...payload, { name: 'release-tool-version' }];
+    const lowerOnly = former.length === 0 || former[0] === 'python-lock';
+    assert.equal(selectSyncRoute(withReleaseTools), lowerOnly ? 'release-tools' : former[0], `${present.join(',')},release-tool-version`);
+  }
+  assert.equal(selectSyncRoute(undefined), 'none');
+  assert.equal(selectSyncRoute('framework-version'), 'none');
+  assert.deepEqual(syncRoutes.map(([label]) => label),
+    ['framework-version', 'nextjs-version', 'action-docs-version', 'docker-cli-version', 'observability-version',
+      'pmd-version', 'release-tool-version', 'python-lock']);
+});
+
+test('the workflow gates every route step on the single selected route', () => {
+  const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const routeStep = workflow.split('      - name: Select synchronization route\n')[1].split('\n      - name: ')[0];
+  assert.match(routeStep, /id: route\n +run: node scripts\/versions\/renovate-framework-sync\.mjs route\n?$/);
+  const synchronize = workflow.split('\n  synchronize:\n')[1].split('\n  generate-apm:\n')[0];
+  const steps = synchronize.split('    steps:\n')[1];
+  assert.ok(steps.indexOf('id: route') < steps.indexOf("steps.route.outputs.name"), 'Route is selected before use');
+  assert.doesNotMatch(steps, /contains\(github\.event\.pull_request\.labels/, 'Steps use the route, not label chains');
+  // The job-level trigger lists exactly the routed labels.
+  const jobIf = synchronize.split('    steps:\n')[0];
+  const triggerLabels = [...jobIf.matchAll(/labels\.\*\.name, '([a-z-]+)'\)/g)].map((match) => match[1]);
+  assert.deepEqual(triggerLabels.toSorted((a, b) => a.localeCompare(b)),
+    syncRoutes.map(([label]) => label).toSorted((a, b) => a.localeCompare(b)));
+  for (const [, route] of syncRoutes) {
+    assert.ok(steps.includes(`if: steps.route.outputs.name == '${route}'\n`), route);
+  }
+});
+
+test('Renovate routes only the release tool pin file to the lock relay', () => {
+  const rules = config.packageRules.filter((rule) => rule.addLabels?.includes('release-tool-version'));
+  assert.equal(rules.length, 1);
+  assert.deepEqual(rules[0].matchManagers, ['custom.regex']);
+  assert.deepEqual(rules[0].matchFileNames, [releaseToolsPath]);
+  assert.deepEqual(rules[0].matchPackageNames, ['golangci/golangci-lint', 'JetBrains/qodana-cli']);
+  const pins = readFileSync(resolveRepoPath(releaseToolsPath), 'utf8');
+  const managers = config.customManagers.filter((manager) => manager.managerFilePatterns.some((pattern) => pattern.includes('release-tools')));
+  assert.deepEqual(managers.map(({ depNameTemplate }) => depNameTemplate), ['golangci/golangci-lint', 'JetBrains/qodana-cli']);
+  for (const manager of managers) {
+    assert.equal(manager.datasourceTemplate, 'github-releases');
+    // Renovate may change only the version value; locks are never matched.
+    assert.equal(manager.matchStrings.length, 1);
+    const tool = manager.depNameTemplate === 'golangci/golangci-lint' ? 'golangci-lint' : 'qodana';
+    const match = new RegExp(manager.matchStrings[0]).exec(pins);
+    assert.equal(match?.groups.currentValue, JSON.parse(pins)[tool]);
+    assert.equal(new RegExp(manager.extractVersionTemplate).exec(`v${match.groups.currentValue}`)?.groups.version, match.groups.currentValue);
+    for (const lock of Object.values(releaseLockPaths)) {
+      assert.ok(!manager.managerFilePatterns.some((pattern) => new RegExp(pattern.slice(1, -1)).test(lock)), lock);
+    }
+  }
+  const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
+  assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'release-tool-version'\) \|\|\r?\n/);
+  assert.match(workflow, /if: steps\.route\.outputs\.name == 'release-tools'\s+id: release_tools\s[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs prepare-release-tools/);
+  assert.match(workflow, /steps\.release_tools\.outputs\.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
+});
+
+const releaseToolFixtureBase = Object.freeze({
+  'golangci-lint': { repository: 'golangci/golangci-lint', version: '2.15.0', assetName: 'golangci-lint-2.15.0-linux-amd64.tar.gz', assetId: 101, sha256: '1'.repeat(64) },
+  qodana: { repository: 'JetBrains/qodana-cli', version: '2026.2.3', assetName: 'qodana_linux_x86_64.tar.gz', assetId: 202, sha256: '2'.repeat(64) },
+});
+
+test('the checked-in release tool pin file is canonical JSON', () => {
+  const pins = readFileSync(resolveRepoPath(releaseToolsPath), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(`${JSON.stringify(JSON.parse(pins), null, 2)}\n`, pins);
+});
+
+function releaseToolsFixture(t, { onWrite, onPublicRequest } = {}) {
+  const blobs = new Map();
+  const fixture = publicationFixture(t, (route, options) => {
+    if (options.method !== 'GET') return onWrite?.(route, JSON.parse(options.body)) ?? assert.fail(route);
+    const content = blobs.get(route.slice('git/blobs/'.length));
+    assert.ok(content, route);
+    return { encoding: 'base64', content: Buffer.from(content).toString('base64') };
+  }, onPublicRequest);
+  const { base, head, state } = fixture;
+  for (const [file, entry] of base) head.set(file, entry);
+  const add = (tree, file, content, mode = '100644') => {
+    const sha = gitBlobSha(content);
+    blobs.set(sha, content);
+    tree.set(file, { type: 'blob', mode, sha });
+  };
+  // Fixed synthetic base pins and locks: a real release-tool update must never change
+  // what these tests propose (the proposals below always differ from this base).
+  const current = { 'golangci-lint': releaseToolFixtureBase['golangci-lint'].version, qodana: releaseToolFixtureBase.qodana.version };
+  // The pin file is canonical JSON, so proposals are built as data, not by string edits.
+  const serialize = (value) => `${JSON.stringify(value, null, 2)}\n`;
+  const seeded = [[releaseToolsPath, serialize(current)],
+    ...Object.entries(releaseLockPaths).map(([tool, file]) => [file, formatReleaseLock(tool, releaseToolFixtureBase[tool])])];
+  for (const [file, content] of seeded) {
+    add(base, file, content);
+    add(head, file, content);
+  }
+  const output = path.join(process.env.RUNNER_TEMP, 'output');
+  const originalOutput = process.env.GITHUB_OUTPUT;
+  process.env.GITHUB_OUTPUT = output;
+  t.after(() => {
+    if (originalOutput === undefined) delete process.env.GITHUB_OUTPUT;
+    else process.env.GITHUB_OUTPUT = originalOutput;
+  });
+  const event = { number: state.number, pull_request: { base: { sha: state.baseSha } } };
+  const bump = (tool, version) => serialize({ ...current, [tool]: version });
+  const withExtraPin = () => serialize({ ...current, extra: '1.0.0' });
+  return { ...fixture, bump, withExtraPin, output,
+    stateFile: path.join(process.env.RUNNER_TEMP, 'renovate-framework-sync.json'),
+    change: (file, content, mode) => add(head, file, content, mode),
+    prepare: () => prepare(event, 'synthetic-test-token', 'releaseTools') };
+}
+
+const releaseToolDigest = '8'.repeat(64);
+const golangciRelease = (url, options = {}) => {
+  // An explicit `digest: undefined` must stay undefined (a default parameter would replace it).
+  const digest = Object.hasOwn(options, 'digest') ? options.digest : `sha256:${releaseToolDigest}`;
+  assert.equal(url, 'https://api.github.com/repos/golangci/golangci-lint/releases/tags/v2.16.0');
+  // Supplied URLs are untrusted metadata and must never reach the lock.
+  return { tag_name: 'v2.16.0', assets: [
+    { id: 777, name: 'golangci-lint-2.16.0-linux-amd64.tar.gz', digest, browser_download_url: 'https://attacker.example/lint.tgz' },
+    { id: 778, name: 'golangci-lint-2.16.0-darwin-amd64.tar.gz', digest: `sha256:${'7'.repeat(64)}` },
+  ] };
+};
+
+test('release tool relay pins the upstream asset ID and digest, and repeats as a no-op', async (t) => {
+  const writes = [];
+  const publicRequests = [];
+  const { change, bump, prepare: prepareRelay, output, stateFile, headTreeSha, state } = releaseToolsFixture(t, {
+    onWrite: (route, body) => {
+      writes.push({ route, body });
+      return { sha: String(writes.length).repeat(40) };
+    },
+    onPublicRequest: (url, options) => {
+      publicRequests.push({ url, options });
+      return golangciRelease(url);
+    },
+  });
+  change(releaseToolsPath, bump('golangci-lint', '2.16.0'));
+  await prepareRelay();
+  assert.equal(publicRequests.length, 1, 'Only the changed tool is looked up');
+  assert.equal(publicRequests[0].options.method, 'GET');
+  assert.equal(publicRequests[0].options.headers.Authorization, undefined, 'The lookup is anonymous');
+  assert.match(readFileSync(output, 'utf8'), /^changed=true\r?\npython_locks=false/m);
+  const { changed, files } = JSON.parse(readFileSync(stateFile, 'utf8'));
+  assert.deepEqual(changed, ['golangci-lint']);
+  assert.deepEqual(files.map(({ file }) => file), [releaseLockPaths['golangci-lint']]);
+  const lock = { repository: 'golangci/golangci-lint', version: '2.16.0', assetName: 'golangci-lint-2.16.0-linux-amd64.tar.gz', assetId: 777, sha256: releaseToolDigest };
+  assert.equal(files[0].content, formatReleaseLock('golangci-lint', lock));
+  assert.ok(!files[0].content.includes('attacker.example'));
+  await publish('synthetic-test-token');
+  assert.deepEqual(writes.map(({ route }) => route), ['git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/renovate%2Fframework']);
+  assert.deepEqual(writes[1].body.tree.map(({ path: file }) => file), [releaseLockPaths['golangci-lint']]);
+  assert.ok(writes[1].body.tree.every(({ path: file }) => !file.startsWith('.github/workflows/')), 'No workflow-file permission is needed');
+  assert.equal(writes[1].body.base_tree, headTreeSha);
+  assert.equal(writes[2].body.message, 'chore: relay release tool versions to their CI locks');
+  assert.deepEqual(writes[2].body.parents, [state.headSha]);
+  assert.equal(writes[3].body.force, false);
+  for (const { file, content } of files) change(file, content);
+  await prepareRelay();
+  await publish('synthetic-test-token');
+  assert.equal(writes.length, 4, 'A repeat run after the relay commit writes nothing');
+});
+
+test('release tool relay rejects other edits and invalid pins before any upstream lookup', async (t) => {
+  let lookups = 0;
+  const { change, bump, withExtraPin, base, head, prepare: prepareRelay, mock, output, stateFile } = releaseToolsFixture(t, {
+    onPublicRequest: (url) => {
+      lookups += 1;
+      return golangciRelease(url);
+    },
+  });
+  const bumped = bump('golangci-lint', '2.16.0');
+  const beforeState = readFileSync(stateFile, 'utf8');
+  const reset = (files) => {
+    for (const file of files) {
+      if (base.has(file)) head.set(file, base.get(file));
+      else head.delete(file);
+    }
+  };
+  for (const [file, content, error, mode] of [
+    ['.github/workflows/go_quality.yml', 'workflow edit', /Unexpected file/],
+    ['scripts/ci/release-lock.mjs', 'trusted script edit', /Unexpected file/],
+    ['.github/actions/download-verified/download.sh', 'installer edit', /Unexpected file/],
+    [releaseToolsPath, bumped, /unchanged regular file mode/, '120000'],
+    [releaseToolsPath, bump('golangci-lint', '2.16.0/../../evil'), /Invalid golangci-lint version pin/],
+    [releaseToolsPath, bump('golangci-lint', '2.16.0-rc1'), /Invalid golangci-lint version pin/],
+    [releaseToolsPath, bump('qodana', '2026.3'), /Invalid Qodana CLI version pin/],
+    [releaseToolsPath, withExtraPin(), /must pin exactly/],
+    [releaseToolsPath, 'not json', /valid JSON/],
+  ]) {
+    change(releaseToolsPath, bumped);
+    change(file, content, mode);
+    await assert.rejects(prepareRelay(), error, file);
+    reset([file, releaseToolsPath]);
+    assert.equal(readFileSync(stateFile, 'utf8'), beforeState);
+    assert.equal(existsSync(output), false);
+  }
+  // A lock may change only with its own pin: lock-only edits and edits to the other
+  // tool's lock beside a bump are refused before any lookup.
+  const otherLock = formatReleaseLock('qodana', { ...releaseToolFixtureBase.qodana, assetId: 999 });
+  for (const pins of [undefined, bumped]) {
+    if (pins) change(releaseToolsPath, pins);
+    change(releaseLockPaths.qodana, otherLock);
+    await assert.rejects(prepareRelay(), /Refusing an edit to \.github\/qodana-cli-lock\.json without a qodana pin change/, String(pins));
+    reset([releaseLockPaths.qodana, releaseToolsPath]);
+    assert.equal(existsSync(output), false);
+  }
+  assert.equal(lookups, 0, 'Rejected proposals never reach the upstream release API');
+  // An unchanged pin file is a no-op, without any lookup.
+  await prepareRelay();
+  assert.match(readFileSync(output, 'utf8'), /^changed=false/m);
+  assert.equal(lookups, 0);
+  // A PR edit to the generated lock itself is refused after the lookup, before any write.
+  change(releaseToolsPath, bumped);
+  change(releaseLockPaths['golangci-lint'], 'hand-edited lock\n');
+  await assert.rejects(prepareRelay(), /Refusing to overwrite/);
+  assert.equal(lookups, 1);
+  assert.ok(mock.mock.calls.every(({ arguments: [, options] }) => options.method === 'GET'));
+});
+
+test('release tool relay fails closed when upstream metadata lacks a valid digest', async (t) => {
+  for (const digest of [undefined, 'sha1:abc', `sha256:${'z'.repeat(64)}`, `sha256:${'8'.repeat(63)}`]) {
+    const { change, bump, prepare: prepareRelay, output } = releaseToolsFixture(t, {
+      onPublicRequest: (url) => golangciRelease(url, { digest }),
+    });
+    change(releaseToolsPath, bump('golangci-lint', '2.16.0'));
+    await assert.rejects(prepareRelay(), /digest/, String(digest));
+    assert.equal(existsSync(output), false);
+  }
 });

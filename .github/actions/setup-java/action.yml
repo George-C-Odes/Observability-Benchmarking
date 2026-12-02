@@ -4,10 +4,15 @@ description: Set up Java using the repository's shared, pinned GitHub action.
 inputs:
   distribution:
     description: Java distribution to install.
-    required: true
+    required: false
+    default: temurin
   java-version:
-    description: Java version to install.
-    required: true
+    description: >-
+      Java major version to install. The default is the repository's CI JDK,
+      synchronized from JAVA_MAJOR_VERSION in compose/.env by
+      scripts/versions/sync-java-runtime-versions.mjs; callers normally omit it.
+    required: false
+    default: '25'
   cache:
     description: Build tool whose dependencies should be cached (maven, gradle, or sbt).
     required: false

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 // Only these reviewed tool profiles select repositories and asset names.
-const tools = new Map([
+export const releaseTools = new Map([
   ['qodana', {
     repository: 'JetBrains/qodana-cli',
     label: 'Qodana',
@@ -28,26 +28,22 @@ function validateReleaseAssetLock(lock, profile, name, expectedSha256) {
   }
 }
 
-export async function resolveReleaseAsset(tool, version, fetchImpl = fetch, { wait = sleep, warn = console.error, lock, expectedSha256 } = {}) {
-  const profile = tools.get(tool);
+function releaseProfile(tool, version) {
+  const profile = releaseTools.get(tool);
   if (!profile) throw new Error('Unsupported release asset tool');
   if (typeof version !== 'string' || version.trim() !== version || !profile.versionPattern.test(version)) {
     throw new Error(`Invalid ${profile.versionLabel} version`);
   }
-  if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || expectedSha256.trim() !== expectedSha256 || !/^[a-f0-9]{64}$/.test(expectedSha256))) {
-    throw new Error('Invalid expected release asset SHA-256');
-  }
+  return profile;
+}
+
+// Anonymous, redirect-free GET of one release by its validated tag, with bounded retries.
+async function fetchRelease(profile, version, fetchImpl, { wait, warn }) {
   const tag = `v${version}`;
-  const baseUrl = `https://api.github.com/repos/${profile.repository}/releases`;
-  const name = profile.assetName(version);
-  if (lock?.version === version) {
-    validateReleaseAssetLock(lock, profile, name, expectedSha256);
-    return `${baseUrl}/assets/${lock.assetId}`;
-  }
   let release;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const response = await fetchImpl(`${baseUrl}/tags/${encodeURIComponent(tag)}`, {
+      const response = await fetchImpl(`https://api.github.com/repos/${profile.repository}/releases/tags/${encodeURIComponent(tag)}`, {
         method: 'GET',
         headers: { Accept: 'application/vnd.github+json' },
         redirect: 'error',
@@ -69,12 +65,42 @@ export async function resolveReleaseAsset(tool, version, fetchImpl = fetch, { wa
     }
   }
   if (release?.tag_name !== tag || !Array.isArray(release.assets)) throw new Error(`Unexpected ${profile.label} release metadata`);
-  const assets = release.assets.filter((asset) => asset?.name === name);
+  const assets = release.assets.filter((asset) => asset?.name === profile.assetName(version));
   if (assets.length !== 1 || !Number.isSafeInteger(assets[0].id) || assets[0].id <= 0) {
     throw new Error(`Missing, ambiguous or invalid ${profile.label} ${profile.platform} asset`);
   }
+  return assets[0];
+}
+
+export async function resolveReleaseAsset(tool, version, fetchImpl = fetch, { wait = sleep, warn = console.error, lock, expectedSha256 } = {}) {
+  const profile = releaseProfile(tool, version);
+  if (expectedSha256 !== undefined && (typeof expectedSha256 !== 'string' || expectedSha256.trim() !== expectedSha256 || !/^[a-f0-9]{64}$/.test(expectedSha256))) {
+    throw new Error('Invalid expected release asset SHA-256');
+  }
+  const baseUrl = `https://api.github.com/repos/${profile.repository}/releases`;
+  if (lock?.version === version) {
+    validateReleaseAssetLock(lock, profile, profile.assetName(version), expectedSha256);
+    return `${baseUrl}/assets/${lock.assetId}`;
+  }
+  const asset = await fetchRelease(profile, version, fetchImpl, { wait, warn });
   // Release metadata is untrusted: ignore supplied URLs and use only the safe ID.
-  return `${baseUrl}/assets/${assets[0].id}`;
+  return `${baseUrl}/assets/${asset.id}`;
+}
+
+/**
+ * Builds a complete lock record for a release from GitHub's own asset metadata:
+ * the validated asset ID and the SHA-256 digest GitHub publishes for that asset.
+ * Supplied URLs are ignored; nothing from a pull request reaches this lookup
+ * except the validated version.
+ */
+export async function resolveReleaseLock(tool, version, fetchImpl = fetch, { wait = sleep, warn = console.error } = {}) {
+  const profile = releaseProfile(tool, version);
+  const asset = await fetchRelease(profile, version, fetchImpl, { wait, warn });
+  const digest = asset.digest;
+  if (typeof digest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(digest)) {
+    throw new Error(`Missing or invalid ${profile.label} release asset digest`);
+  }
+  return { repository: profile.repository, version, assetName: profile.assetName(version), assetId: asset.id, sha256: digest.slice('sha256:'.length) };
 }
 
 export async function runAssetCli(moduleUrl, resolveAsset) {

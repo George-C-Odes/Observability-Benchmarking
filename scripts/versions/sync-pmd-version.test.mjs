@@ -82,7 +82,9 @@ test('the repository PMD lock, POM, workflow and docs agree', () => {
   assert.doesNotMatch(workflow, /PMD_SHA256: '[a-f0-9]{64}'/);
   assert.match(workflow, /- '\.github\/pmd-lock\.json'\n[\s\S]*pull_request:[\s\S]*- '\.github\/pmd-lock\.json'\n/);
   assert.match(workflow, /id: pmd_pin\n[\s\S]*?jq -er '\.version' \.github\/pmd-lock\.json[\s\S]*?\[\[ "\$pom_version" != "\$version" ]]/);
-  assert.match(workflow, /PMD_VERSION: \$\{\{ steps\.pmd_pin\.outputs\.version }}\n {10}PMD_SHA256: \$\{\{ steps\.pmd_pin\.outputs\.sha256 }}/);
+  // The lock's digest feeds the shared verifier; installation reads only the version.
+  assert.match(workflow, /uses: \.\/\.github\/actions\/download-verified\n[\s\S]*?sha256: \$\{\{ steps\.pmd_pin\.outputs\.sha256 }}\n/);
+  assert.match(workflow, /- name: Install PMD\n {8}env:\n {10}PMD_VERSION: \$\{\{ steps\.pmd_pin\.outputs\.version }}\n/);
   assert.match(workflow, /key: pmd-[^\n]*steps\.pmd_pin\.outputs\.version }}-\$\{\{ steps\.pmd_pin\.outputs\.sha256 }}/);
   for (const template of loadManifestTemplatePaths('scripts/readmes/render-readmes.manifest.json')) {
     assert.doesNotMatch(readFileSync(resolveRepoPath(template), 'utf8'), /PMD \d+\.\d+\.\d+/, template);

@@ -57,8 +57,10 @@ function readModuleConfig(moduleDir, file, root) {
   return existsSync(configPath) ? readFileSync(configPath, 'utf8') : '';
 }
 
+// lstat inspects the link itself: missing outputs are fine, but live and dangling
+// links are both refused (existsSync follows links and misses dangling ones).
 function refuseLink(target) {
-  if (existsSync(target) && lstatSync(target).isSymbolicLink()) throw new Error(`Refusing linked output: ${target}`);
+  if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Refusing linked output: ${target}`);
 }
 
 /**

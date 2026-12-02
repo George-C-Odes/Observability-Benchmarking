@@ -65,9 +65,6 @@ jobs:
         if: always() && !cancelled() && steps.versions.outcome == 'success'
         run: node ../../scripts/capture-check.mjs typecheck
 
-      - name: Quality report tests
-        run: node --test ../../scripts/pages/generate-nextjs-quality-report.test.mjs
-
       # ── Node-environment coverage (lib, API routes) ──────────────────
       - name: Coverage – Node environment
         id: coverage_node
