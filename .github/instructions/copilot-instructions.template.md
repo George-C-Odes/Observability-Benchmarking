@@ -238,6 +238,9 @@ If a PR adds a new benchmark target, verify all of these:
 ### CI/CD-specific
 - Actions pinned to mutable tags instead of commit SHAs.
 - Qodana quality gate relaxed without a reviewed baseline SARIF.
+- Tests that pair a live Renovate-managed pin or lock with a hard-coded next version, digest or message, so they break on the next routine update.
+- Relays that allowlist a generated file without regenerating it or requiring it to equal the base.
+- Path checks that run after an earlier step (cache restore, download) already wrote to the path.
 
 ### Documentation
 - Direct edits to a file that has a `.template.md` source.
