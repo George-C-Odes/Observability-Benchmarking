@@ -43,11 +43,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up JDK 25
+      - name: Set up JDK
         uses: ./.github/actions/setup-java
         with:
-          distribution: temurin
-          java-version: '25'
           cache: maven
           cache-dependency-path: |
             ${{ matrix.module_dir }}/pom.xml

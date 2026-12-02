@@ -14,8 +14,12 @@ on:
       - 'services/go/**'
       - 'scripts/pages/generate-go-quality-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
-      - 'scripts/ci/golangci-lint-asset*.mjs'
+      - 'scripts/ci/release-lock*.mjs'
       - 'scripts/ci/github-release-asset*.mjs'
+      - '.github/golangci-lint-lock.json'
+      - '.github/release-tools.json'
+      - '.github/actions/download-verified/**'
+      - '.github/actions/cache/**'
       - '.github/workflows/go_quality.yml'
       - '.github/go-tools/**'
       - '.github/actions/setup-go/**'
@@ -28,8 +32,12 @@ on:
       - 'services/go/**'
       - 'scripts/pages/generate-go-quality-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
-      - 'scripts/ci/golangci-lint-asset*.mjs'
+      - 'scripts/ci/release-lock*.mjs'
       - 'scripts/ci/github-release-asset*.mjs'
+      - '.github/golangci-lint-lock.json'
+      - '.github/release-tools.json'
+      - '.github/actions/download-verified/**'
+      - '.github/actions/cache/**'
       - '.github/workflows/go_quality.yml'
       - '.github/go-tools/**'
       - '.github/actions/setup-go/**'
@@ -80,33 +88,28 @@ jobs:
             ${{ matrix.module_dir }}/go.sum
             .github/go-tools/go.sum
 
-      - name: Test golangci-lint release lookup
+      # Version, digest and asset ID come from .github/golangci-lint-lock.json.
+      - name: Read golangci-lint pin
+        id: lint_pin
         working-directory: .
-        run: node --test scripts/ci/golangci-lint-asset.test.mjs scripts/ci/github-release-asset.test.mjs
+        run: node scripts/ci/release-lock.mjs golangci-lint
 
       - name: Download golangci-lint
         timeout-minutes: 6
+        uses: ./.github/actions/download-verified
+        with:
+          url: ${{ steps.lint_pin.outputs.url }}
+          fallback-url: ${{ steps.lint_pin.outputs.fallback_url }}
+          sha256: ${{ steps.lint_pin.outputs.sha256 }}
+          output: ${{ runner.temp }}/golangci-lint.tar.gz
+          max-time: '60'
+
+      - name: Extract golangci-lint
         working-directory: .
-        shell: bash
         env:
-          GOLANGCI_LINT_VERSION: '2.15.0'
-          GOLANGCI_LINT_SHA256: '9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea'
+          GOLANGCI_LINT_VERSION: ${{ steps.lint_pin.outputs.version }}
         run: |
-          download_lint() {
-            curl --fail --silent --show-error --location \
-              --retry 2 --retry-delay 10 --retry-max-time 60 \
-              --connect-timeout 15 --max-time 60 \
-              --proto '=https' --proto-redir '=https' \
-              --header 'Accept: application/octet-stream' \
-              --output "$RUNNER_TEMP/golangci-lint.tar.gz" "$1"
-          }
           archive="golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64"
-          if ! download_lint "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/${archive}.tar.gz"; then
-            echo '::warning::golangci-lint release download failed; trying the public release-asset API.'
-            asset_url="$(node scripts/ci/golangci-lint-asset.mjs "$GOLANGCI_LINT_VERSION")"
-            download_lint "$asset_url"
-          fi
-          printf '%s  %s\n' "$GOLANGCI_LINT_SHA256" "$RUNNER_TEMP/golangci-lint.tar.gz" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/golangci-lint"
           tar -xzf "$RUNNER_TEMP/golangci-lint.tar.gz" -C "$RUNNER_TEMP/golangci-lint" \
             --strip-components=1 "$archive/golangci-lint"

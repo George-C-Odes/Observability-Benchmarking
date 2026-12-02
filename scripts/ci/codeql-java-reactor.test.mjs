@@ -68,6 +68,35 @@ test('reactor refuses linked output targets', (t) => {
   assert.equal(existsSync(path.join(outside, 'pom.xml')), false);
 });
 
+test('reactor refuses a dangling directory link without creating its target', (t) => {
+  const root = fixture(t);
+  mkdirSync(path.join(root, 'services/java/one/jvm'), { recursive: true });
+  const missing = path.join(root, 'missing-target');
+  try {
+    symlinkSync(missing, path.join(root, reactorDirectoryName), 'junction');
+  } catch {
+    t.skip('Directory links are unavailable on this platform');
+    return;
+  }
+  assert.throws(() => writeReactor({ root, moduleDirs: ['services/java/one/jvm'] }), /Refusing linked output/);
+  assert.equal(existsSync(missing), false, 'The link target must not be created');
+});
+
+test('reactor refuses a dangling file link at pom.xml without writing through it', (t) => {
+  const root = fixture(t);
+  mkdirSync(path.join(root, 'services/java/one/jvm'), { recursive: true });
+  mkdirSync(path.join(root, reactorDirectoryName));
+  const outsideFile = path.join(root, 'outside-pom.xml');
+  try {
+    symlinkSync(outsideFile, path.join(root, reactorDirectoryName, 'pom.xml'), 'file');
+  } catch {
+    t.skip('File symbolic links need extra privileges on this platform');
+    return;
+  }
+  assert.throws(() => writeReactor({ root, moduleDirs: ['services/java/one/jvm'] }), /Refusing linked output/);
+  assert.equal(existsSync(outsideFile), false, 'Nothing is written through the dangling link');
+});
+
 test('repository inventory produces a reactor covering every JVM module', (t) => {
   const root = fixture(t);
   const pom = readFileSync(writeReactor({ root, moduleDirs: modules.map((module) => module.module_dir) }), 'utf8');

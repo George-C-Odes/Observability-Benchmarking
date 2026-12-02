@@ -46,13 +46,24 @@ test('every matrix language initializes, analyzes and uploads without change-bas
 
 test('Java setup and compilation depend only on the matrix language', () => {
   assert.match(javaMajor, /^[1-9]\d*$/);
-  const setupName = `Set up JDK ${javaMajor}`;
-  for (const name of [setupName, 'Build Java modules']) {
+  for (const name of ['Set up JDK', 'Build Java modules']) {
     assert.match(step(name), /^ {8}if: matrix\.language == 'java-kotlin'\s*$/m);
   }
-  const setup = step(setupName);
-  assert.match(setup, new RegExp(`^ {10}java-version: '${javaMajor}'$`, 'm'));
+  const setup = step('Set up JDK');
+  assert.match(setup, /uses: \.\/\.github\/actions\/setup-java\n/);
+  assert.doesNotMatch(setup, /java-version:|distribution:/, 'The composite default supplies the CI JDK');
   assert.match(setup, /^ {10}cache: maven$/m);
+});
+
+test('the setup-java composite is the single CI JDK pin and matches compose/.env', () => {
+  const action = readFileSync(join(root, '.github/actions/setup-java/action.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const input = action.split('\n  java-version:\n')[1].split('\n  cache:')[0];
+  assert.ok(input.includes(`\n    default: '${javaMajor}'`), `setup-java must default to JDK ${javaMajor}`);
+  assert.match(action, /\n  distribution:\n[^]*?\n    default: temurin\n/);
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const text = readFileSync(join(root, '.github/workflows', file), 'utf8');
+    assert.doesNotMatch(text, /java-version:|distribution: '?temurin|Set up JDK \d/, `${file} must inherit the CI JDK`);
+  }
 });
 
 test('Go setup precedes CodeQL initialization so manual builds use its tracing wrapper', () => {
@@ -71,9 +82,16 @@ test('Go setup precedes CodeQL initialization so manual builds use its tracing w
 });
 
 test('every language uses a verified local bundle and the wrapper forwards tools', () => {
-  assert.match(step('Resolve CodeQL bundle'), /node --test scripts\/ci\/codeql-bundle.test.mjs/);
+  // Resolver unit tests run once in Workflow Quality, not in every language leg.
+  assert.doesNotMatch(step('Resolve CodeQL bundle'), /node --test/);
+  assert.ok(readFileSync(join(root, '.github/workflows/workflow_quality.yml'), 'utf8').includes('scripts/ci/codeql-bundle.test.mjs'));
   assert.match(step('Resolve CodeQL bundle'), /CODEQL_LANGUAGE: \$\{\{ matrix.language }}/);
-  assert.match(step('Download CodeQL bundle'), /sha256sum --check --strict/);
+  const download = step('Download CodeQL bundle');
+  assert.match(download, /uses: \.\/\.github\/actions\/download-verified\n/);
+  for (const [input, output] of [['url', 'download_url'], ['fallback-url', 'api_url'], ['sha256', 'sha256']]) {
+    assert.ok(download.includes(`${input}: \${{ steps.bundle.outputs.${output} }}`), input);
+  }
+  assert.ok(download.includes('output: ${{ runner.temp }}/codeql-bundle.tar.zst'));
   assert.match(step('Initialize CodeQL'), /tools: \$\{\{ runner.temp }}\/codeql-bundle.tar.zst/);
   const wrapper = readFileSync(join(root, '.github/actions/codeql-action/action.yml'), 'utf8');
   assert.match(wrapper, /tools: \$\{\{ inputs.tools }}/);

@@ -15,6 +15,32 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "CI release tool pins; the trusted relay regenerates each tool's lock from GitHub release metadata.",
+      "managerFilePatterns": [
+        "/^\\.github\\/release-tools\\.json$/"
+      ],
+      "matchStrings": [
+        "\"golangci-lint\":\\s*\"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "depNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "CI release tool pins; the trusted relay regenerates each tool's lock from GitHub release metadata.",
+      "managerFilePatterns": [
+        "/^\\.github\\/release-tools\\.json$/"
+      ],
+      "matchStrings": [
+        "\"qodana\":\\s*\"(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+      ],
+      "depNameTemplate": "JetBrains/qodana-cli",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
+    },
+    {
+      "customType": "regex",
       "managerFilePatterns": ["/^scripts\\/apm-version\\.txt$/"],
       "matchStrings": ["^(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\\r?\\n?$"],
       "depNameTemplate": "apm-cli",
@@ -299,6 +325,26 @@
       "addLabels": ["pmd-version"],
       "rebaseWhen": "behind-base-branch",
       "prBodyNotes": ["utils/orchestrator/pom.xml is authoritative. Framework Version Sync commits the refreshed .github/pmd-lock.json (from the upstream release digest) and documentation to this PR."]
+    },
+    {
+      "description": "Relay CI release tool versions into their checked-in archive locks using trusted base scripts.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        ".github/release-tools.json"
+      ],
+      "matchPackageNames": [
+        "golangci/golangci-lint",
+        "JetBrains/qodana-cli"
+      ],
+      "addLabels": [
+        "release-tool-version"
+      ],
+      "rebaseWhen": "behind-base-branch",
+      "prBodyNotes": [
+        ".github/release-tools.json is authoritative. Framework Version Sync commits the regenerated .github/golangci-lint-lock.json and .github/qodana-cli-lock.json (asset ID and SHA-256 from the upstream release metadata) to this PR."
+      ]
     },
     {
       "description": "Node Docker tag versions follow the paired env pin; retain digest refreshes.",

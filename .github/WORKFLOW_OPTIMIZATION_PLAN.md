@@ -415,3 +415,349 @@ deleted `.github/actions/workflow-scope/action.yml`, `scripts/ci/workflow-scope.
 
 **Follow-ups:** Phase 4 (shared verified-archive installer, Renovate route selection,
 setup-java defaults, path-list anchors).
+
+### 2026-12-01 — Phase 3 hosted verification (main merge `2460d4d5`, PR #602)
+
+- `origin/main` matches the Phase 3 commit `b5ee5ee1` byte for byte under `.github/` and `scripts/`.
+- **Pages** push run 46736302494: **10 jobs** (was 16), all successful, 1m51s wall time.
+  It produced 12 `collection-*` artifacts. Every `source.json` is `resolved`, every
+  download (including both Go reports) is `success`, each recorded scope matches its
+  artifact name, and live and stage resolved independent producer runs. The five
+  `workflow_run` Pages runs marked `cancelled` started 0 jobs: they were pending runs
+  replaced by `concurrency: pages`, as designed.
+- **Scope removal:** the Go Quality (both legs), Django Python Quality (both jobs) and PMD
+  push runs succeeded with **no skipped steps**, using `fetch-depth: 1` checkouts.
+- **Unrelated failure on the same push:** the Semgrep findings gate (run 46736302345)
+  failed on a newly published `cross-spawn` advisory (OS command injection via Windows
+  batch files) affecting `scripts/quality/package-lock.json` (`cross-spawn@7.0.6`, from
+  the ESLint tooling). The scan itself succeeded; the gate behaved as designed. Dependabot
+  PR #607 bumps it to 7.1.2, and on that PR both Semgrep and Workflow policy (script
+  quality gate) pass. Merge #607 to restore a green main.
+- CodeQL and SonarQube Cloud runs on the merge were still in progress when this was recorded.
+- 3.4 is still deferred until 2026-12-07.
+
+### 2026-12-01 — Phase 4 complete (abstraction and reuse)
+
+**Branch:** `opt_ci`, fast-forwarded to `main` at `b422018e` (includes the #607 `cross-spawn`
+fix and the #604 Checkov bump) before starting.
+
+**Files added:** `.github/actions/download-verified/{action.yml,download.sh}`,
+`.github/golangci-lint-lock.json`, `scripts/ci/release-lock.mjs`,
+`scripts/ci/release-lock.test.mjs`, `scripts/ci/download-verified.test.mjs`.
+**Files changed:** workflows `codeql`, `go_quality`, `qodana_code_quality`, `pmd`,
+`java_coverage`, `snyk-security`, `sonar`, `renovate_framework_sync`, `workflow_quality`;
+`.github/actions/setup-java/action.yml`; `scripts/ci/github-release-asset.mjs` (exports
+`releaseTools`); `scripts/scanners/qodana-scopes.mjs`;
+`scripts/versions/{renovate-framework-sync,sync-java-runtime-versions}.mjs`; tests in
+`scripts/ci`, `scripts/pages`, `scripts/scanners`, `scripts/versions`; `.github/AUTOMATION.md`.
+
+**Done:**
+- 4.1 **Shared verified downloader.** `download-verified` replaces the four inline
+  curl/fallback/sha256 blocks (CodeQL bundle, golangci-lint, Qodana CLI, PMD). Its inputs
+  are passed only via `env` to `download.sh`. The script accepts HTTPS-only primary and
+  fallback URLs, a lowercase 64-hex digest, and `max-time` 10–600 with no leading zeros
+  (bash would read them as octal). The destination must be under `RUNNER_TEMP`, contain
+  no `..`, and not be a symlink. Curl runs with `--proto/--proto-redir =https`, bounded
+  retries, and partial bytes are discarded before the single fallback. SHA-256 is verified
+  on every run; with `cache-key`, cached bytes are re-verified and a mismatch fails with no
+  download (PMD's previous contract, now tested once in `download-verified.test.mjs`).
+  Per-source budgets are kept: golangci-lint and PMD 60 s, CodeQL and Qodana 120 s.
+  All four fallbacks are now static. golangci-lint gained a lock with the same schema as
+  Qodana's; its asset ID 647132535 and digest were checked against GitHub's published
+  release metadata, and Qodana's lock matched too. `release-lock.mjs` (literal lock paths
+  only) validates each lock against the reviewed `releaseTools` profile and derives both
+  URLs, so installation no longer does live metadata lookups. The inline version/SHA env
+  values in Go Quality and Qodana are gone; the lock is the single pin. The asset-lookup
+  CLIs remain as maintainer tools, and their tests moved from scanner jobs into Workflow
+  Quality. A new policy test fails if any workflow contains `curl` or `sha256sum`.
+  - **Deferred:** Renovate automation for the golangci-lint and Qodana CLI locks. They were
+    never Renovate-managed (inline before, lock now), and adding it needs a new route in
+    the privileged sync workflow. AUTOMATION.md documents the manual upgrade procedure.
+- 4.2 **Renovate route selection.** `selectSyncRoute(labels)` / `route` CLI mode returns one
+  literal route by priority (`syncRoutes`); the eight label-chain conditions became
+  `steps.route.outputs.name == '<route>'`. A truth-table test checks all 128 label
+  combinations against the former workflow expressions, transcribed literally, and
+  another asserts the job-level trigger labels equal `syncRoutes`.
+- 4.3 **setup-java defaults.** `distribution: temurin` and `java-version: '25'` are now
+  composite defaults. The five callers dropped both inputs, "Set up JDK 25" became
+  "Set up JDK", and the CodeQL comment no longer embeds the version. The generator now
+  maintains the composite default (CRLF-safe rule) instead of four workflow files.
+  - **Latent bug fixed:** `sonar.yml` pinned `java-version: '25'` but was not in the
+    generator's list, so a JDK bump would have left Sonar's scanner on the old JDK.
+  - The Renovate publication allowlist (`generatedFrameworkPaths`) no longer contains
+    those four workflow files. Java runtime keys remain manual-only (existing test).
+- 4.4 **YAML anchors rejected (per the plan's condition).** actionlint 1.7.12 accepts
+  anchors, but zizmor 1.32.0 warns on them and documents its anchor support as beta, with
+  "misalignment between the deserialized object model … and the source representation".
+  Instead, a policy test requires identical (set-equal) `pull_request`/`push` path lists
+  and forbids anchors. A mutation check (dropping one PMD push path) makes it fail.
+
+**Validation (local):**
+- Workflow Quality command (227 tests): 224 pass, 0 fail, 3 skipped (the same existing cases).
+- All JS tooling suites (`scripts/{ci,coverage,quality,readmes,scanners,versions}`, `scripts/pages`,
+  459 tests): 457 pass, 0 fail, 2 skipped. Python tooling unittest suites: OK.
+- `download-verified.test.mjs` runs the real script in Bash with curl replaced by a logging
+  function, so each case asserts exactly which URLs were requested. The symlinked-output
+  case is skipped silently where links can't be created (this Windows account); Linux CI runs it.
+- actionlint 1.7.12: exit 0. ShellCheck 0.11.0 on all three standalone scripts (now
+  including `download.sh`): exit 0. zizmor medium: no findings.
+- `npm run check --prefix scripts/quality` exit 0; `npm test --prefix scripts/quality` 8/8.
+- `sync-framework-versions.mjs --check` and `sync-java-runtime-versions.mjs --check`: 0 updates.
+  README render: no drift. `git diff --check` clean.
+
+**Check-name changes:** none. Step names changed ("Set up JDK", new Download/Read pin steps).
+
+**Hosted evidence still required:**
+1. PR runs of CodeQL, Go Quality, Qodana and PMD: each Download step logs a primary download
+   and a passing `sha256sum` line. PMD shows a cache hit with "Using the cached archive".
+2. Sonar, Java Coverage, Snyk Open Source, CodeQL Java and PMD set up Temurin 25 via the default.
+3. The next Renovate relay PR logs `name=<route>` and runs only that route's steps.
+4. 3.4 cache re-measure on or after 2026-12-07.
+
+**Follow-ups:** Phase 5 (hygiene). Optional later: Renovate route for the golangci-lint
+and Qodana CLI locks.
+
+### 2026-12-01 — Phase 4 review (PR #609, head `c0c9bbea`) and corrections
+
+**Hosted evidence:** 54 checks succeeded, 3 skipped. CodeQL, Go Quality, Qodana and PMD each
+logged `<archive>: OK` from the shared verifier with no fallback warning. PMD restored its
+existing cache entry ("Using the cached archive; verifying it before use"), confirming the
+cache key was preserved. Sonar, PMD and Snyk Open Source set up Temurin 25.0.5 via the
+`setup-java` default. Renovate route selection is still unexercised (it needs a relay PR).
+
+**Findings and fixes (all verified as valid before changing anything):**
+1. **Sonar ×6 — "Call the test context's `skip()` before returning early"** in
+   `download-verified.test.mjs`. The early `return` after a helper that called `t.skip()`
+   internally looked like a silent pass. Fix: Bash availability is detected once and passed as
+   `test(name, { skip }, fn)`, so there are no early returns; the link tests call `t.skip()`
+   themselves before returning (the helper only reports whether a link could be created).
+2. **CodeRabbit — per-source time budget not enforced.** `--retry-max-time` only stops new
+   retries, so a 60 s source could take ~110 s. (The pre-Phase-4 inline scripts had the same
+   gap.) Fix: each source runs under `timeout --kill-after=5 "$MAX_TIME" curl …`. Expiry exits
+   124 and uses the existing fallback. The fake curl in tests is now a PATH executable, since
+   `timeout` can't call shell functions. A new test hangs the primary: it is killed at about
+   10 s (11.3 s observed) and the fallback succeeds.
+3. **CodeRabbit — writes through a symlinked parent directory.** The old check covered only the
+   path string and the final component. Fix: before `mkdir -p` or any read or write, every
+   component between `RUNNER_TEMP` and the file must not be a symlink, must be a directory if
+   it exists, and must not be empty or `.`. Trailing slashes and existing non-files are
+   rejected. After `mkdir -p`, the resolved parent must stay under the resolved `RUNNER_TEMP`.
+   New tests cover existing and dangling linked parents, asserting nothing is written through
+   the link and no link target is created. A mutation check that disabled the component link
+   check made that test fail; the restored script was hash-identical to the original. During
+   the mutation check, Windows briefly locked the rewritten `.sh` (reads denied, ACLs
+   unchanged, no leftover processes); it cleared on its own and was unrelated to the code.
+4. **CodeRabbit — path-list comparison ignored order.** GitHub evaluates path filters in order,
+   so later negations matter. Fix: the guard compares in order. CodeQL's `push` list was
+   reordered to match `pull_request`; it differed only in where `utils/orchestrator/**` sat,
+   and no workflow uses negations, so behavior is unchanged. With the old order stashed, the
+   guard fails.
+
+AUTOMATION.md describes the stronger destination checks and the elapsed deadline.
+
+**Validation (local):** Workflow Quality command 226/229 pass (3 existing skips, 0 fail).
+All JS tooling suites 459/461 pass (2 existing skips, 0 fail). `download-verified.test.mjs`
+9/9 with no skips: directory junctions work on this Windows account, so both link tests ran.
+ShellCheck, actionlint and the script quality gate pass; zizmor medium has no findings;
+`git diff --check` is clean.
+
+**Still required on GitHub:** a fresh SonarQube Cloud PR analysis must show the 6 issues closed
+(local tests don't clear Sonar alerts). The three CodeRabbit threads can be answered with these
+fixes once pushed.
+
+### 2026-12-01 — Follow-up of unreviewed CodeRabbit comments on PR #602 (Phase 2/3)
+
+PR #602 merged with three top-level review comments unaddressed. Each was checked against
+the current code (`main` + `opt_ci` at `b9796c9e`):
+
+1. **Snyk Code path traversal in `codeql-java-reactor.mjs` (alert #501): already resolved.**
+   It was raised against `8a5d235c`, when the output directory still came from
+   `process.argv`. The Phase 2 correction (`b7e5efce`) removed that input, and the alert's
+   latest instance is `fixed`. No open code-scanning alerts remain in any file from these phases.
+2. **Snyk gate ignored scan-job results (Major): valid, a Phase 2 regression, fixed.** The gate
+   read only the scan steps' `result`/`outcome`. A failure after the scan step (for example a
+   Code Scanning SARIF upload, which has no `continue-on-error`) failed the scan job while
+   `Snyk Security Scan` passed. Before the split, that failure failed the single job. The gate
+   now receives `CODE_JOB_RESULT` / `OPEN_SOURCE_JOB_RESULT` from `needs.<job>.result` and
+   blocks unless both are `success`. This runs after the unchanged no-token branch and after
+   the summary table, with a summary line naming both job results. The Bash gate regression
+   test gained 16 cases (each job × `failure`/`cancelled`/`skipped`/missing × clean/findings),
+   all blocking, plus wiring assertions.
+3. **Dangling links accepted by the reactor writer (Minor): valid, fixed.** `refuseLink()` used
+   `existsSync`, which follows links, so a dangling link skipped the check and the later write
+   created its target. It now uses `lstatSync(target, { throwIfNoEntry: false })`: missing
+   outputs are allowed, live and dangling links are refused. New tests cover a dangling
+   directory junction (runs on Windows) and a dangling `pom.xml` file link (skipped here, since
+   file symlinks need privileges; Linux CI runs it). A mutation check restoring the
+   `existsSync` version made the dangling-directory test fail; the restored file is hash-identical.
+
+**Validation (local):** Workflow Quality command 227/231 pass (4 skipped: the 3 existing cases
+plus the new file-link case; 0 fail). All JS tooling suites 460/463 pass (3 skipped, 0 fail).
+Snyk tests 39/39, reactor tests 7/8 (1 platform skip). actionlint passes; zizmor medium has no
+findings; the script quality gate passes; `git diff --check` is clean.
+
+**Hosted evidence still required:** a Snyk run on this branch shows the gate's job-result
+check passing with both jobs `success`. Fresh Snyk/Sonar PR analyses show no new alerts on
+the reactor script.
+
+### 2026-12-02 — Phase 5 complete (hygiene) and Renovate release-tool relay
+
+**Base:** `opt_ci` at `5074fa10`, the PR #609 head. #609 was still open, with SonarQube Cloud
+reporting **0 new issues**, so its six skip-pattern issues are closed. These changes are
+uncommitted on top of it.
+
+**Phase 5 done:**
+- **Helper tests in producer jobs.** `codeql-bundle.test` no longer runs in all 4 CodeQL language
+  legs, `codeql-workflow.test` no longer runs in the CodeQL report job, and
+  `generate-nextjs-quality-report.test` no longer runs in the dashboard job. Workflow Quality
+  runs all three on every PR: `codeql-bundle.test` was added to its list, and the other two
+  were already covered by `scripts/pages/*.test.mjs`. The now-meaningless
+  `scripts/pages/codeql-workflow.test.mjs` trigger path was removed from both CodeQL lists.
+  `direct-sse-smoke.test` stays in Java Coverage: it is the orchestrator module's own test,
+  not a CI helper. The CodeQL contract test now asserts no in-job `node --test` and
+  Workflow Quality ownership.
+- **`actions: read`.** Removed from PMD, Semgrep, Snyk Code, Snyk Open Source and Checkov
+  (5 grants). Their own comments said it was needed only for private repositories by
+  upload-sarif. Kept where it is used: Pages `collect` (reads other runs' artifacts) and CodeQL
+  analysis. Claude review's value is an action input, not a grant. A new policy test allows
+  the grant only in `pages.yml` and `codeql.yml`.
+- **Dependency Review checkout removed.** The action compares base and head through the
+  dependency-graph API (`contents: read` kept); a guard test fails if a checkout or a local
+  `config-file` appears.
+- **Qodana scan job is single-commit.** The evidence: run 46750932898's scan output shows no
+  git use beyond checkout, no Qodana Cloud link, no contributor counting and no baseline or diff
+  (`pr-mode: false`, no `--diff-start`). The Django Qodana job has always scanned
+  single-commit. The `changes` job keeps `fetch-depth: 0`. Tests assert both, and that
+  enabling `pr-mode: true` or `--diff-start` requires restoring history.
+
+**Renovate release-tool relay (the deferred Phase 4 follow-up):**
+- **Why a separate pin file:** `selectGeneratedUpdates` refuses to overwrite any file the PR
+  changed. If Renovate edited a lock directly, the relay could never publish the regenerated
+  lock, and weakening that safeguard in privileged code was ruled out. As with PMD (version in
+  the POM, digest in `pmd-lock.json`), the versions now live in `.github/release-tools.json`.
+- **Renovate:** two regex managers (`github-releases`, tag pattern `^v(X.Y.Z)$`) match only the
+  pin file. A package rule adds label `release-tool-version`, rebases when behind, and adds
+  a PR note.
+- **Relay:** `syncRoutes` gains `release-tool-version` → `release-tools`, after `pmd-version`
+  and before `python-lock`. `prepareReleaseTools` runs on the trusted base. It allows only the
+  pin file plus the two generated locks to differ, parses both pin versions strictly (exactly
+  the reviewed tools and patterns), and for each changed tool calls the new
+  `resolveReleaseLock`: an anonymous, redirect-free GET of that tag's release. The lock takes
+  the validated asset ID and the GitHub-published `sha256:` digest; asset URLs are ignored,
+  and missing or invalid digests fail. `formatReleaseLock` writes canonical JSON that is
+  byte-identical to the checked-in locks, so repeat runs are no-ops. Publication goes through
+  the unchanged scoped-token path; no workflow files are written. The workflow has a new
+  route step, `release_tools`, and the commit condition includes it.
+- **Consistency:** `release-lock.mjs` now also requires each lock to match its pin, so Go
+  Quality and Qodana fail on a stale lock. The pin file is in both workflows' triggers and in
+  Qodana's scope inputs. `github-release-asset.mjs` was refactored (shared `fetchRelease`);
+  `resolveReleaseAsset` behavior and tests are unchanged.
+- **Tests:** pin parsing and rejection; canonical lock round-trip; stale-lock rejection; the
+  route truth table extended (historical equivalence still holds for every combination
+  without the new label, and its priority is pinned); Renovate config shape, including that
+  locks are never matched; the relay end to end (exactly one anonymous lookup, attacker
+  asset URL ignored, one blob/tree/commit/ref write, no workflow paths, repeat run writes
+  nothing); rejection before lookup (workflow, script and installer edits, symlink mode,
+  traversal and pre-release versions, extra keys, invalid JSON); no lookup for an unchanged
+  pin file; refusal to overwrite a PR-edited lock; and fail-closed on 4 invalid-digest
+  shapes. Two existing PMD and Docker-CLI tests now assert the exact new commit-condition
+  tail. The framework-sync end-to-end fixture copies the two newly imported modules.
+
+**Validation (local):** Workflow Quality command 249/253 pass (4 platform skips, 0 fail).
+All JS tooling suites 468/471 pass (3 platform skips, 0 fail). Renovate relay suite 67/67.
+Python tooling OK. actionlint, ShellCheck and the script quality gate pass; zizmor medium has
+no findings; `sync-framework-versions --check` reports 0 updates; README render shows no
+drift; `git diff --check` is clean.
+- **Not run:** Renovate's official config validator (`renovate-config-validator`). Installing
+  and running the `renovate` package locally was denied by this session's permission
+  policy. Validate it before merging (see below), or confirm the Renovate app reports no
+  config errors on its next run.
+
+**Hosted evidence still required:**
+1. PMD, Semgrep, Snyk ×2 and Checkov still upload SARIF without `actions: read` (Code Scanning
+   shows fresh analyses for each category).
+2. Dependency Review passes without a checkout; the Qodana scan succeeds from a single-commit
+   checkout.
+3. The next Renovate run opens a `release-tool-version` PR that changes only
+   `.github/release-tools.json`. The relay commits regenerated locks, and Go Quality and Qodana
+   download the new versions with passing digests.
+
+### 2026-12-02 — Renovate config validation (run by the user)
+
+`npx --yes --package renovate -- renovate-config-validator renovate.json` reported "Config validated
+successfully against 1 file(s)". Two caveats:
+- RE2's native module failed to load on this Windows npx install (`re2.node` missing), so the
+  validator fell back to JavaScript `RegExp`. The new managers use only character classes, `\s*`
+  and named groups, and the existing production managers already use the same
+  `(?<currentValue>…)` syntax under Renovate's RE2, so no engine-specific risk applies.
+- Passing a path validated the file "as global config". Recommended follow-up: run the validator
+  with no arguments from the repository root so `renovate.json` is checked as repository config,
+  or confirm the Renovate app's Dependency Dashboard shows no config errors after merge.
+
+### 2026-12-02 — PR #609 review follow-up (head `50d8948d`)
+
+**Completeness check:** Phases 1–5 and the Renovate release-tool relay are done and logged.
+Still open by design: 3.4 (re-measure on or after 2026-12-07) and the hosted evidence listed in
+earlier entries. SonarQube Cloud reports 0 new issues; all checks pass. Four review threads were
+still unresolved. One is outdated and was already fixed in the Phase 4 corrections (the
+symlinked-parent destination check). Each of the other findings was confirmed against the code
+before any change:
+
+1. **Release-tool tests depended on the live pin (CodeRabbit ×2, Claude P2): valid, fixed.**
+   The relay fixture read `.github/release-tools.json` and the locks from the repository, and
+   proposed a hard-coded `2.16.0`. `release-lock.test.mjs` expected the literal `2.15.0`/`2.16.0`
+   message. The first real golangci-lint 2.16.0 update would have turned Workflow policy red.
+   The fixture now seeds fixed synthetic pins and locks (`releaseToolFixtureBase`, serialized by
+   `formatReleaseLock`). A separate test keeps the canonical-JSON check on the real pin file. The
+   stale-lock test derives a newer patch version from the live lock and matches the message
+   built from the lock's own values.
+2. **Relay accepted an edit to a lock whose pin did not change (CodeRabbit Minor; Claude
+   "suggested hardening"): valid, fixed.** `prepareReleaseTools` now requires every lock whose
+   tool's pin is unchanged to have the base blob SHA. This runs before the no-change early
+   return and before any upstream lookup. New cases: a lock-only edit, and an edit to the Qodana
+   lock beside a golangci-lint bump. Both are rejected with zero lookups and no output.
+3. **Cache restore wrote to `output` before path validation (Claude, not posted inline):
+   valid, fixed.** `download.sh --validate-only` runs every input and destination check and
+   exits before `mkdir -p`. Any other argument fails. With `cache-key`, the action runs it as
+   `Validate cache destination` before `Restore cached archive`. The main step still runs the
+   full checks after the restore. Tests: the linked-parent cases run in both modes; the
+   preflight writes nothing and creates no directories; an out-of-tree path, a bad digest and an
+   unknown argument are rejected; the action-shape test asserts step order, the `if` and that the
+   script contains no expressions.
+
+AUTOMATION.md documents the preflight and the unchanged-pin lock rule.
+
+**Mutation checks (files restored afterwards; `git diff` showed no pin or lock changes):**
+- Simulated a real bump (pin and lock both set to golangci-lint 2.16.0): release-lock and relay
+  suites 73/73 pass. Before this fix, that bump would have failed them.
+- Disabling the new lock guard: the relay rejection test fails.
+- Letting `--validate-only` fall through to the download: the preflight test fails.
+
+**Validation (local, Windows):**
+- Workflow Quality command: 250/254 pass, 0 fail, 4 skipped (the same platform cases).
+- `scripts/versions/*.test.mjs`: 154/154. Release-lock + relay: 73/73. `download-verified.test.mjs`: 10/10, no skips.
+- ShellCheck (`rhysd/actionlint:1.7.12` image) on `download.sh`: exit 0. actionlint 1.7.12 with the
+  label filter: exit 0. zizmor 1.32.0 from the hash-locked `workflow-lint.txt`, `--offline --min-severity medium`: no findings.
+- `npm run check --prefix scripts/quality`: exit 0. `git diff --check`: clean.
+
+**Check-name changes:** none. `download-verified` gains the step `Validate cache destination`;
+only PMD sets `cache-key`.
+
+**Hosted evidence still required:** PMD logs `Validate cache destination` before the cache
+restore and still shows "Using the cached archive". The open threads can be answered and resolved
+once this is pushed.
+
+### 2026-12-02 — Copilot review on `cdb1bb87`
+
+**Finding (P2): valid, fixed.** `qodana-cli-asset.test.mjs` paired the live Qodana lock with a
+request for the hard-coded version `2026.2.4` and a dummy checksum. Once the lock reaches 2026.2.4,
+the resolver takes the lock path and rejects the dummy checksum before the mocked lookup, so a
+routine Renovate update would fail Workflow policy. This has the same root cause as the
+golangci-lint fixtures fixed in `cdb1bb87`. The bump test now uses a fixed synthetic base lock
+(2026.2.3). The other tests in the file use the live lock consistently and are unaffected. A
+search of every test that reads a lock or pin file found no other such coupling.
+
+**Validation (local):** with the pin and lock temporarily set to Qodana 2026.2.4, the new test
+passes and the previous version fails; files restored. Qodana asset, release-lock and relay suites
+82/82. Workflow Quality command 250/254 (the same 4 platform skips, 0 fail). Script quality gate
+exit 0.

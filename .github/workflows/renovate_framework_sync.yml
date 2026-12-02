@@ -24,6 +24,7 @@ jobs:
        contains(github.event.pull_request.labels.*.name, 'action-docs-version') ||
        contains(github.event.pull_request.labels.*.name, 'python-lock') ||
        contains(github.event.pull_request.labels.*.name, 'pmd-version') ||
+       contains(github.event.pull_request.labels.*.name, 'release-tool-version') ||
        contains(github.event.pull_request.labels.*.name, 'observability-version') ||
        contains(github.event.pull_request.labels.*.name, 'docker-cli-version'))
     runs-on: ubuntu-26.04
@@ -52,10 +53,13 @@ jobs:
       - name: Set up Node
         uses: ./.github/actions/setup-node
 
+      # One route per PR, by label priority (see syncRoutes in the script).
+      - name: Select synchronization route
+        id: route
+        run: node scripts/versions/renovate-framework-sync.mjs route
+
       - name: Install trusted npm for lock validation
-        if: >-
-          !contains(github.event.pull_request.labels.*.name, 'framework-version') &&
-          contains(github.event.pull_request.labels.*.name, 'nextjs-version')
+        if: steps.route.outputs.name == 'nextjs'
         working-directory: utils/nextjs-dash
         # This manifest is from the trusted base checkout, before reading PR data.
         run: |
@@ -67,49 +71,35 @@ jobs:
           npm install --global --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ "$package_manager"
 
       - name: Validate Renovate version proposal
-        if: contains(github.event.pull_request.labels.*.name, 'framework-version')
+        if: steps.route.outputs.name == 'framework'
         id: proposal
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/versions/renovate-framework-sync.mjs prepare
 
       - name: Validate Renovate Next.js proposal
-        if: >-
-          !contains(github.event.pull_request.labels.*.name, 'framework-version') &&
-          contains(github.event.pull_request.labels.*.name, 'nextjs-version')
+        if: steps.route.outputs.name == 'nextjs'
         id: nextjs
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/versions/renovate-framework-sync.mjs prepare-nextjs
 
       - name: Validate Renovate action pins and render the guide
-        if: >-
-          !contains(github.event.pull_request.labels.*.name, 'framework-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'nextjs-version') &&
-          contains(github.event.pull_request.labels.*.name, 'action-docs-version')
+        if: steps.route.outputs.name == 'actions'
         id: actions_docs
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/versions/renovate-framework-sync.mjs prepare-actions
 
       - name: Validate Renovate Docker CLI pin and render the docs
-        if: >-
-          !contains(github.event.pull_request.labels.*.name, 'framework-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'nextjs-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'action-docs-version') &&
-          contains(github.event.pull_request.labels.*.name, 'docker-cli-version')
+        if: steps.route.outputs.name == 'docker-cli'
         id: docker_cli_docs
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/versions/renovate-framework-sync.mjs prepare-docker-cli
 
       - name: Validate Renovate observability image pins and render the docs
-        if: >-
-          !contains(github.event.pull_request.labels.*.name, 'framework-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'nextjs-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'action-docs-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'docker-cli-version') &&
-          contains(github.event.pull_request.labels.*.name, 'observability-version')
+        if: steps.route.outputs.name == 'observability'
         id: observability_docs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,27 +107,22 @@ jobs:
 
       # The CI archive lock is data, so the sync token needs no workflow-file permission.
       - name: Validate Renovate PMD pin and refresh its lock and docs
-        if: >-
-          !contains(github.event.pull_request.labels.*.name, 'framework-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'nextjs-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'action-docs-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'docker-cli-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'observability-version') &&
-          contains(github.event.pull_request.labels.*.name, 'pmd-version')
+        if: steps.route.outputs.name == 'pmd'
         id: pmd
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/versions/renovate-framework-sync.mjs prepare-pmd
 
+      # The locks are data, so the sync token needs no workflow-file permission.
+      - name: Validate Renovate release tool pins and refresh their locks
+        if: steps.route.outputs.name == 'release-tools'
+        id: release_tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/versions/renovate-framework-sync.mjs prepare-release-tools
+
       - name: Validate Renovate Python lock pins
-        if: >-
-          !contains(github.event.pull_request.labels.*.name, 'framework-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'nextjs-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'action-docs-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'pmd-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'docker-cli-version') &&
-          !contains(github.event.pull_request.labels.*.name, 'observability-version') &&
-          contains(github.event.pull_request.labels.*.name, 'python-lock')
+        if: steps.route.outputs.name == 'python-lock'
         id: python_lock
         env:
           GH_TOKEN: ${{ github.token }}
@@ -193,7 +178,8 @@ jobs:
           steps.actions_docs.outputs.changed == 'true' ||
           steps.pmd.outputs.changed == 'true' ||
           steps.docker_cli_docs.outputs.changed == 'true' ||
-          steps.observability_docs.outputs.changed == 'true'
+          steps.observability_docs.outputs.changed == 'true' ||
+          steps.release_tools.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           # Required to trigger the usual path-scoped CI on the generated commit.

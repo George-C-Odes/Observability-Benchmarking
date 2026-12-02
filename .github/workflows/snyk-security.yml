@@ -26,7 +26,6 @@ jobs:
     permissions:
       contents: read # for actions/checkout to fetch code
       security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
-      actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
@@ -84,7 +83,6 @@ jobs:
     permissions:
       contents: read # for actions/checkout to fetch code
       security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
-      actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
@@ -107,12 +105,10 @@ jobs:
         with:
           snyk-version: v1.1308.4
 
-      - name: Set up JDK 25
+      - name: Set up JDK
         if: env.SNYK_ENABLED == 'true'
         uses: ./.github/actions/setup-java
         with:
-          distribution: temurin
-          java-version: '25'
           cache: maven
           cache-dependency-path: |
             services/java/**/pom.xml
@@ -232,11 +228,14 @@ jobs:
           echo "  4. Add the secret to GitHub: Settings -> Secrets and variables -> Actions -> 'SNYK_TOKEN'"
 
       # Scan jobs that fail before their scan step publish empty outputs, which
-      # the gate treats as incomplete scans.
+      # the gate treats as incomplete scans. A job that fails after its scan step
+      # (for example a Code Scanning upload) fails the gate through its job result.
       - name: Enforce Snyk security gate
         if: always() && !cancelled()
         shell: bash
         env:
+          CODE_JOB_RESULT: ${{ needs.code.result }}
+          OPEN_SOURCE_JOB_RESULT: ${{ needs.open-source.result }}
           CODE_OUTCOME: ${{ needs.code.outputs.outcome }}
           TEST_OUTCOME: ${{ needs.open-source.outputs.test_outcome }}
           MONITOR_OUTCOME: ${{ needs.open-source.outputs.monitor_outcome }}
@@ -259,6 +258,13 @@ jobs:
             echo "| Monitor | ${MONITOR_RESULT:-skipped} | ${MONITOR_OUTCOME:-skipped} |"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
+          # Any failed step in a scan job (including SARIF uploads) fails the gate,
+          # as it did when both scans ran in this one job.
+          if [[ "$CODE_JOB_RESULT" != 'success' || "$OPEN_SOURCE_JOB_RESULT" != 'success' ]]; then
+            echo "Security gate blocked: scan jobs did not succeed (code: ${CODE_JOB_RESULT:-unknown}; open source: ${OPEN_SOURCE_JOB_RESULT:-unknown})."
+            echo "**Blocked:** scan jobs did not succeed (Snyk Code: ${CODE_JOB_RESULT:-unknown}; Snyk Open Source: ${OPEN_SOURCE_JOB_RESULT:-unknown}). See their logs." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           # Exit 1 means findings for code/test, not an incomplete scan.
           # Scan steps normalize that exit code; missing outputs still fail closed.
           scan_completed() {

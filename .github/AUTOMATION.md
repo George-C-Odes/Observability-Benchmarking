@@ -131,6 +131,14 @@ caches remain selected by their setup actions. Next.js caches only `.next/cache`
 keyed by OS, architecture, Node, lockfile, configuration and source. No credentials,
 complete dependency installs or security-analysis databases are added to caches.
 
+The CI JDK has one literal: the `java-version` default of `.github/actions/setup-java`
+(distribution defaults to Temurin). `scripts/versions/sync-java-runtime-versions.mjs`
+keeps it equal to `JAVA_MAJOR_VERSION` in `compose/.env`; workflows omit both inputs.
+Framework Version Sync selects one route per Renovate PR, by label priority, with
+`renovate-framework-sync.mjs route`; its steps gate on that route rather than label chains.
+`pull_request` and `push` path lists are duplicated deliberately rather than
+anchored (zizmor's YAML-anchor support is beta); a policy test keeps them identical.
+
 Snyk CLI is explicitly version-pinned; the Checkov and Semgrep scanner images are
 digest-pinned in their local Docker actions; the JVM Qodana image is digest-pinned in
 both configuration fields. Update both image fields together. Validator archives
@@ -141,10 +149,41 @@ version PRs, including grouped CodeQL action pins. Dependabot's version PR limit
 zero for every configured ecosystem; its separate security-update channel remains
 available. Existing Renovate vulnerability alerts are also retained.
 
+Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) download
+through one composite, `.github/actions/download-verified`. It accepts only HTTPS
+URLs and a regular-file destination under `RUNNER_TEMP`. Before creating any
+directory it rejects a symbolic link at any path component between `RUNNER_TEMP`
+and the file, then requires the resolved parent to stay under the resolved
+`RUNNER_TEMP`. Each source runs under `timeout` with one elapsed `max-time`
+deadline covering every attempt and retry delay; it then tries one static fallback
+URL and verifies SHA-256 before callers extract anything. With `cache-key`, the same
+destination checks run (`download.sh --validate-only`) before the cache restore writes
+to the path; cached bytes are re-verified on every run and a mismatch
+fails without downloading again. Its logic lives in `download.sh` (ShellCheck-linted,
+tested by `scripts/ci/download-verified.test.mjs`); inputs reach it only via `env`.
+
+golangci-lint and the Qodana CLI versions live in `.github/release-tools.json`; their
+locks `.github/golangci-lint-lock.json` and `.github/qodana-cli-lock.json` add the
+asset name, asset ID and SHA-256. `scripts/ci/release-lock.mjs` validates each lock
+against its reviewed tool profile, requires it to match its pin, and derives the
+release URL and the asset-ID API fallback, so installation needs no live lookup.
+
+Renovate bumps only the pin file (regex managers on the `github-releases`
+datasource) and labels the PR `release-tool-version`. Framework Version Sync's
+`release-tools` route then runs trusted base code: it accepts a PR that changes only
+the pin file (plus the generated locks on a repeat run), validates each changed
+version, and anonymously reads that release's metadata. Asset IDs and the
+GitHub-published SHA-256 digest come from that metadata, never from the PR, and
+supplied URLs are ignored. It commits the regenerated locks with the scoped sync token
+and refuses to overwrite a PR edit to a lock. A lock whose pin did not change must
+equal the base lock, so a PR cannot carry an unvalidated lock edit. Releases without a published digest fail
+closed. Manual upgrades follow the same rule: edit the pin, then regenerate the lock from
+release metadata.
+
 PMD reads its CLI version and archive SHA-256 from `pmd-lock.json`, which is generated from
 `<pmd.version>` in the orchestrator POM and refreshed on Renovate PMD PRs from the upstream release
-digest. The workflow fails if the lock and POM disagree. PMD caches its downloaded ZIP by version, digest, OS and architecture. Cached bytes
-are checked against SHA-256 before extraction on every run. Installation is bounded
+digest. The workflow fails if the lock and POM disagree. PMD caches its downloaded ZIP by version,
+digest, OS and architecture through the shared downloader's `cache-key`. Downloading is bounded
 to six minutes; analysis has a separate five-minute limit within a fifteen-minute job.
 
 Java Qodana caches have separate service/orchestrator namespaces, keyed by OS,

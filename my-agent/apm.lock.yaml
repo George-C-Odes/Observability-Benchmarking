@@ -110,7 +110,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
+  content_hash: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
 - kind: project-relative
   target: claude
   value: .claude/commands/review-change.md
@@ -119,7 +119,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  content_hash: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
 - kind: project-relative
   target: claude
   value: .claude/commands/validate-change.md
@@ -146,7 +146,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:b05be5cccf8f52bf1d8669f70c4892bf63789e235192fc3a4aefb4f52390efd6
+  content_hash: sha256:b097049d20111893617154fc33a5adb8f4cfe19570ae524a840f722dafc6edc3
 - kind: project-relative
   target: claude
   value: .claude/skills/benchmark-integrity
@@ -182,7 +182,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:510c67ce14daa218e8494d16c4e815a86cab6640ddfc5633c699830f88e0d68c
+  content_hash: sha256:fe72f5779a7a2c3e49ca95ed32fdf9ba2d5907a6697f4943260b849e9fdcf3ca
 - kind: project-relative
   target: claude
   value: .claude/skills/dashboard-web-guidance
@@ -218,7 +218,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:e22a896e8a8b8e84fd5f75c8f62fa456d86262230fd291e1f0f2a9423242b411
+  content_hash: sha256:bed06e7e0721ed3133f2c96ce180c815ff6f70a2fee3bb073ad82c8d3ef9d0c6
 - kind: project-relative
   target: claude
   value: .claude/skills/github-actions-hardening
@@ -398,7 +398,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:510c67ce14daa218e8494d16c4e815a86cab6640ddfc5633c699830f88e0d68c
+  content_hash: sha256:fe72f5779a7a2c3e49ca95ed32fdf9ba2d5907a6697f4943260b849e9fdcf3ca
 - kind: project-relative
   target: codex
   value: .agents/skills/dashboard-web-guidance
@@ -434,7 +434,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:e22a896e8a8b8e84fd5f75c8f62fa456d86262230fd291e1f0f2a9423242b411
+  content_hash: sha256:bed06e7e0721ed3133f2c96ce180c815ff6f70a2fee3bb073ad82c8d3ef9d0c6
 - kind: project-relative
   target: codex
   value: .agents/skills/github-actions-hardening
@@ -587,7 +587,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:093b7abc16191542901ea5054c3fd9702a181984315e4cae68c9140a33a0aaac
+  content_hash: sha256:ac43f2cbb21d7f915d142c983c4740534dcb4e3ef6cdd66535feff489f647bcb
 - kind: project-relative
   target: copilot
   value: .github/agents/repository-reviewer.agent.md
@@ -596,7 +596,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
+  content_hash: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
 - kind: project-relative
   target: copilot
   value: .github/instructions/dashboard-ui.instructions.md
@@ -614,7 +614,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:430bbc3d689c84784c2841e062a0db54baf04e0d4e78321b92f35ca616bfcc51
+  content_hash: sha256:abce2bb2f31d4296d101ddda351e6d8b08eb5edcf6326ca691a59e4d848847d1
 - kind: project-relative
   target: copilot
   value: .github/prompts/review-change.prompt.md
@@ -623,7 +623,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:4cb61a6a7069e1640cbd80bbe986ef26d534b98b8370a6f19f0e2ae9dea0f5ce
+  content_hash: sha256:4b44c61bc78bb3e0072e0110b1812f93afbc3635b80d8264a36310f99a2212fc
 - kind: project-relative
   target: copilot
   value: .github/prompts/validate-change.prompt.md
@@ -641,7 +641,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
+  content_hash: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
 - kind: project-relative
   target: cursor
   value: .cursor/commands/review-change.md
@@ -650,7 +650,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  content_hash: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
 - kind: project-relative
   target: cursor
   value: .cursor/commands/validate-change.md
@@ -677,7 +677,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:7c78d22ef639c54418f95f6b073d2944a29ebd89832e73f43c66c54ba2b909bb
+  content_hash: sha256:4e7481f33105c6fd4115fd3ccfd1de21fcbf6305f055ead876600eaf39defa7f
 - kind: project-relative
   target: gemini
   value: .gemini/commands/review-change.toml
@@ -686,7 +686,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:c9f5f386ce674e5493aa58cc3b10e5a708ca67123e92c40bd0d27eb0816ca55e
+  content_hash: sha256:cd1d292693639e9c3d971af02c53901b1535bb4e328b068b0fa9e0b08da69e6b
 - kind: project-relative
   target: gemini
   value: .gemini/commands/validate-change.toml
@@ -704,7 +704,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
+  content_hash: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
 - kind: project-relative
   target: opencode
   value: .opencode/commands/review-change.md
@@ -713,7 +713,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  content_hash: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
 - kind: project-relative
   target: opencode
   value: .opencode/commands/validate-change.md
@@ -740,7 +740,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:051ad44d815ad5eca8e53815c7e758ebb46e1ce54d7d6d0850eaa5aec8eb658f
+  content_hash: sha256:0a3afd09e7e35105086bb2edccda810f71405b895f70181420df0469dd649443
 - kind: project-relative
   target: windsurf
   value: .windsurf/workflows/review-change.md
@@ -749,7 +749,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  content_hash: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
 - kind: project-relative
   target: windsurf
   value: .windsurf/workflows/validate-change.md
@@ -803,35 +803,35 @@ local_deployed_files:
 - .windsurf/workflows/validate-change.md
 local_deployed_file_hashes:
   .agents/skills/benchmark-integrity/SKILL.md: sha256:96df104eefaa9203401d52ff2b5fe4c9501a97a9ac810a5a0f26776aa06a43e2
-  .agents/skills/ci-report-safety/SKILL.md: sha256:510c67ce14daa218e8494d16c4e815a86cab6640ddfc5633c699830f88e0d68c
+  .agents/skills/ci-report-safety/SKILL.md: sha256:fe72f5779a7a2c3e49ca95ed32fdf9ba2d5907a6697f4943260b849e9fdcf3ca
   .agents/skills/dashboard-web-guidance/SKILL.md: sha256:4bfdba8d5e275702b3109333bfd2ca087e3b554093fcaa785379c7ee13c8a77e
-  .agents/skills/focused-validation/SKILL.md: sha256:e22a896e8a8b8e84fd5f75c8f62fa456d86262230fd291e1f0f2a9423242b411
-  .claude/agents/repository-reviewer.md: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
-  .claude/commands/review-change.md: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  .agents/skills/focused-validation/SKILL.md: sha256:bed06e7e0721ed3133f2c96ce180c815ff6f70a2fee3bb073ad82c8d3ef9d0c6
+  .claude/agents/repository-reviewer.md: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
+  .claude/commands/review-change.md: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
   .claude/commands/validate-change.md: sha256:7c126a5ef7f26bdc11ea762fe1c88b9cf0fc63c95d7d4a96a4b52c91a50c9a06
   .claude/rules/dashboard-ui.md: sha256:0ce868af6af70b1d716a4cba602d0a93a0c534ae475f2ba3c0c9eda809211cb6
-  .claude/rules/repository-contract.md: sha256:b05be5cccf8f52bf1d8669f70c4892bf63789e235192fc3a4aefb4f52390efd6
+  .claude/rules/repository-contract.md: sha256:b097049d20111893617154fc33a5adb8f4cfe19570ae524a840f722dafc6edc3
   .claude/skills/benchmark-integrity/SKILL.md: sha256:96df104eefaa9203401d52ff2b5fe4c9501a97a9ac810a5a0f26776aa06a43e2
-  .claude/skills/ci-report-safety/SKILL.md: sha256:510c67ce14daa218e8494d16c4e815a86cab6640ddfc5633c699830f88e0d68c
+  .claude/skills/ci-report-safety/SKILL.md: sha256:fe72f5779a7a2c3e49ca95ed32fdf9ba2d5907a6697f4943260b849e9fdcf3ca
   .claude/skills/dashboard-web-guidance/SKILL.md: sha256:4bfdba8d5e275702b3109333bfd2ca087e3b554093fcaa785379c7ee13c8a77e
-  .claude/skills/focused-validation/SKILL.md: sha256:e22a896e8a8b8e84fd5f75c8f62fa456d86262230fd291e1f0f2a9423242b411
-  .codex/agents/repository-reviewer.toml: sha256:093b7abc16191542901ea5054c3fd9702a181984315e4cae68c9140a33a0aaac
-  .cursor/agents/repository-reviewer.md: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
-  .cursor/commands/review-change.md: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  .claude/skills/focused-validation/SKILL.md: sha256:bed06e7e0721ed3133f2c96ce180c815ff6f70a2fee3bb073ad82c8d3ef9d0c6
+  .codex/agents/repository-reviewer.toml: sha256:ac43f2cbb21d7f915d142c983c4740534dcb4e3ef6cdd66535feff489f647bcb
+  .cursor/agents/repository-reviewer.md: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
+  .cursor/commands/review-change.md: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
   .cursor/commands/validate-change.md: sha256:7c126a5ef7f26bdc11ea762fe1c88b9cf0fc63c95d7d4a96a4b52c91a50c9a06
   .cursor/rules/dashboard-ui.mdc: sha256:f9463a39310203fb03835934d3309fb51b307e35122959de5a6ea98052919820
-  .cursor/rules/repository-contract.mdc: sha256:7c78d22ef639c54418f95f6b073d2944a29ebd89832e73f43c66c54ba2b909bb
-  .gemini/commands/review-change.toml: sha256:c9f5f386ce674e5493aa58cc3b10e5a708ca67123e92c40bd0d27eb0816ca55e
+  .cursor/rules/repository-contract.mdc: sha256:4e7481f33105c6fd4115fd3ccfd1de21fcbf6305f055ead876600eaf39defa7f
+  .gemini/commands/review-change.toml: sha256:cd1d292693639e9c3d971af02c53901b1535bb4e328b068b0fa9e0b08da69e6b
   .gemini/commands/validate-change.toml: sha256:338639ecda6c139275a9049fa47fa20870c01658e9673dcf18fa69ef7493b9b6
-  .github/agents/repository-reviewer.agent.md: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
+  .github/agents/repository-reviewer.agent.md: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
   .github/instructions/dashboard-ui.instructions.md: sha256:e1299220f159e7d87cf2b3969fd35a18abbf96a84cd49d4ecbad01544a264f0a
-  .github/instructions/repository-contract.instructions.md: sha256:430bbc3d689c84784c2841e062a0db54baf04e0d4e78321b92f35ca616bfcc51
-  .github/prompts/review-change.prompt.md: sha256:4cb61a6a7069e1640cbd80bbe986ef26d534b98b8370a6f19f0e2ae9dea0f5ce
+  .github/instructions/repository-contract.instructions.md: sha256:abce2bb2f31d4296d101ddda351e6d8b08eb5edcf6326ca691a59e4d848847d1
+  .github/prompts/review-change.prompt.md: sha256:4b44c61bc78bb3e0072e0110b1812f93afbc3635b80d8264a36310f99a2212fc
   .github/prompts/validate-change.prompt.md: sha256:4996ebdfd0c6d32167c7ac2e3faf29bb841a99aec64672820f6578e1d609191b
-  .opencode/agents/repository-reviewer.md: sha256:1dd028a2506fd5da179aef96b1dc37785cb3e65ce0397f89efd8ebcb53d7d798
-  .opencode/commands/review-change.md: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  .opencode/agents/repository-reviewer.md: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
+  .opencode/commands/review-change.md: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
   .opencode/commands/validate-change.md: sha256:7c126a5ef7f26bdc11ea762fe1c88b9cf0fc63c95d7d4a96a4b52c91a50c9a06
   .windsurf/rules/dashboard-ui.md: sha256:203196409e446f26a3f08cbbf78ee03f6692864dc850526e184ec225177beeff
-  .windsurf/rules/repository-contract.md: sha256:051ad44d815ad5eca8e53815c7e758ebb46e1ce54d7d6d0850eaa5aec8eb658f
-  .windsurf/workflows/review-change.md: sha256:48a4f05b3458c0d900f097e4d550d2a2842669d3d0ec9130a3a8b0c886d555ba
+  .windsurf/rules/repository-contract.md: sha256:0a3afd09e7e35105086bb2edccda810f71405b895f70181420df0469dd649443
+  .windsurf/workflows/review-change.md: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
   .windsurf/workflows/validate-change.md: sha256:7c126a5ef7f26bdc11ea762fe1c88b9cf0fc63c95d7d4a96a4b52c91a50c9a06
