@@ -83,7 +83,7 @@ services:
 
   mimir:
     profiles: ["${DOCKER_PROF_MIMIR:-skip}"]
-    image: grafana/mimir:3.2.6@sha256:32d79dc873a804d4dbf2724afcbb7b141553b5ed9118f9295972c4bb2982d6fd
+    image: grafana/mimir:3.2.7@sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6
     container_name: mimir
     volumes:
       - ${HOST_REPO}/config/mimir:/etc/mimir-config
