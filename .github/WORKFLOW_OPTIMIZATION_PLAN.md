@@ -746,3 +746,18 @@ only PMD sets `cache-key`.
 **Hosted evidence still required:** PMD logs `Validate cache destination` before the cache
 restore and still shows "Using the cached archive". The open threads can be answered and resolved
 once this is pushed.
+
+### 2026-12-02 — Copilot review on `cdb1bb87`
+
+**Finding (P2): valid, fixed.** `qodana-cli-asset.test.mjs` paired the live Qodana lock with a
+request for the hard-coded version `2026.2.4` and a dummy checksum. Once the lock reaches 2026.2.4,
+the resolver takes the lock path and rejects the dummy checksum before the mocked lookup, so a
+routine Renovate update would fail Workflow policy. This has the same root cause as the
+golangci-lint fixtures fixed in `cdb1bb87`. The bump test now uses a fixed synthetic base lock
+(2026.2.3). The other tests in the file use the live lock consistently and are unaffected. A
+search of every test that reads a lock or pin file found no other such coupling.
+
+**Validation (local):** with the pin and lock temporarily set to Qodana 2026.2.4, the new test
+passes and the previous version fails; files restored. Qodana asset, release-lock and relay suites
+82/82. Workflow Quality command 250/254 (the same 4 platform skips, 0 fail). Script quality gate
+exit 0.
