@@ -42,9 +42,9 @@ function workspace(t) {
   return { root, temp, bin, log, output: join(temp, 'tool', 'archive.tar.gz') };
 }
 
-function run(paths, env = {}) {
+function run(paths, env = {}, flag = '') {
   const command = 'bin="$FAKE_BIN"; command -v cygpath >/dev/null && bin="$(cygpath -u "$FAKE_BIN")"\n'
-    + `export PATH="$bin:$PATH"\nbash "${posix(script)}"`;
+    + `export PATH="$bin:$PATH"\nbash "${posix(script)}"${flag ? ` ${flag}` : ''}`;
   const result = spawnSync('bash', ['--noprofile', '--norc', '-c', command], {
     encoding: 'utf8',
     timeout: 60_000,
@@ -165,12 +165,34 @@ test('a linked parent directory cannot redirect writes outside RUNNER_TEMP', { s
       t.skip(noLinks);
       return;
     }
-    const result = run(paths);
-    assert.notEqual(result.status, 0, `dangling=${dangling}`);
-    assert.match(result.stdout, /must not be symbolic links/);
+    // The cache-restore preflight rejects the link as the full run does.
+    for (const flag of ['--validate-only', '']) {
+      const result = run(paths, {}, flag);
+      assert.notEqual(result.status, 0, `dangling=${dangling} ${flag}`);
+      assert.match(result.stdout, /must not be symbolic links/);
+      assert.deepEqual(result.calls, []);
+      assert.equal(existsSync(join(outside, 'archive.tar.gz')), false, 'Nothing is written through the link');
+      assert.equal(existsSync(join(paths.root, 'missing')), false, 'mkdir -p must not create the link target');
+    }
+  }
+});
+
+test('the cache-restore preflight validates without writing or downloading', { skip }, (t) => {
+  const paths = workspace(t);
+  const ok = run(paths, {}, '--validate-only');
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.deepEqual(ok.calls, []);
+  assert.equal(existsSync(join(paths.temp, 'tool')), false, 'The preflight creates no directories');
+  for (const [env, flag, error] of [
+    [{ OUTPUT_FILE: posix(join(paths.root, 'outside.tar.gz')) }, '--validate-only', /under RUNNER_TEMP/],
+    [{ EXPECTED_SHA256: 'x' }, '--validate-only', /sha256/],
+    [{}, '--unknown', /Unknown argument/],
+  ]) {
+    const result = run(paths, env, flag);
+    assert.notEqual(result.status, 0, flag);
+    assert.match(result.stdout, error);
     assert.deepEqual(result.calls, []);
-    assert.equal(existsSync(join(outside, 'archive.tar.gz')), false, 'Nothing is written through the link');
-    assert.equal(existsSync(join(paths.root, 'missing')), false, 'mkdir -p must not create the link target');
+    assert.equal(existsSync(join(paths.temp, 'tool')), false);
   }
 });
 
@@ -179,4 +201,10 @@ test('the action passes inputs only through the environment and caches only on r
   assert.match(step, /run: bash "\$GITHUB_ACTION_PATH\/download\.sh"\n/);
   assert.doesNotMatch(step.split('run:')[1], /\$\{\{/, 'No expressions inside the script');
   assert.match(action, /- name: Restore cached archive\n +if: inputs\.cache-key != ''\n +uses: \.\/\.github\/actions\/cache\n/);
+  // The restore writes to the output path, so the same destination checks run first.
+  const preflight = action.split('    - name: Validate cache destination\n')[1]?.split('    - name: Restore cached archive\n')[0];
+  assert.ok(preflight, 'The preflight must come before the cache restore');
+  assert.match(preflight, /^ +if: inputs\.cache-key != ''\n/);
+  assert.match(preflight, /run: bash "\$GITHUB_ACTION_PATH\/download\.sh" --validate-only\n/);
+  assert.doesNotMatch(preflight.split('run:')[1], /\$\{\{/, 'No expressions inside the script');
 });

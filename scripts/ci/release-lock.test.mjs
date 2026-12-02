@@ -71,7 +71,10 @@ test('checked-in locks are canonical and agree with their pins; a stale lock is 
     assert.equal(formatReleaseLock(tool, lock), file, `${tool} lock must match the relay's serialization`);
     assert.equal(pinnedReleaseLockOutputs(tool, lock, pins).version, pins[tool]);
   }
-  assert.throws(() => pinnedReleaseLockOutputs('golangci-lint', locks['golangci-lint'], { ...pins, 'golangci-lint': '2.16.0' }),
-    /pins 2\.15\.0 but \.github\/release-tools\.json pins 2\.16\.0/);
+  // Derive the stale pin from the live lock so a real version bump never makes this pass.
+  const [major, minor, patch] = locks['golangci-lint'].version.split('.').map(Number);
+  const newer = `${major}.${minor}.${patch + 1}`;
+  assert.throws(() => pinnedReleaseLockOutputs('golangci-lint', locks['golangci-lint'], { ...pins, 'golangci-lint': newer }),
+    (error) => error.message.startsWith(`${releaseLockPaths['golangci-lint']} pins ${locks['golangci-lint'].version} but .github/release-tools.json pins ${newer};`));
   assert.throws(() => formatReleaseLock('qodana', { ...locks.qodana, sha256: 'x' }), /SHA-256/);
 });

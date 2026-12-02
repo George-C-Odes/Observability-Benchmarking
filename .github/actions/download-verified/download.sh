@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Download a pinned archive and verify its SHA-256 before any caller uses it.
-# Inputs arrive through the environment only; see action.yml.
+# Inputs arrive through the environment only; see action.yml. With
+# --validate-only it checks the inputs and destination, then exits without writing.
 set -euo pipefail
 
 fail() {
@@ -35,6 +36,13 @@ file_name=${components[${#components[@]}-1]}
 [[ -n "$file_name" && "$file_name" != . ]] || fail 'output must name a file under RUNNER_TEMP.'
 [[ ! -L "$OUTPUT_FILE" ]] || fail 'output must not be a symbolic link.'
 [[ ! -e "$OUTPUT_FILE" || -f "$OUTPUT_FILE" ]] || fail 'output must be a regular file.'
+# The action runs this preflight before restoring a cache entry, so a cache
+# restore can never write through a link either.
+case "${1:-}" in
+  '') ;;
+  --validate-only) exit 0 ;;
+  *) fail 'Unknown argument.' ;;
+esac
 
 mkdir -p "$(dirname "$OUTPUT_FILE")"
 # Compare resolved paths too, so a linked RUNNER_TEMP or a later swap cannot escape.

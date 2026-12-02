@@ -460,6 +460,13 @@ async function prepareReleaseTools(baseTree, headTree, token) {
   const base = parseReleaseToolPins(await readBlob(baseTree, releaseToolsPath, token));
   const head = parseReleaseToolPins(await readBlob(headTree, releaseToolsPath, token));
   const tools = Object.keys(head).filter((tool) => head[tool] !== base[tool]);
+  // Only a changed pin regenerates its lock, so any other lock must equal the base;
+  // otherwise publication would carry an unvalidated lock edit forward.
+  for (const [tool, lock] of Object.entries(releaseLockPaths)) {
+    if (!tools.includes(tool) && headTree.entries.get(lock)?.sha !== baseTree.entries.get(lock)?.sha) {
+      throw new Error(`Refusing an edit to ${lock} without a ${tool} pin change`);
+    }
+  }
   if (!tools.length) return { changed: [] };
   // Only each validated version selects the anonymous upstream release lookup; the
   // asset ID and digest come from GitHub's metadata for the tool's own asset.

@@ -156,7 +156,9 @@ directory it rejects a symbolic link at any path component between `RUNNER_TEMP`
 and the file, then requires the resolved parent to stay under the resolved
 `RUNNER_TEMP`. Each source runs under `timeout` with one elapsed `max-time`
 deadline covering every attempt and retry delay; it then tries one static fallback
-URL and verifies SHA-256 before callers extract anything. With `cache-key`, cached bytes are re-verified on every run and a mismatch
+URL and verifies SHA-256 before callers extract anything. With `cache-key`, the same
+destination checks run (`download.sh --validate-only`) before the cache restore writes
+to the path; cached bytes are re-verified on every run and a mismatch
 fails without downloading again. Its logic lives in `download.sh` (ShellCheck-linted,
 tested by `scripts/ci/download-verified.test.mjs`); inputs reach it only via `env`.
 
@@ -173,7 +175,8 @@ the pin file (plus the generated locks on a repeat run), validates each changed
 version, and anonymously reads that release's metadata. Asset IDs and the
 GitHub-published SHA-256 digest come from that metadata, never from the PR, and
 supplied URLs are ignored. It commits the regenerated locks with the scoped sync token
-and refuses to overwrite a PR edit to a lock. Releases without a published digest fail
+and refuses to overwrite a PR edit to a lock. A lock whose pin did not change must
+equal the base lock, so a PR cannot carry an unvalidated lock edit. Releases without a published digest fail
 closed. Manual upgrades follow the same rule: edit the pin, then regenerate the lock from
 release metadata.
 

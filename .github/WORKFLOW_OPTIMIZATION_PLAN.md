@@ -693,3 +693,56 @@ successfully against 1 file(s)". Two caveats:
 - Passing a path validated the file "as global config". Recommended follow-up: run the validator
   with no arguments from the repository root so `renovate.json` is checked as repository config,
   or confirm the Renovate app's Dependency Dashboard shows no config errors after merge.
+
+### 2026-12-02 — PR #609 review follow-up (head `50d8948d`)
+
+**Completeness check:** Phases 1–5 and the Renovate release-tool relay are done and logged.
+Still open by design: 3.4 (re-measure on or after 2026-12-07) and the hosted evidence listed in
+earlier entries. SonarQube Cloud reports 0 new issues; all checks pass. Four review threads were
+still unresolved. One is outdated and was already fixed in the Phase 4 corrections (the
+symlinked-parent destination check). Each of the other findings was confirmed against the code
+before any change:
+
+1. **Release-tool tests depended on the live pin (CodeRabbit ×2, Claude P2): valid, fixed.**
+   The relay fixture read `.github/release-tools.json` and the locks from the repository, and
+   proposed a hard-coded `2.16.0`. `release-lock.test.mjs` expected the literal `2.15.0`/`2.16.0`
+   message. The first real golangci-lint 2.16.0 update would have turned Workflow policy red.
+   The fixture now seeds fixed synthetic pins and locks (`releaseToolFixtureBase`, serialized by
+   `formatReleaseLock`). A separate test keeps the canonical-JSON check on the real pin file. The
+   stale-lock test derives a newer patch version from the live lock and matches the message
+   built from the lock's own values.
+2. **Relay accepted an edit to a lock whose pin did not change (CodeRabbit Minor; Claude
+   "suggested hardening"): valid, fixed.** `prepareReleaseTools` now requires every lock whose
+   tool's pin is unchanged to have the base blob SHA. This runs before the no-change early
+   return and before any upstream lookup. New cases: a lock-only edit, and an edit to the Qodana
+   lock beside a golangci-lint bump. Both are rejected with zero lookups and no output.
+3. **Cache restore wrote to `output` before path validation (Claude, not posted inline):
+   valid, fixed.** `download.sh --validate-only` runs every input and destination check and
+   exits before `mkdir -p`. Any other argument fails. With `cache-key`, the action runs it as
+   `Validate cache destination` before `Restore cached archive`. The main step still runs the
+   full checks after the restore. Tests: the linked-parent cases run in both modes; the
+   preflight writes nothing and creates no directories; an out-of-tree path, a bad digest and an
+   unknown argument are rejected; the action-shape test asserts step order, the `if` and that the
+   script contains no expressions.
+
+AUTOMATION.md documents the preflight and the unchanged-pin lock rule.
+
+**Mutation checks (files restored afterwards; `git diff` showed no pin or lock changes):**
+- Simulated a real bump (pin and lock both set to golangci-lint 2.16.0): release-lock and relay
+  suites 73/73 pass. Before this fix, that bump would have failed them.
+- Disabling the new lock guard: the relay rejection test fails.
+- Letting `--validate-only` fall through to the download: the preflight test fails.
+
+**Validation (local, Windows):**
+- Workflow Quality command: 250/254 pass, 0 fail, 4 skipped (the same platform cases).
+- `scripts/versions/*.test.mjs`: 154/154. Release-lock + relay: 73/73. `download-verified.test.mjs`: 10/10, no skips.
+- ShellCheck (`rhysd/actionlint:1.7.12` image) on `download.sh`: exit 0. actionlint 1.7.12 with the
+  label filter: exit 0. zizmor 1.32.0 from the hash-locked `workflow-lint.txt`, `--offline --min-severity medium`: no findings.
+- `npm run check --prefix scripts/quality`: exit 0. `git diff --check`: clean.
+
+**Check-name changes:** none. `download-verified` gains the step `Validate cache destination`;
+only PMD sets `cache-key`.
+
+**Hosted evidence still required:** PMD logs `Validate cache destination` before the cache
+restore and still shows "Using the cached archive". The open threads can be answered and resolved
+once this is pushed.

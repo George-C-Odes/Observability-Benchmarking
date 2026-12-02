@@ -1733,6 +1733,16 @@ test('Renovate routes only the release tool pin file to the lock relay', () => {
   assert.match(workflow, /steps\.release_tools\.outputs\.changed == 'true'\s+env:[\s\S]*?run: node scripts\/versions\/renovate-framework-sync.mjs publish/);
 });
 
+const releaseToolFixtureBase = Object.freeze({
+  'golangci-lint': { repository: 'golangci/golangci-lint', version: '2.15.0', assetName: 'golangci-lint-2.15.0-linux-amd64.tar.gz', assetId: 101, sha256: '1'.repeat(64) },
+  qodana: { repository: 'JetBrains/qodana-cli', version: '2026.2.3', assetName: 'qodana_linux_x86_64.tar.gz', assetId: 202, sha256: '2'.repeat(64) },
+});
+
+test('the checked-in release tool pin file is canonical JSON', () => {
+  const pins = readFileSync(resolveRepoPath(releaseToolsPath), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(`${JSON.stringify(JSON.parse(pins), null, 2)}\n`, pins);
+});
+
 function releaseToolsFixture(t, { onWrite, onPublicRequest } = {}) {
   const blobs = new Map();
   const fixture = publicationFixture(t, (route, options) => {
@@ -1748,9 +1758,14 @@ function releaseToolsFixture(t, { onWrite, onPublicRequest } = {}) {
     blobs.set(sha, content);
     tree.set(file, { type: 'blob', mode, sha });
   };
-  const pins = readFileSync(resolveRepoPath(releaseToolsPath), 'utf8');
-  for (const file of [releaseToolsPath, ...Object.values(releaseLockPaths)]) {
-    const content = readFileSync(resolveRepoPath(file), 'utf8');
+  // Fixed synthetic base pins and locks: a real release-tool update must never change
+  // what these tests propose (the proposals below always differ from this base).
+  const current = { 'golangci-lint': releaseToolFixtureBase['golangci-lint'].version, qodana: releaseToolFixtureBase.qodana.version };
+  // The pin file is canonical JSON, so proposals are built as data, not by string edits.
+  const serialize = (value) => `${JSON.stringify(value, null, 2)}\n`;
+  const seeded = [[releaseToolsPath, serialize(current)],
+    ...Object.entries(releaseLockPaths).map(([tool, file]) => [file, formatReleaseLock(tool, releaseToolFixtureBase[tool])])];
+  for (const [file, content] of seeded) {
     add(base, file, content);
     add(head, file, content);
   }
@@ -1762,10 +1777,6 @@ function releaseToolsFixture(t, { onWrite, onPublicRequest } = {}) {
     else process.env.GITHUB_OUTPUT = originalOutput;
   });
   const event = { number: state.number, pull_request: { base: { sha: state.baseSha } } };
-  const current = JSON.parse(pins);
-  // The pin file is canonical JSON, so proposals are built as data, not by string edits.
-  const serialize = (value) => `${JSON.stringify(value, null, 2)}\n`;
-  assert.equal(serialize(current), pins, 'The pin file must stay in canonical form');
   const bump = (tool, version) => serialize({ ...current, [tool]: version });
   const withExtraPin = () => serialize({ ...current, extra: '1.0.0' });
   return { ...fixture, bump, withExtraPin, output,
@@ -1857,6 +1868,16 @@ test('release tool relay rejects other edits and invalid pins before any upstrea
     await assert.rejects(prepareRelay(), error, file);
     reset([file, releaseToolsPath]);
     assert.equal(readFileSync(stateFile, 'utf8'), beforeState);
+    assert.equal(existsSync(output), false);
+  }
+  // A lock may change only with its own pin: lock-only edits and edits to the other
+  // tool's lock beside a bump are refused before any lookup.
+  const otherLock = formatReleaseLock('qodana', { ...releaseToolFixtureBase.qodana, assetId: 999 });
+  for (const pins of [undefined, bumped]) {
+    if (pins) change(releaseToolsPath, pins);
+    change(releaseLockPaths.qodana, otherLock);
+    await assert.rejects(prepareRelay(), /Refusing an edit to \.github\/qodana-cli-lock\.json without a qodana pin change/, String(pins));
+    reset([releaseLockPaths.qodana, releaseToolsPath]);
     assert.equal(existsSync(output), false);
   }
   assert.equal(lookups, 0, 'Rejected proposals never reach the upstream release API');

@@ -34,6 +34,18 @@ outputs:
 runs:
   using: composite
   steps:
+    # The cache restore writes to the output path, so check it first.
+    - name: Validate cache destination
+      if: inputs.cache-key != ''
+      shell: bash
+      env:
+        DOWNLOAD_URL: ${{ inputs.url }}
+        FALLBACK_URL: ${{ inputs.fallback-url }}
+        EXPECTED_SHA256: ${{ inputs.sha256 }}
+        OUTPUT_FILE: ${{ inputs.output }}
+        MAX_TIME: ${{ inputs.max-time }}
+      run: bash "$GITHUB_ACTION_PATH/download.sh" --validate-only
+
     - name: Restore cached archive
       if: inputs.cache-key != ''
       uses: ./.github/actions/cache
