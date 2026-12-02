@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { modules } from '../coverage/java-modules.mjs';
 import { catalog, collectionPlan } from '../pages/github-reports.mjs';
+import { temporaryDirectory } from '../test-helpers.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const workflow = (name) => readFileSync(join(root, '.github/workflows', `${name}.yml`), 'utf8').replaceAll('\r\n', '\n');
@@ -130,7 +133,7 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
 
 test('PR workflows cancel stale work and support merge queues', () => {
   for (const file of readdirSync(join(root, '.github/workflows'))) {
-    const source = workflow(file.replace('.yml', ''));
+    const source = workflow(basename(file, '.yml'));
     if (!/^ {2}pull_request:/m.test(source)) continue;
     // On-demand label triggers validate nothing, so merge queues need no run.
     const labelOnly = /^ {2}pull_request:\n {4}types: \[labeled]\n/m.test(source);
@@ -217,7 +220,8 @@ test('Django quality has one Ruff installation and independent semantic analysis
   assert.match(workflow('framework_versions'), /python services\/python\/django\/gunicorn\/sync_build_locks\.py --check/);
   const qodana = quality.split('\n  qodana:\n')[1];
   assert.doesNotMatch(qodana, /^ +needs:/m);
-  assert.match(qodana, /fetch-depth: \$\{\{ github.event_name == 'merge_group' && '0' \|\| '1' }}/);
+  // Single-commit checkout: the provenance helper needs no history.
+  assert.doesNotMatch(qodana, /fetch-depth:/);
 });
 
 test('Django runtime environments install coverage without Ruff or repeated system checks', () => {
@@ -272,19 +276,29 @@ test('Pages preserves its trust boundary and producer catalog contracts', () => 
 
 test('Pages downloads each producer report into its own artifact directory', () => {
   const pages = workflow('pages');
+  // One collect job per producer stages both scopes without sharing directories or runs.
+  assert.match(pages, /^ {4}name: Collect \$\{\{ matrix\.producer\.id }}\n/m);
+  assert.doesNotMatch(pages, /scope: \[live, stage]|matrix\.scope/);
   const steps = ['download', 'download_second'];
-  for (const [index, id] of steps.entries()) {
-    const entry = `matrix.producer.reports[${index}].artifact`;
-    const step = pages.split(`        id: ${id}\n`)[1].split('\n      - name: ')[0];
-    const condition = "steps.source.outputs.run_id != ''" + (index ? ` && ${entry} != ''` : '');
-    assert.ok(step.includes(`if: ${condition}\n`));
-    assert.ok(step.includes(`pattern: \${{ ${entry} }}\n`));
-    assert.ok(step.includes(`path: .collected/\${{ ${entry} }}/\n`));
-    assert.ok(step.includes('run-id: ${{ steps.source.outputs.run_id }}'));
-    assert.ok(step.includes('uses: ./.github/actions/download-artifact'));
+  for (const scope of ['live', 'stage']) {
+    const source = pages.split(`        id: source_${scope}\n`)[1].split('\n      - name: ')[0];
+    assert.ok(source.includes(`REPORT_SCOPE: ${scope}\n`));
+    assert.ok(source.includes('run: node scripts/pages/github-reports.mjs collect'));
+    for (const [index, id] of steps.entries()) {
+      const entry = `matrix.producer.reports[${index}].artifact`;
+      const step = pages.split(`        id: ${id}_${scope}\n`)[1].split('\n      - name: ')[0];
+      const condition = `steps.source_${scope}.outputs.run_id != ''` + (index ? ` && ${entry} != ''` : '');
+      assert.ok(step.includes(`if: ${condition}\n`), `${scope} ${id}`);
+      assert.ok(step.includes(`pattern: \${{ ${entry} }}\n`));
+      assert.ok(step.includes(`path: .collected-${scope}/\${{ ${entry} }}/\n`));
+      assert.ok(step.includes(`run-id: \${{ steps.source_${scope}.outputs.run_id }}`));
+      assert.ok(step.includes('uses: ./.github/actions/download-artifact'));
+    }
+    const finish = pages.split(`      - name: Record ${scope} download outcomes\n`)[1].split('\n      - name: ')[0];
+    assert.ok(finish.includes(`REPORT_SCOPE: ${scope}\n`));
+    assert.ok(finish.includes(`DOWNLOAD_OUTCOME: \${{ steps.download_${scope}.outcome }}`));
+    assert.ok(finish.includes(`SECOND_DOWNLOAD_OUTCOME: \${{ steps.download_second_${scope}.outcome }}`));
   }
-  assert.match(pages, /DOWNLOAD_OUTCOME: \$\{\{ steps.download.outcome }}/);
-  assert.match(pages, /SECOND_DOWNLOAD_OUTCOME: \$\{\{ steps.download_second.outcome }}/);
   for (const producer of collectionPlan) {
     assert.ok(producer.reports.length > 0 && producer.reports.length <= steps.length, producer.id);
     for (const report of producer.reports) assert.match(report.artifact, /^[a-z0-9-]+$/);
@@ -321,12 +335,15 @@ test('Pages restores compiled docs without cache writes on workflow_run and rebu
 
 test('Pages uploads the hidden report collection and retains missing-file failures', () => {
   const pages = workflow('pages');
-  const upload = pages.split('      - name: Upload report collection\n')[1]?.split('\n  build:')[0];
-  assert.ok(upload, 'Collection upload step must exist');
-  assert.match(upload, /uses: \.\/\.github\/actions\/upload-artifact/);
-  assert.match(upload, /path: \.collected\//);
-  assert.match(upload, /include-hidden-files: 'true'/);
-  assert.match(upload, /if-no-files-found: error/);
+  for (const scope of ['live', 'stage']) {
+    const upload = pages.split(`      - name: Upload ${scope} report collection\n`)[1]?.split('\n      - name: ')[0].split('\n  build:')[0];
+    assert.ok(upload, `${scope} collection upload step must exist`);
+    assert.match(upload, /uses: \.\/\.github\/actions\/upload-artifact/);
+    assert.ok(upload.includes(`name: collection-${scope}-\${{ matrix.producer.id }}\n`));
+    assert.ok(upload.includes(`path: .collected-${scope}/\n`));
+    assert.match(upload, /include-hidden-files: 'true'/);
+    assert.match(upload, /if-no-files-found: error/);
+  }
 });
 
 test('the repository landing page uses the root README', () => {
@@ -382,7 +399,7 @@ test('Qodana routes scopes without dropping check names or weakening full analys
   assert.match(source, /SCAN_ENABLED: \$\{\{ needs.changes.outputs\[matrix.name] }}/);
   assert.match(source, /name: Require valid scope selection\n +if: env.SCAN_ENABLED != 'true' && env.SCAN_ENABLED != 'false'\n +run: exit 1/);
   for (const name of ['services-java', 'orchestrator']) assert.ok(source.includes(`- name: ${name}`));
-  for (const step of ['Checkout', 'Test Qodana CLI release lookup', 'Install Qodana CLI', 'Prepare Qodana arguments', 'Qodana Scan']) {
+  for (const step of ['Checkout', 'Read Qodana CLI pin', 'Download Qodana CLI', 'Install Qodana CLI', 'Prepare Qodana arguments', 'Qodana Scan']) {
     assert.ok(source.includes(`- name: ${step}\n        if: env.SCAN_ENABLED == 'true'`), step);
   }
   assert.match(source, /if: always\(\) && !cancelled\(\) && env.SCAN_ENABLED == 'true'/);
@@ -399,6 +416,130 @@ test('Qodana routes scopes without dropping check names or weakening full analys
   assert.match(source, /- name: Select Qodana cache refresh bucket\n +if: env.SCAN_ENABLED == 'true'\n +id: cache_bucket\n +run: echo "week=\$\(date -u \+%G-W%V\)" >> "\$GITHUB_OUTPUT"\n/);
   assert.match(source, /cache-default-branch-only: true/);
   assert.match(source, /pr-mode: false/);
+  // Only scope selection needs history; the full (non-PR-mode) scan uses one commit.
+  const changes = source.split('\n  changes:\n')[1].split('\n  qodana:\n')[0];
+  const scan = source.split('\n  qodana:\n')[1];
+  assert.match(changes, /fetch-depth: 0\n/);
+  assert.doesNotMatch(scan, /^ +fetch-depth:/m);
+  assert.doesNotMatch(scan, /^ +pr-mode: true|^ +args: .*--diff-start/m, 'Incremental analysis needs history; restore fetch-depth: 0');
   assert.match(source, /env-vars-to-linter: QODANA_ONLY_DIRECTORY,JAVA_TOOL_OPTIONS/);
   assert.ok(workflow('workflow_quality').includes('scripts/scanners/qodana-scopes.test.mjs'));
+});
+
+test('merge-queue scope routing stays removed; the repository does not use a merge queue', () => {
+  // Without a merge queue the routing always selected every check, while costing a
+  // full-history checkout per job if a queue were enabled. Qodana's own PR scope
+  // selection (scripts/scanners/qodana-scopes.mjs) is separate and retained.
+  assert.equal(existsSync(join(root, '.github/actions/workflow-scope')), false);
+  assert.equal(existsSync(join(root, 'scripts/ci/workflow-scope.mjs')), false);
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const text = workflow(basename(file, '.yml'));
+    assert.doesNotMatch(text, /workflow-scope|steps\.scope\.outputs|needs\.quality\.outputs\.scope/, file);
+    assert.doesNotMatch(text, /fetch-depth: \$\{\{ github\.event_name == 'merge_group'/, file);
+  }
+});
+
+test('Java quality profile ownership stays with Java Coverage while CodeQL extracts symbols', () => {
+  const coverage = workflow('java_coverage');
+  assert.match(coverage, /run: mvn verify -B -q -Dcheckstyle.skip=true/);
+  const codeql = workflow('codeql');
+  assert.doesNotMatch(codeql, /-DskipTests verify/);
+  assert.match(codeql, /\[\[ "\$mod_dir" != "utils\/orchestrator" ]] \|\| continue/);
+  assert.match(codeql, /--argjson checked "\$modules_checked"/);
+  const pom = readFileSync(new URL('../../utils/orchestrator/pom.xml', import.meta.url), 'utf8');
+  assert.match(pom, /<id>quality<\/id>\s*<activation>\s*<activeByDefault>true<\/activeByDefault>/);
+  assert.ok(!pom.includes('quality.profile.id'), 'Profile selection happens before property interpolation');
+});
+
+test('PMD downloads through the shared verifier with its version and digest cache key', () => {
+  // Cache re-verification and no-redownload behavior are tested in download-verified.test.mjs.
+  const pmd = workflow('pmd');
+  const download = pmd.split('      - name: Download PMD\n')[1].split('\n      - name: ')[0];
+  assert.match(download, /timeout-minutes: 6\n/);
+  assert.match(download, /uses: \.\/\.github\/actions\/download-verified\n/);
+  assert.match(download, /sha256: \$\{\{ steps\.pmd_pin\.outputs\.sha256 }}\n/);
+  assert.match(download, /output: \$\{\{ runner\.temp }}\/pmd-download\/pmd\.zip\n/);
+  assert.match(download, /max-time: '60'\n/);
+  assert.match(download, /cache-key: pmd-\$\{\{ runner\.os }}-\$\{\{ runner\.arch }}-\$\{\{ steps\.pmd_pin\.outputs\.version }}-\$\{\{ steps\.pmd_pin\.outputs\.sha256 }}\n/);
+  const install = pmd.split('      - name: Install PMD\n')[1].split('      - name: Run PMD\n')[0];
+  assert.doesNotMatch(install, /curl|sha256|uses:/, 'Installation only extracts the verified archive');
+  assert.ok(pmd.indexOf('      - name: Read PMD archive pin\n') < pmd.indexOf('      - name: Download PMD\n'));
+});
+
+test('every pinned release download uses the shared verifier, never an inline installer', () => {
+  const consumers = { codeql: 'Download CodeQL bundle', go_quality: 'Download golangci-lint',
+    qodana_code_quality: 'Download Qodana CLI', pmd: 'Download PMD' };
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const text = workflow(basename(file, '.yml'));
+    assert.doesNotMatch(text, /sha256sum|\bcurl\b/, `${file} must download through .github/actions/download-verified`);
+  }
+  for (const [name, step] of Object.entries(consumers)) {
+    const text = workflow(name);
+    const block = text.split(`      - name: ${step}\n`)[1]?.split('\n      - name: ')[0];
+    assert.ok(block, `${name}: ${step}`);
+    assert.match(block, /uses: \.\/\.github\/actions\/download-verified\n/);
+    assert.match(block, /^ {8}timeout-minutes: \d+\n/m);
+    for (const trigger of text.split(/^ {2}(?:pull_request|push):\n/m).slice(1, 3)) {
+      if (/^ {4}paths:/m.test(trigger)) assert.ok(trigger.includes("- '.github/actions/download-verified/**'"), `${name} trigger paths`);
+    }
+  }
+  for (const [name, tool] of [['go_quality', 'golangci-lint'], ['qodana_code_quality', 'qodana']]) {
+    const text = workflow(name);
+    assert.ok(text.includes(`run: node scripts/ci/release-lock.mjs ${tool}\n`), `${name} reads its lock`);
+    assert.doesNotMatch(text, /_SHA256: '[a-f0-9]{64}'|_VERSION: '\d/, `${name} pins live only in the lock file`);
+  }
+});
+
+test('Renovate owns version PRs while Dependabot retains its separate security-update channel', () => {
+  const dependabot = readFileSync(new URL('../../.github/dependabot.yml', import.meta.url), 'utf8');
+  const ecosystems = dependabot.split('  - package-ecosystem:').slice(1);
+  assert.ok(ecosystems.length > 0);
+  for (const ecosystem of ecosystems) assert.match(ecosystem, /open-pull-requests-limit: 0/);
+  assert.match(dependabot, /applies-to: security-updates/);
+  const renovate = JSON.parse(readFileSync(new URL('../../renovate.json', import.meta.url), 'utf8'));
+  assert.ok(!renovate.enabledManagers, 'Do not accidentally restrict ordinary manager discovery');
+  assert.equal(renovate.vulnerabilityAlerts.enabled, true);
+  assert.ok(renovate.packageRules.some((rule) => rule.groupName === 'CodeQL action' && rule.matchManagers.includes('github-actions')));
+});
+
+test('workflows with both trigger path lists keep them identical and in the same order', () => {
+  // Duplicated lists are deliberate: zizmor's YAML-anchor support is beta and
+  // reduces audit-span accuracy, so this guard replaces anchors (plan item 4.4).
+  const triggerPaths = (text, trigger) => {
+    const block = text.split(`\n  ${trigger}:\n`)[1]?.split(/\n {2}[a-z_]+:/)[0];
+    const list = block?.split(/(?:^|\n) {4}paths:\n/)[1];
+    if (!list) return null;
+    // Order matters: GitHub evaluates path filters in order, so later negations can exclude earlier matches.
+    return list.split('\n').filter((line) => line.startsWith("      - '"));
+  };
+  let compared = 0;
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const text = workflow(basename(file, '.yml'));
+    assert.doesNotMatch(text, /&[a-z][\w-]*\n|: \*[a-z][\w-]*/, `${file} must not use YAML anchors`);
+    const pull = triggerPaths(text, 'pull_request');
+    const push = triggerPaths(text, 'push');
+    if (!pull || !push) continue;
+    compared += 1;
+    assert.deepEqual(pull, push, `${file}: pull_request and push paths differ`);
+  }
+  assert.ok(compared >= 4, 'Expected the path-filtered workflows to be compared');
+});
+
+test('actions: read is granted only where a job reads Actions data in this public repository', () => {
+  // upload-sarif needs it only in private repositories. Pages reads other runs'
+  // artifacts; CodeQL analysis reads workflow metadata. Re-add elsewhere only if
+  // the repository becomes private.
+  const allowed = new Set(['pages.yml', 'codeql.yml']);
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const grants = (workflow(basename(file, '.yml')).match(/^ {4,6}actions: read\b/gm) || []).length;
+    if (allowed.has(file)) assert.equal(grants, 1, file);
+    else assert.equal(grants, 0, `${file} must not request actions: read`);
+  }
+});
+
+test('Dependency Review reads the dependency graph without checking out PR code', () => {
+  const review = workflow('dependency-review');
+  assert.doesNotMatch(review, /actions\/checkout@/);
+  assert.doesNotMatch(review, /^\s+config-file:/m, 'A local config-file would require a checkout');
+  assert.match(review, /uses: actions\/dependency-review-action@[a-f0-9]{40} # v\d+\.\d+\.\d+\n/);
 });

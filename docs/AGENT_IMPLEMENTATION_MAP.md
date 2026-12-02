@@ -232,7 +232,15 @@ docker run --rm -v "$PWD:/src" -w /src "$image" semgrep scan --metrics=off --dis
 
 In-source suppressions do not close GitHub code-scanning alerts, and edited suppressed lines open new PR alerts; list the alerts that will need authorized dismissal.
 
-For scanner/reviewer feedback, read the latest alert and source, reproduce the claim, and distinguish code fixes from authorized per-alert dismissal. Do not disable a rule globally or treat new alert IDs as proof that a prior dismissal failed; see the safety skill for the evidence and authorization requirements.
+For release-tool pins and locks (`.github/release-tools.json`, `.github/golangci-lint-lock.json`, `.github/qodana-cli-lock.json`), the affected suites are:
+
+```bash
+node --test scripts/ci/release-lock.test.mjs scripts/ci/qodana-cli-asset.test.mjs scripts/ci/golangci-lint-asset.test.mjs scripts/ci/github-release-asset.test.mjs scripts/versions/renovate-framework-sync.test.mjs
+```
+
+Run them once as-is, then again with the live pin and lock bumped to the next version (for example, `2.15.0` to `2.16.0` in both files), then restore both files and confirm that `git diff` is clean. A test that fails only after the bump depends on the live version; see section 9 of the safety skill. Apply the same check to other pinned versions whose tests read live files.
+
+For scanner/reviewer feedback, read the latest alert and source, reproduce the claim, and distinguish code fixes from authorized per-alert dismissal. Do not disable a rule globally or treat new alert IDs as proof that a prior dismissal failed; see the safety skill for the evidence and authorization requirements. After confirming a finding, search for siblings with the same root cause before fixing it. Separate review rounds that each flag the same pattern in another file indicate that the class was not fixed.
 
 ### Work on authenticated HTTP/API helpers
 

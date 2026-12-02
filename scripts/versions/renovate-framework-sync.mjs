@@ -15,6 +15,8 @@ import { codeqlActionSha, createCodeqlBundleLock } from '../ci/codeql-bundle.mjs
 import { dockerCliDockerfile, dockerCliVersionKey, validateDockerCliChange } from './docker-cli-version.mjs';
 import { observabilityCompose, observabilityVersionKeys, validateObservabilityChange } from './observability-versions.mjs';
 import { formatPmdLock, pmdLock, pmdPom, pmdVersionKey, readPmdVersion, resolvePmdDigest, validatePmdChange } from './sync-pmd-version.mjs';
+import { resolveReleaseLock } from '../ci/github-release-asset.mjs';
+import { formatReleaseLock, parseReleaseToolPins, releaseLockPaths, releaseToolsPath } from '../ci/release-lock.mjs';
 
 import { readNodeVersion } from './sync-node-versions.mjs';
 import { dashboardPackageVersions, imageTemplateVariables, readDashboardPackageVersions } from './image-tags.mjs';
@@ -36,6 +38,7 @@ const relayCommitMessages = {
   dockerCli: 'chore: relay the documented Docker CLI version',
   observability: 'chore: relay documented observability stack versions',
   pmd: 'chore: relay the PMD version to its CI lock and docs',
+  releaseTools: 'chore: relay release tool versions to their CI locks',
   apm: 'chore: refresh the APM package lockfile',
   pythonLock: 'chore: regenerate Python locks and docs for Renovate pins',
 };
@@ -449,6 +452,31 @@ async function preparePmd(baseTree, headTree, token) {
   return { changed: files.length ? [pmdVersionKey] : [], files };
 }
 
+async function prepareReleaseTools(baseTree, headTree, token) {
+  // The generated locks stay allowed so a repeat run accepts the relay's own commit;
+  // publication still refuses to overwrite any PR edit to them.
+  const locks = Object.values(releaseLockPaths);
+  validateFrameworkTree(baseTree.entries, headTree.entries, new Set([releaseToolsPath, ...locks]));
+  const base = parseReleaseToolPins(await readBlob(baseTree, releaseToolsPath, token));
+  const head = parseReleaseToolPins(await readBlob(headTree, releaseToolsPath, token));
+  const tools = Object.keys(head).filter((tool) => head[tool] !== base[tool]);
+  // Only a changed pin regenerates its lock, so any other lock must equal the base;
+  // otherwise publication would carry an unvalidated lock edit forward.
+  for (const [tool, lock] of Object.entries(releaseLockPaths)) {
+    if (!tools.includes(tool) && headTree.entries.get(lock)?.sha !== baseTree.entries.get(lock)?.sha) {
+      throw new Error(`Refusing an edit to ${lock} without a ${tool} pin change`);
+    }
+  }
+  if (!tools.length) return { changed: [] };
+  // Only each validated version selects the anonymous upstream release lookup; the
+  // asset ID and digest come from GitHub's metadata for the tool's own asset.
+  const generated = await Array.fromAsync(tools, async (tool) => ({
+    file: releaseLockPaths[tool], content: formatReleaseLock(tool, await resolveReleaseLock(tool, head[tool])),
+  }));
+  const files = selectGeneratedUpdates(generated, baseTree.entries, headTree.entries);
+  return { changed: files.length ? tools : [], files };
+}
+
 function readApmVersion(content) {
   if (!matchesEntireString(content, /^[0-9]+\.[0-9]+\.[0-9]+(?:\r?\n)?$/)) {
     throw new Error('Expected exactly one stable APM CLI version (X.Y.Z)');
@@ -502,6 +530,7 @@ export async function prepare(event, token, route = 'env') {
   else if (route === 'dockerCli') prepared = await prepareDockerCliDocs(baseTree, headTree, token);
   else if (route === 'observability') prepared = await prepareObservabilityDocs(baseTree, headTree, token);
   else if (route === 'pmd') prepared = await preparePmd(baseTree, headTree, token);
+  else if (route === 'releaseTools') prepared = await prepareReleaseTools(baseTree, headTree, token);
   else if (route === 'pythonLock') prepared = await preparePythonLocks(baseTree, headTree, token);
   else prepared = await prepareVersionInputs(baseTree, headTree, route, token);
   const { changed } = prepared;
@@ -531,7 +560,7 @@ function generatedFiles(state) {
   if (state.route === 'actions') return [{ file: actionGuide, content: state.guide }];
   if (state.route === 'apm') return [generatedApmLock(state.apmVersion)];
   if (state.route === 'dockerCli' || state.route === 'observability') return state.docs;
-  if (state.route === 'pmd') return state.files;
+  if (state.route === 'pmd' || state.route === 'releaseTools') return state.files;
   return [...new Set(state.route === 'nextjs' ? generatedNextjsPaths() : generatedFrameworkPaths())].map((file) => ({
     file, content: readFileSync(resolveRepoPath(file), 'utf8'),
   }));
@@ -567,21 +596,42 @@ export async function publish(token) {
   console.log(`Committed ${updates.length} generated files to the Renovate PR`);
 }
 
+// Synchronization routes by label, highest priority first. A PR carrying several
+// relay labels runs only the first matching route, as the workflow always has.
+export const syncRoutes = Object.freeze([
+  ['framework-version', 'framework'],
+  ['nextjs-version', 'nextjs'],
+  ['action-docs-version', 'actions'],
+  ['docker-cli-version', 'docker-cli'],
+  ['observability-version', 'observability'],
+  ['pmd-version', 'pmd'],
+  ['release-tool-version', 'release-tools'],
+  ['python-lock', 'python-lock'],
+]);
+
+/** Returns the single route for the PR's labels, or 'none'. Only literal route names are returned. */
+export function selectSyncRoute(labels) {
+  const names = new Set((Array.isArray(labels) ? labels : []).map((label) => label?.name).filter((name) => typeof name === 'string'));
+  return syncRoutes.find(([label]) => names.has(label))?.[1] ?? 'none';
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const mode = process.argv[2];
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    if (mode === 'prepare') await prepare(event, process.env.GH_TOKEN);
+    if (mode === 'route') appendFileSync(process.env.GITHUB_OUTPUT, `name=${selectSyncRoute(event.pull_request?.labels)}\n`);
+    else if (mode === 'prepare') await prepare(event, process.env.GH_TOKEN);
     else if (mode === 'prepare-nextjs') await prepare(event, process.env.GH_TOKEN, 'nextjs');
     else if (mode === 'prepare-actions') await prepare(event, process.env.GH_TOKEN, 'actions');
     else if (mode === 'prepare-apm') await prepare(event, process.env.GH_TOKEN, 'apm');
     else if (mode === 'prepare-docker-cli') await prepare(event, process.env.GH_TOKEN, 'dockerCli');
     else if (mode === 'prepare-observability') await prepare(event, process.env.GH_TOKEN, 'observability');
     else if (mode === 'prepare-pmd') await prepare(event, process.env.GH_TOKEN, 'pmd');
+    else if (mode === 'prepare-release-tools') await prepare(event, process.env.GH_TOKEN, 'releaseTools');
     else if (mode === 'prepare-python-lock') await prepare(event, process.env.GH_TOKEN, 'pythonLock');
     else if (mode === 'relay-python-lock') relayPythonLocks();
     else if (mode === 'publish') await publish(process.env.GH_TOKEN);
-    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-observability|prepare-pmd|prepare-python-lock|relay-python-lock|publish');
+    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs route|prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-observability|prepare-pmd|prepare-release-tools|prepare-python-lock|relay-python-lock|publish');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

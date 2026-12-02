@@ -14,7 +14,9 @@ Review only the changed subsystem and its contracts. Start with `AGENTS.md`, the
 4. Generated documentation and pinned supply-chain rules.
 5. Maintainability appropriate to the subsystem; do not add enterprise layering to thin benchmark targets.
 6. Dashboard accessibility and design consistency when UI files change.
-7. Missing or inadequate focused tests.
+7. Missing or inadequate focused tests, including tests that would break on the next routine version update (`ci-report-safety` section 9).
+
+For every confirmed finding, search for sibling instances with the same root cause and report them together; one file is rarely the only one.
 
 ## Review format
 

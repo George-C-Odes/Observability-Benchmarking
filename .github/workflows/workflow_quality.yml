@@ -45,11 +45,11 @@ jobs:
         # Filter only this exact label diagnostic; retain all other errors.
         run: actionlint -ignore 'label "ubuntu-26\.04" is unknown\.'
       - name: Check standalone workflow shell
-        run: shellcheck scripts/ci/install-workflow-tools.sh .github/actions/install-python-dependencies/install.sh
+        run: shellcheck scripts/ci/install-workflow-tools.sh .github/actions/install-python-dependencies/install.sh .github/actions/download-verified/download.sh
       - name: Audit workflow security
         run: zizmor --offline --min-severity medium .github
       - name: Test workflow and publication contracts
-        run: node --test scripts/ci/github-actions.test.mjs scripts/ci/workflow-policy.test.mjs scripts/ci/dockerfile-policy.test.mjs scripts/ci/workflow-scope.test.mjs scripts/coverage/sonar-coverage.test.mjs scripts/scanners/qodana-project.test.mjs scripts/scanners/qodana-scopes.test.mjs scripts/pages/*.test.mjs scripts/capture-check.test.mjs scripts/scanners/snyk-scan.test.mjs scripts/scanners/snyk-report.test.mjs scripts/scanners/semgrep-report.test.mjs
+        run: node --test scripts/ci/github-actions.test.mjs scripts/ci/workflow-policy.test.mjs scripts/ci/dockerfile-policy.test.mjs scripts/ci/codeql-java-reactor.test.mjs scripts/ci/codeql-bundle.test.mjs scripts/ci/download-verified.test.mjs scripts/ci/release-lock.test.mjs scripts/ci/github-release-asset.test.mjs scripts/ci/qodana-cli-asset.test.mjs scripts/ci/golangci-lint-asset.test.mjs scripts/coverage/sonar-coverage.test.mjs scripts/scanners/qodana-project.test.mjs scripts/scanners/qodana-scopes.test.mjs scripts/pages/*.test.mjs scripts/capture-check.test.mjs scripts/scanners/snyk-scan.test.mjs scripts/scanners/snyk-report.test.mjs scripts/scanners/semgrep-report.test.mjs
 
   apm:
     name: APM package

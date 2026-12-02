@@ -165,6 +165,14 @@ export async function resolveReport({ repository, token, producer, scope, report
   return { ...provenance, status: 'lookup limit reached' };
 }
 
+// One collect job stages both scopes, so each scope has its own fixed directory.
+// Callers validate the scope first; only these literal paths can be returned.
+export function collectionDirectory(scope) {
+  if (scope === 'live') return '.collected-live';
+  if (scope === 'stage') return '.collected-stage';
+  throw new Error('Invalid report scope');
+}
+
 export async function collectReport(env = process.env, options = {}) {
   const producer = env.REPORT_PRODUCER;
   const scope = env.REPORT_SCOPE;
@@ -179,20 +187,29 @@ export async function collectReport(env = process.env, options = {}) {
     source = { producer, scope, ...(report && { report }), status: 'lookup failed' };
     console.warn('::warning::Report lookup failed; publishing explicit unavailable status.');
   }
-  mkdirSync('.collected', { recursive: true });
-  writeFileSync('.collected/source.json', JSON.stringify(source));
+  const directory = collectionDirectory(scope);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(`${directory}/source.json`, JSON.stringify(source));
   if (source.status === 'resolved' && source.run_id && env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `run_id=${source.run_id}\n`);
+  return source;
+}
+
+export function finishReport(env = process.env) {
+  const directory = collectionDirectory(env.REPORT_SCOPE);
+  const source = JSON.parse(readFileSync(`${directory}/source.json`, 'utf8'));
+  // A collection must never be recorded under the other scope's directory.
+  if (source.scope !== env.REPORT_SCOPE) throw new Error('Report scope mismatch');
+  const plan = collectionPlan.find((entry) => entry.producer === source.producer && entry.report === source.report);
+  if (!plan) throw new Error('Invalid report selection');
+  const outcomes = [env.DOWNLOAD_OUTCOME, env.SECOND_DOWNLOAD_OUTCOME];
+  source.downloads = Object.fromEntries(plan.reports.map(({ artifact }, index) => [artifact, outcomes[index] || 'skipped']));
+  writeFileSync(`${directory}/source.json`, JSON.stringify(source));
   return source;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === 'matrix') console.log(JSON.stringify(collectionPlan));
-  else if (process.argv[2] === 'finish') {
-    const source = JSON.parse(readFileSync('.collected/source.json', 'utf8'));
-    const plan = collectionPlan.find((entry) => entry.producer === source.producer && entry.report === source.report);
-    const outcomes = [process.env.DOWNLOAD_OUTCOME, process.env.SECOND_DOWNLOAD_OUTCOME];
-    source.downloads = Object.fromEntries(plan.reports.map(({ artifact }, index) => [artifact, outcomes[index] || 'skipped']));
-    writeFileSync('.collected/source.json', JSON.stringify(source));
-  } else if (process.argv[2] === 'collect') await collectReport();
+  else if (process.argv[2] === 'finish') finishReport();
+  else if (process.argv[2] === 'collect') await collectReport();
   else throw new Error('Unknown report operation');
 }

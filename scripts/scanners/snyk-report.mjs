@@ -1,5 +1,7 @@
 const severities = ['critical', 'high', 'medium', 'low', 'unknown'];
 const labels = { code: 'Snyk Code', test: 'Snyk Open Source', monitor: 'Snyk Monitor' };
+// Each scan runs in its own workflow job, which retains its own diagnostics artifact.
+const artifacts = { code: 'snyk-results-code', test: 'snyk-results-open-source', monitor: 'snyk-results-open-source' };
 const rank = (severity) => severities.includes(severity) ? severities.indexOf(severity) : severities.length - 1;
 const counts = () => Object.fromEntries(severities.map((severity) => [severity, 0]));
 
@@ -189,7 +191,7 @@ function renderAnnotation(mode, result, label, overview, totals) {
     }
     if (overview.unique > 3) message.push(`${overview.unique - 3} more unique issues; see the job summary for the breakdown.`);
   }
-  message.push('See the job summary, Security → Code scanning, and the snyk-results artifact.');
+  message.push(`See the job summary, Security → Code scanning, and the ${artifacts[mode]} artifact.`);
   const level = result === 'findings' ? 'warning' : 'error';
   return `::${level} title=${label} — ${result === 'findings' ? 'findings overview' : 'scan incomplete'}::${commandData(message.join('\n'))}\n`;
 }
@@ -208,6 +210,6 @@ export function renderScanReport(mode, result, exitCode, overview, overviewError
     rows.push(`Overview unavailable: ${cell(overviewError || 'No SARIF report was produced.')}`, '');
   }
   if (overview && overviewError) rows.push('', cell(overviewError), '');
-  rows.push('', 'Full findings: **Security → Code scanning**. Raw reports and logs: **snyk-results** artifact.', '');
+  rows.push('', `Full findings: **Security → Code scanning**. Raw reports and logs: **${artifacts[mode]}** artifact.`, '');
   return { summary: `${rows.join('\n')}\n`, annotation: renderAnnotation(mode, result, label, overview, totals) };
 }

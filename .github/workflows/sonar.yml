@@ -74,9 +74,6 @@ jobs:
             .github/requirements/coverage.in
       - name: Set up Java
         uses: ./.github/actions/setup-java
-        with:
-          distribution: temurin
-          java-version: '25'
       - name: Download coverage and bytecode from this run
         uses: ./.github/actions/download-artifact
         with:

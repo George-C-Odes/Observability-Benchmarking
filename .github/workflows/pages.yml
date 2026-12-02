@@ -99,11 +99,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # One job per producer stages both scopes. Each scope keeps its own run lookup,
+  # pinned digest-verifying downloads, fixed directory and collection artifact.
   collect:
     needs: inventory
-    name: Collect ${{ matrix.scope }} / ${{ matrix.producer.id }}
+    name: Collect ${{ matrix.producer.id }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
@@ -111,7 +113,6 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        scope: [live, stage]
         producer: ${{ fromJSON(needs.inventory.outputs.producers) }}
     steps:
       - name: Checkout trusted site source
@@ -125,17 +126,17 @@ jobs:
           EXPECTED_SHA: ${{ needs.inventory.outputs.source_sha }}
           CHECKED_OUT_SHA: ${{ steps.checkout.outputs.commit }}
         run: test "$CHECKED_OUT_SHA" = "$EXPECTED_SHA"
-      - name: Resolve freshest eligible source
-        id: source
+      - name: Resolve freshest eligible live source
+        id: source_live
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPORT_PRODUCER: ${{ matrix.producer.producer }}
           REPORT_ARTIFACT: ${{ matrix.producer.report }}
-          REPORT_SCOPE: ${{ matrix.scope }}
+          REPORT_SCOPE: live
         run: node scripts/pages/github-reports.mjs collect
-      - name: Download producer report
-        id: download
-        if: steps.source.outputs.run_id != ''
+      - name: Download live producer report
+        id: download_live
+        if: steps.source_live.outputs.run_id != ''
         # Missing diagnostics are represented explicitly by assembly.
         continue-on-error: true
         uses: ./.github/actions/download-artifact
@@ -143,29 +144,76 @@ jobs:
           # An exact pattern preserves the missing-artifact state. A single
           # match is extracted directly into the specified path by the action.
           pattern: ${{ matrix.producer.reports[0].artifact }}
-          path: .collected/${{ matrix.producer.reports[0].artifact }}/
-          run-id: ${{ steps.source.outputs.run_id }}
+          path: .collected-live/${{ matrix.producer.reports[0].artifact }}/
+          run-id: ${{ steps.source_live.outputs.run_id }}
           github-token: ${{ github.token }}
-      - name: Download second producer report
-        id: download_second
-        if: steps.source.outputs.run_id != '' && matrix.producer.reports[1].artifact != ''
+      - name: Download second live producer report
+        id: download_second_live
+        if: steps.source_live.outputs.run_id != '' && matrix.producer.reports[1].artifact != ''
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           pattern: ${{ matrix.producer.reports[1].artifact }}
-          path: .collected/${{ matrix.producer.reports[1].artifact }}/
-          run-id: ${{ steps.source.outputs.run_id }}
+          path: .collected-live/${{ matrix.producer.reports[1].artifact }}/
+          run-id: ${{ steps.source_live.outputs.run_id }}
           github-token: ${{ github.token }}
-      - name: Record download outcomes
+      - name: Record live download outcomes
         env:
-          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
-          SECOND_DOWNLOAD_OUTCOME: ${{ steps.download_second.outcome }}
+          REPORT_SCOPE: live
+          DOWNLOAD_OUTCOME: ${{ steps.download_live.outcome }}
+          SECOND_DOWNLOAD_OUTCOME: ${{ steps.download_second_live.outcome }}
         run: node scripts/pages/github-reports.mjs finish
-      - name: Upload report collection
+      - name: Upload live report collection
         uses: ./.github/actions/upload-artifact
         with:
-          name: collection-${{ matrix.scope }}-${{ matrix.producer.id }}
-          path: .collected/
+          name: collection-live-${{ matrix.producer.id }}
+          path: .collected-live/
+          # The staging directory is hidden, including its required source.json.
+          include-hidden-files: 'true'
+          retention-days: 1
+          if-no-files-found: error
+      - name: Resolve freshest eligible stage source
+        id: source_stage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPORT_PRODUCER: ${{ matrix.producer.producer }}
+          REPORT_ARTIFACT: ${{ matrix.producer.report }}
+          REPORT_SCOPE: stage
+        run: node scripts/pages/github-reports.mjs collect
+      - name: Download stage producer report
+        id: download_stage
+        if: steps.source_stage.outputs.run_id != ''
+        # Missing diagnostics are represented explicitly by assembly.
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          # An exact pattern preserves the missing-artifact state. A single
+          # match is extracted directly into the specified path by the action.
+          pattern: ${{ matrix.producer.reports[0].artifact }}
+          path: .collected-stage/${{ matrix.producer.reports[0].artifact }}/
+          run-id: ${{ steps.source_stage.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Download second stage producer report
+        id: download_second_stage
+        if: steps.source_stage.outputs.run_id != '' && matrix.producer.reports[1].artifact != ''
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: ${{ matrix.producer.reports[1].artifact }}
+          path: .collected-stage/${{ matrix.producer.reports[1].artifact }}/
+          run-id: ${{ steps.source_stage.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Record stage download outcomes
+        env:
+          REPORT_SCOPE: stage
+          DOWNLOAD_OUTCOME: ${{ steps.download_stage.outcome }}
+          SECOND_DOWNLOAD_OUTCOME: ${{ steps.download_second_stage.outcome }}
+        run: node scripts/pages/github-reports.mjs finish
+      - name: Upload stage report collection
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: collection-stage-${{ matrix.producer.id }}
+          path: .collected-stage/
           # The staging directory is hidden, including its required source.json.
           include-hidden-files: 'true'
           retention-days: 1

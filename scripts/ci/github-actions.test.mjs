@@ -185,8 +185,10 @@ test('Go quality matrix preserves independent checks and Pages artifact contract
   assert.equal((source.match(/uses: golangci\/golangci-lint-action@/g) ?? []).length, 1);
   assert.match(source, /install-mode: none/);
   assert.match(source, /install-only: true/);
-  assert.match(source, /node --test scripts\/ci\/golangci-lint-asset.test.mjs/);
-  assert.equal(source.split("- 'scripts/ci/golangci-lint-asset*.mjs'").length - 1, 2);
+  assert.match(source, /run: node scripts\/ci\/release-lock\.mjs golangci-lint\n/);
+  for (const path of ['scripts/ci/release-lock*.mjs', '.github/golangci-lint-lock.json', '.github/actions/download-verified/**']) {
+    assert.equal(source.split(`- '${path}'`).length - 1, 2, path);
+  }
 });
 
 test('coverage helper consumers trigger on helper changes and CI runs its unit tests', () => {
@@ -214,10 +216,12 @@ test('Qodana fallback uses the version and checksum lock and bounded archive ret
   assert.equal(source.split("- '.github/qodana-cli-lock.json'").length - 1, 1);
   assert.match(source, /pull_request:\n {2}push:/);
   assert.match(source, /run: node scripts\/scanners\/qodana-scopes.mjs/);
-  assert.ok(source.includes('node scripts/ci/qodana-cli-asset.mjs "$QODANA_CLI_VERSION" "$QODANA_CLI_SHA256"'));
-  assert.match(source, /--retry 3 --retry-all-errors --retry-delay 10 --retry-max-time 120/);
-  assert.match(source, /sha256sum --check --strict/);
-  assert.match(source, /timeout-minutes: 10/);
+  // The lock supplies version, digest and the asset-ID fallback; download-verified retries and verifies.
+  const download = source.split('      - name: Download Qodana CLI\n')[1].split('\n      - name: ')[0];
+  assert.match(download, /timeout-minutes: 10\n/);
+  for (const output of ['url', 'fallback_url', 'sha256']) {
+    assert.ok(download.includes(`\${{ steps.cli_pin.outputs.${output} }}`), output);
+  }
 });
 
 // Threshold enforcement stays inside each module job; report uploads survive failures.
@@ -227,13 +231,16 @@ test('all coverage jobs enforce hard module gates without review or artifact agg
     assert.match(source, /run: python3 "\$GITHUB_WORKSPACE\/scripts\/coverage\/coverage_gate\.py"/);
     assert.doesNotMatch(source, /coverage-review|coverage-gate-review|coverage-verdict|continue-on-error|coverage-status/);
     assert.doesNotMatch(source, /download-artifact/);
-    assert.match(source, /cancel-in-progress: \$\{\{ github.event_name == 'pull_request' }}/);
+    // The SonarQube Cloud caller owns concurrency; a nested group could collide with it.
+    assert.doesNotMatch(source, /^concurrency:/m, `${workflow} must not declare its own concurrency`);
     assert.match(source, /fail-fast: false|name: Dashboard Coverage/);
   }
+  const sonar = readYaml(join(githubDir, 'workflows', 'sonar.yml'));
+  assert.match(sonar, /^concurrency:\n {2}group: sonar-[^\n]+\n {2}cancel-in-progress: \$\{\{ github.event_name == 'pull_request' }}\n/m);
   const django = readYaml(join(githubDir, 'workflows', 'django_python_coverage.yml'));
   assert.match(django, /django-common --report/);
   const dashboard = readYaml(join(githubDir, 'workflows', 'nextjs_dash_quality.yml'));
-  assert.match(dashboard, /id: coverage_dom\n +if: \(always\(\) && !cancelled\(\)/);
+  assert.match(dashboard, /id: coverage_dom\n +if: always\(\) && !cancelled\(\) && steps\.coverage_node\.outcome != 'skipped'\n/);
 });
 
 test('dashboard quality collects coverage once and preserves the required coverage check', () => {
@@ -247,7 +254,7 @@ test('dashboard quality collects coverage once and preserves the required covera
     assert.ok(quality.includes(`coverage_${environment}: \${{ steps.coverage_${environment}.outcome }}`));
   }
   assert.match(quality, /coverage_gate: \$\{\{ steps.coverage_gate.outcome }}/);
-  assert.match(quality, /id: coverage_gate\n +if: \(always\(\) && !cancelled\(\)\) && steps.scope.outputs.run == 'true'\n +run: python3 "\$GITHUB_WORKSPACE\/scripts\/coverage\/coverage_gate.py" nextjs-dash/);
+  assert.match(quality, /id: coverage_gate\n +if: always\(\) && !cancelled\(\)\n +run: python3 "\$GITHUB_WORKSPACE\/scripts\/coverage\/coverage_gate.py" nextjs-dash/);
   assert.match(quality, /run: npm run build:compile\n/);
   assert.ok(quality.indexOf('run: npm run build:compile') > quality.indexOf('id: coverage_gate'));
   assert.match(coverage, /name: Dashboard Coverage\n +needs: quality\n +if: always\(\) && !cancelled\(\)/);

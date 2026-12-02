@@ -13,3 +13,4 @@ applyTo: "**"
 6. Edit a `*.template.md` source when one exists, then run `node scripts/readmes/render-readmes.mjs`.
 7. Keep runtime containers non-root and multi-stage, and keep GitHub Actions pinned to full commit SHAs.
 8. Run the cheapest relevant checks first. State exactly what ran and what remains unverified.
+9. When fixing a confirmed finding, search for siblings with the same root cause and fix them in the same change. Tests must not depend on the current value of a Renovate-managed pin or lock (`ci-report-safety` section 9).

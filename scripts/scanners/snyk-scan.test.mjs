@@ -362,8 +362,26 @@ test('workflow keeps required scans gated and snapshots restricted to trusted ma
     assert.ok(workflow.includes(`node scripts/scanners/snyk-scan.mjs ${mode}`));
   }
   assert.match(workflow, /github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow, /CODE_OUTCOME: \$\{\{ steps\.snyk-code\.outcome }}/);
-  assert.match(workflow, /TEST_OUTCOME: \$\{\{ steps\.snyk-open-source-test\.outcome }}/);
+  // Code and Open Source run in parallel jobs; the gate keeps the original check name.
+  const jobs = workflow.replace(/\r/g, '').split(/^ {2}(code|open-source|snyk):\n/m);
+  const job = (name) => jobs[jobs.indexOf(name) + 1];
+  assert.match(job('code'), /^ {4}name: Snyk Code\n/);
+  assert.match(job('open-source'), /^ {4}name: Snyk Open Source\n/);
+  assert.match(job('snyk'), /^ {4}name: Snyk Security Scan\n {4}needs: \[code, open-source]\n {4}# [^\n]+\n {4}if: always\(\) && !cancelled\(\)\n {4}permissions: \{}\n/);
+  assert.doesNotMatch(job('code'), /setup-java|setup-python|setup-go|install-python-dependencies/,
+    'Snyk Code analyzes source only');
+  assert.ok(job('code').includes('snyk-scan.mjs code') && !job('code').includes('snyk-scan.mjs test'));
+  assert.ok(job('open-source').includes('snyk-scan.mjs test') && job('open-source').includes('snyk-scan.mjs monitor'));
+  assert.doesNotMatch(job('snyk'), /uses:|secrets\.SNYK_TOKEN }}/, 'The gate job neither checks out code nor receives the token');
+  assert.match(workflow, /outcome: \$\{\{ steps\.snyk-code\.outcome }}/);
+  assert.match(workflow, /test_outcome: \$\{\{ steps\.snyk-open-source-test\.outcome }}/);
+  assert.match(workflow, /monitor_outcome: \$\{\{ steps\.snyk-open-source-monitor\.outcome }}/);
+  assert.match(workflow, /CODE_OUTCOME: \$\{\{ needs\.code\.outputs\.outcome }}/);
+  assert.match(workflow, /TEST_OUTCOME: \$\{\{ needs\.open-source\.outputs\.test_outcome }}/);
+  assert.match(workflow, /MONITOR_OUTCOME: \$\{\{ needs\.open-source\.outputs\.monitor_outcome }}/);
+  // Failures after the scan step (e.g. SARIF uploads) reach the gate through job results.
+  assert.match(workflow, /CODE_JOB_RESULT: \$\{\{ needs\.code\.result }}/);
+  assert.match(workflow, /OPEN_SOURCE_JOB_RESULT: \$\{\{ needs\.open-source\.result }}/);
   assert.match(workflow, /hashFiles\('snyk-results\/test-github\.sarif'\)/);
   assert.match(workflow, /sarif_file: snyk-results\/test-github\.sarif/);
   assert.ok(!workflow.includes('sarif_file: snyk-results/test.sarif'));
@@ -399,7 +417,8 @@ test('workflow scan steps normalize only findings and the gate warns without hid
   const root = fixtureRoot(t, 'snyk-gate-');
   const summaryPath = new URL('summary', root);
   const defaults = {
-    SNYK_ENABLED: 'true', CODE_RESULT: 'clean', CODE_OUTCOME: 'success',
+    SNYK_ENABLED: 'true', CODE_JOB_RESULT: 'success', OPEN_SOURCE_JOB_RESULT: 'success',
+    CODE_RESULT: 'clean', CODE_OUTCOME: 'success',
     TEST_RESULT: 'clean', TEST_OUTCOME: 'success', MONITOR_RESULT: '', MONITOR_OUTCOME: 'skipped',
     GITHUB_STEP_SUMMARY: fileURLToPath(summaryPath).replace(/\\/g, '/'),
   };
@@ -427,6 +446,15 @@ test('workflow scan steps normalize only findings and the gate warns without hid
     status: 1, summary: '**Blocked:**' });
   cases.push({ env: { SNYK_ENABLED: 'false', CODE_RESULT: '', CODE_OUTCOME: 'skipped',
     TEST_RESULT: '', TEST_OUTCOME: 'skipped' }, status: 0, summary: 'Snyk scans skipped' });
+  // A scan job that failed after its scan step blocks the gate, even with clean scan results.
+  for (const job of ['CODE_JOB_RESULT', 'OPEN_SOURCE_JOB_RESULT']) {
+    for (const result of ['failure', 'cancelled', 'skipped', '']) {
+      for (const findings of ['clean', 'findings']) {
+        cases.push({ env: { [job]: result, CODE_RESULT: findings, TEST_RESULT: findings },
+          status: 1, summary: '**Blocked:** scan jobs did not succeed' });
+      }
+    }
+  }
   for (const scenario of cases) {
     writeFileSync(summaryPath, '');
     const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script], {

@@ -67,12 +67,14 @@ test('matching version and checksum resolve the locked asset with zero network r
 });
 
 test('a version bump ignores the old asset ID and resolves the requested release', async () => {
+  // A fixed synthetic base lock, so a real Qodana update never makes the request match it.
+  const oldLock = { repository: 'JetBrains/qodana-cli', version: '2026.2.3', assetName: 'qodana_linux_x86_64.tar.gz', assetId: 689188800, sha256: 'b'.repeat(64) };
   let calls = 0;
   const url = await resolveQodanaAsset('2026.2.4', async (url) => {
     calls += 1;
     assert.equal(url, 'https://api.github.com/repos/JetBrains/qodana-cli/releases/tags/v2026.2.4');
     return response(release([asset(123)], 'v2026.2.4'));
-  }, { lock, expectedSha256: 'a'.repeat(64) });
+  }, { lock: oldLock, expectedSha256: 'a'.repeat(64) });
   assert.equal(calls, 1);
   assert.equal(url, 'https://api.github.com/repos/JetBrains/qodana-cli/releases/assets/123');
 });

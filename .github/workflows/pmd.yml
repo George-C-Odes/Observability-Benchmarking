@@ -5,9 +5,6 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - '.github/actions/workflow-scope/**'
-      - 'scripts/ci/workflow-scope*.mjs'
-      - 'scripts/ci/changed-paths*.mjs'
       - 'utils/orchestrator/**/*.java'
       - '.github/workflows/pmd.yml'
       - '.github/pmd-lock.json'
@@ -15,12 +12,10 @@ on:
       - '.github/actions/codeql-action/**'
       - '.github/actions/upload-artifact/**'
       - '.github/actions/cache/**'
+      - '.github/actions/download-verified/**'
   pull_request:
     branches: [ "main" ]
     paths:
-      - '.github/actions/workflow-scope/**'
-      - 'scripts/ci/workflow-scope*.mjs'
-      - 'scripts/ci/changed-paths*.mjs'
       - 'utils/orchestrator/**/*.java'
       - '.github/workflows/pmd.yml'
       - '.github/pmd-lock.json'
@@ -28,6 +23,7 @@ on:
       - '.github/actions/codeql-action/**'
       - '.github/actions/upload-artifact/**'
       - '.github/actions/cache/**'
+      - '.github/actions/download-verified/**'
   workflow_dispatch:
   schedule:
     - cron: '29 23 * * 6'
@@ -45,7 +41,6 @@ jobs:
     permissions:
       contents: read # for actions/checkout to fetch code
       security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
-      actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -53,25 +48,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
 
-      - name: Select merge group scope
-        id: scope
-        uses: ./.github/actions/workflow-scope
-        with:
-          workflow: pmd.yml
-
-      - name: Set up JDK 25
-        if: steps.scope.outputs.run == 'true'
+      - name: Set up JDK
         uses: ./.github/actions/setup-java
-        with:
-          java-version: '25'
-          distribution: 'temurin'
 
       # The lock is generated from <pmd.version> in the orchestrator POM by
       # scripts/versions/sync-pmd-version.mjs (and the Renovate relay).
       - name: Read PMD archive pin
-        if: steps.scope.outputs.run == 'true'
         id: pmd_pin
         shell: bash
         run: |
@@ -99,47 +82,29 @@ jobs:
           fi
           printf 'version=%s\nsha256=%s\n' "$version" "$sha256" >> "$GITHUB_OUTPUT"
 
-      - name: Cache verified PMD archive
-        if: steps.scope.outputs.run == 'true'
-        uses: ./.github/actions/cache
+      # Cached bytes are re-verified against the lock's SHA-256 on every run.
+      - name: Download PMD
+        # Two sources, each with a bounded 60-second transfer and retry budget.
+        timeout-minutes: 6
+        uses: ./.github/actions/download-verified
         with:
-          path: ${{ runner.temp }}/pmd-download/pmd.zip
-          key: pmd-${{ runner.os }}-${{ runner.arch }}-${{ steps.pmd_pin.outputs.version }}-${{ steps.pmd_pin.outputs.sha256 }}
+          # Match PMD's published URL: the slash belongs to the release tag.
+          url: https://github.com/pmd/pmd/releases/download/pmd_releases%2F${{ steps.pmd_pin.outputs.version }}/pmd-dist-${{ steps.pmd_pin.outputs.version }}-bin.zip
+          fallback-url: https://sourceforge.net/projects/pmd/files/pmd/${{ steps.pmd_pin.outputs.version }}/pmd-dist-${{ steps.pmd_pin.outputs.version }}-bin.zip/download
+          sha256: ${{ steps.pmd_pin.outputs.sha256 }}
+          output: ${{ runner.temp }}/pmd-download/pmd.zip
+          max-time: '60'
+          cache-key: pmd-${{ runner.os }}-${{ runner.arch }}-${{ steps.pmd_pin.outputs.version }}-${{ steps.pmd_pin.outputs.sha256 }}
 
       - name: Install PMD
-        if: steps.scope.outputs.run == 'true'
-        # Two sources, each with <=60s retries plus a final <=60s transfer.
-        # Leave two minutes for verification and extraction.
-        timeout-minutes: 6
-        shell: bash
         env:
           PMD_VERSION: ${{ steps.pmd_pin.outputs.version }}
-          PMD_SHA256: ${{ steps.pmd_pin.outputs.sha256 }}
         run: |
-          # Use the CLI because pmd/pmd-github-action still declares Node 20.
-          download_pmd() {
-            curl --fail --silent --show-error --location \
-              --retry 2 --retry-delay 10 --retry-max-time 60 \
-              --connect-timeout 15 --max-time 60 \
-              --proto '=https' --proto-redir '=https' \
-              --output "$RUNNER_TEMP/pmd-download/pmd.zip" "$1"
-          }
-          # Match PMD's published URL: the slash belongs to the release tag.
-          mkdir -p "$RUNNER_TEMP/pmd-download"
-          if [[ ! -f "$RUNNER_TEMP/pmd-download/pmd.zip" ]]; then
-            if ! download_pmd "https://github.com/pmd/pmd/releases/download/pmd_releases%2F${PMD_VERSION}/pmd-dist-${PMD_VERSION}-bin.zip"; then
-              echo '::warning::GitHub PMD download failed; trying the official SourceForge mirror.'
-              download_pmd "https://sourceforge.net/projects/pmd/files/pmd/${PMD_VERSION}/pmd-dist-${PMD_VERSION}-bin.zip/download"
-            fi
-          fi
-          # Verify restored archives too, before extraction or execution.
-          printf '%s  %s\n' "$PMD_SHA256" "$RUNNER_TEMP/pmd-download/pmd.zip" | sha256sum --check --strict
           unzip -q "$RUNNER_TEMP/pmd-download/pmd.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/pmd-bin-${PMD_VERSION}/bin" >> "$GITHUB_PATH"
 
       - name: Run PMD
         timeout-minutes: 5
-        if: steps.scope.outputs.run == 'true'
         shell: bash
         run: |
           # PMD fails by default on violations and analysis errors.
@@ -150,7 +115,7 @@ jobs:
             --report-file pmd-report.sarif
 
       - name: Upload PMD report artifact
-        if: (always() && hashFiles('pmd-report.sarif') != '') && steps.scope.outputs.run == 'true'
+        if: always() && hashFiles('pmd-report.sarif') != ''
         uses: ./.github/actions/upload-artifact
         with:
           name: PMD Report
@@ -158,7 +123,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload SARIF file
-        if: (always() && hashFiles('pmd-report.sarif') != '') && steps.scope.outputs.run == 'true'
+        if: always() && hashFiles('pmd-report.sarif') != ''
         uses: ./.github/actions/codeql-action
         with:
           phase: upload-sarif

@@ -11,14 +11,15 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - '.github/actions/workflow-scope/**'
-      - 'scripts/ci/workflow-scope*.mjs'
-      - 'scripts/ci/changed-paths*.mjs'
       - 'services/go/**'
       - 'scripts/pages/generate-go-quality-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
-      - 'scripts/ci/golangci-lint-asset*.mjs'
+      - 'scripts/ci/release-lock*.mjs'
       - 'scripts/ci/github-release-asset*.mjs'
+      - '.github/golangci-lint-lock.json'
+      - '.github/release-tools.json'
+      - '.github/actions/download-verified/**'
+      - '.github/actions/cache/**'
       - '.github/workflows/go_quality.yml'
       - '.github/go-tools/**'
       - '.github/actions/setup-go/**'
@@ -28,14 +29,15 @@ on:
     branches:
       - main
     paths:
-      - '.github/actions/workflow-scope/**'
-      - 'scripts/ci/workflow-scope*.mjs'
-      - 'scripts/ci/changed-paths*.mjs'
       - 'services/go/**'
       - 'scripts/pages/generate-go-quality-report.mjs'
       - 'scripts/pages/report-helpers.mjs'
-      - 'scripts/ci/golangci-lint-asset*.mjs'
+      - 'scripts/ci/release-lock*.mjs'
       - 'scripts/ci/github-release-asset*.mjs'
+      - '.github/golangci-lint-lock.json'
+      - '.github/release-tools.json'
+      - '.github/actions/download-verified/**'
+      - '.github/actions/cache/**'
       - '.github/workflows/go_quality.yml'
       - '.github/go-tools/**'
       - '.github/actions/setup-go/**'
@@ -77,16 +79,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
-
-      - name: Select merge group scope
-        id: scope
-        uses: ./.github/actions/workflow-scope
-        with:
-          workflow: go_quality.yml
 
       - name: Set up Go
-        if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup-go
         with:
           go-version-file: ${{ matrix.module_dir }}/go.mod
@@ -94,35 +88,28 @@ jobs:
             ${{ matrix.module_dir }}/go.sum
             .github/go-tools/go.sum
 
-      - name: Test golangci-lint release lookup
-        if: steps.scope.outputs.run == 'true'
+      # Version, digest and asset ID come from .github/golangci-lint-lock.json.
+      - name: Read golangci-lint pin
+        id: lint_pin
         working-directory: .
-        run: node --test scripts/ci/golangci-lint-asset.test.mjs scripts/ci/github-release-asset.test.mjs
+        run: node scripts/ci/release-lock.mjs golangci-lint
 
       - name: Download golangci-lint
-        if: steps.scope.outputs.run == 'true'
         timeout-minutes: 6
+        uses: ./.github/actions/download-verified
+        with:
+          url: ${{ steps.lint_pin.outputs.url }}
+          fallback-url: ${{ steps.lint_pin.outputs.fallback_url }}
+          sha256: ${{ steps.lint_pin.outputs.sha256 }}
+          output: ${{ runner.temp }}/golangci-lint.tar.gz
+          max-time: '60'
+
+      - name: Extract golangci-lint
         working-directory: .
-        shell: bash
         env:
-          GOLANGCI_LINT_VERSION: '2.15.0'
-          GOLANGCI_LINT_SHA256: '9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea'
+          GOLANGCI_LINT_VERSION: ${{ steps.lint_pin.outputs.version }}
         run: |
-          download_lint() {
-            curl --fail --silent --show-error --location \
-              --retry 2 --retry-delay 10 --retry-max-time 60 \
-              --connect-timeout 15 --max-time 60 \
-              --proto '=https' --proto-redir '=https' \
-              --header 'Accept: application/octet-stream' \
-              --output "$RUNNER_TEMP/golangci-lint.tar.gz" "$1"
-          }
           archive="golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64"
-          if ! download_lint "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/${archive}.tar.gz"; then
-            echo '::warning::golangci-lint release download failed; trying the public release-asset API.'
-            asset_url="$(node scripts/ci/golangci-lint-asset.mjs "$GOLANGCI_LINT_VERSION")"
-            download_lint "$asset_url"
-          fi
-          printf '%s  %s\n' "$GOLANGCI_LINT_SHA256" "$RUNNER_TEMP/golangci-lint.tar.gz" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/golangci-lint"
           tar -xzf "$RUNNER_TEMP/golangci-lint.tar.gz" -C "$RUNNER_TEMP/golangci-lint" \
             --strip-components=1 "$archive/golangci-lint"
@@ -130,7 +117,6 @@ jobs:
           echo "$RUNNER_TEMP/golangci-lint" >> "$GITHUB_PATH"
 
       - name: Install golangci-lint
-        if: steps.scope.outputs.run == 'true'
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           install-mode: none
@@ -140,7 +126,6 @@ jobs:
           # The later lint step captures JSON output for the Pages report.
 
       - name: Print tool versions
-        if: steps.scope.outputs.run == 'true'
         id: versions
         run: |
           go_ver="$(go version | awk '{print $3}')"
@@ -151,11 +136,9 @@ jobs:
           echo "golangci_lint=$lint_ver" >> "$GITHUB_OUTPUT"
 
       - name: Download dependencies
-        if: steps.scope.outputs.run == 'true'
         run: go mod download
 
       - name: Check go.mod tidiness
-        if: steps.scope.outputs.run == 'true'
         run: |
           go mod tidy -diff
           git diff --exit-code go.mod go.sum || {
@@ -164,11 +147,9 @@ jobs:
           }
 
       - name: Vet
-        if: steps.scope.outputs.run == 'true'
         run: go vet ./...
 
       - name: Lint (golangci-lint)
-        if: steps.scope.outputs.run == 'true'
         id: lint
         run: |
           # The config file (.golangci.yml) writes both colored-line-number
@@ -178,11 +159,9 @@ jobs:
       # Go Coverage owns the race-enabled test run and hard coverage gate.
 
       - name: Build check
-        if: steps.scope.outputs.run == 'true'
         run: go build ./...
 
       - name: Govulncheck
-        if: steps.scope.outputs.run == 'true'
         run: |
           # Build the scanner from its dedicated module and checksum lock.
           go -C "$GITHUB_WORKSPACE/.github/go-tools" build -mod=readonly \
@@ -199,11 +178,11 @@ jobs:
 
 
       - name: Set up Node.js (for report generation)
-        if: (always() && !cancelled()) && steps.scope.outputs.run == 'true'
+        if: always() && !cancelled()
         uses: ./.github/actions/setup-node
 
       - name: Generate quality report
-        if: (always() && !cancelled()) && steps.scope.outputs.run == 'true'
+        if: always() && !cancelled()
         env:
           GOLANGCI_LINT_VERSION: ${{ steps.versions.outputs.golangci_lint }}
           GO_VERSION: ${{ steps.versions.outputs.go }}
@@ -211,7 +190,7 @@ jobs:
         run: node ../../../scripts/pages/generate-go-quality-report.mjs
 
       - name: Upload quality report
-        if: (always() && !cancelled()) && steps.scope.outputs.run == 'true'
+        if: always() && !cancelled()
         uses: ./.github/actions/upload-artifact
         with:
           name: ${{ matrix.artifact_name }}
