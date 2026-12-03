@@ -1013,7 +1013,7 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 | **Backend**       | Framework          | Vert.x                     | 5.2.3      | Reactive, event-driven applications on the JVM (Netty)               |
 | **Backend**       | Framework          | Pekko                      | 1.4.2      | Reactive HTTP toolkit on the Pekko actor system (Apache)             |
 | **Backend**       | Framework          | Django                     | 6.1.3      | Python web framework (WSGI platform + ASGI reactive)                 |
-| **Frontend**      | Framework          | Next.js                    | 16.4.6     | SSR frontend and control dashboard                                   |
+| **Frontend**      | Framework          | Next.js                    | 16.5.0     | SSR frontend and control dashboard                                   |
 | **Frontend**      | Library            | React                      | 19.3.1     | UI rendering layer                                                   |
 | **Frontend**      | Language           | TypeScript                 | 7.0.2      | Native checker and type-safe dashboard development                   |
 | **Frontend**      | UI Library         | Material UI (MUI)          | 9.6.0      | Component library and theming                                        |
@@ -1026,7 +1026,7 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 | **Telemetry**     | Instrumentation    | OpenTelemetry SDK          | 1.68.0     | Manual metrics, logs, and traces instrumentation                     |
 | **Telemetry**     | Instrumentation    | OpenTelemetry Distribution | 2.34.0     | Auto-instrumentation and exporters                                   |
 | **Performance**   | Cache              | Caffeine                   | 3.3.1      | High-performance in-memory caching (Java)                            |
-| **Performance**   | Cache              | cachetools                 | 8.0.3      | In-memory caching (Python)                                           |
+| **Performance**   | Cache              | cachetools                 | 8.0.5      | In-memory caching (Python)                                           |
 | **Platform**      | Container Runtime  | Docker Engine              | 24+        | Container runtime for reproducible benchmarks                        |
 | **Platform**      | Orchestration      | Docker Compose             | v2         | Local multi-service orchestration                                    |
 | **Platform**      | Tooling            | Docker CLI                 | 29.10.1    | Image build and lifecycle management                                 |
@@ -1034,8 +1034,8 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 | **Build**         | Build Tool         | pip-compile                | Latest     | Python dependency pinning and resolution                             |
 | **Build**         | Package Manager    | npm                        | 12.2.3     | Frontend dependency management                                       |
 | **Quality**       | Linter / Formatter | Ruff                       | 0.17.6     | Python linting and code formatting                                   |
-| **Quality**       | Linter             | Oxlint                     | 1.95.0     | Next.js dashboard static analysis                                    |
-| **Quality**       | Formatter          | Oxfmt                      | 0.80.0     | Next.js dashboard formatting                                         |
+| **Quality**       | Linter             | Oxlint                     | 1.96.0     | Next.js dashboard static analysis                                    |
+| **Quality**       | Formatter          | Oxfmt                      | 0.81.0     | Next.js dashboard formatting                                         |
 | **Testing**       | Load Testing       | wrk2                       | Latest     | Deterministic HTTP benchmarking                                      |
 | **Testing**       | Unit / Integration | JUnit                      | 6.1.3      | JVM unit and integration testing                                     |
 | **Testing**       | Frontend Testing   | Vitest                     | 5.1.2      | Frontend unit testing                                                |
