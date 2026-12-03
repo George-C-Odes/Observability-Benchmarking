@@ -42,7 +42,7 @@ describe('SystemInfo', () => {
   it('renders the injected server npm version in the npm card', () => {
     window.__OBS_DASH_CONFIG__ = {
       systemInfo: {
-        nodejs: 'v26.13.1',
+        nodejs: 'v26.14.0',
         npm: '12.2.3',
         nextjs: packageJson.dependencies.next,
         react: packageJson.dependencies.react,
