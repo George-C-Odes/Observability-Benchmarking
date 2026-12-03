@@ -4,7 +4,7 @@
 
 Gunicorn 27.0.1 is pinned from `compose/.env` and relayed to both runtime requirements and the shared CI locks.
 
-Django 6.1.3 benchmark implementations use Python 3.13.18 and are organized under a common Gunicorn-oriented layout.
+Django 6.1.4 benchmark implementations use Python 3.13.18 and are organized under a common Gunicorn-oriented layout.
 
 ## Structure
 
@@ -295,17 +295,17 @@ python -m ruff format services/python/django/gunicorn/common services/python/dja
 ```powershell
 docker buildx build `
     -f services/python/django/gunicorn/WSGI/Dockerfile `
-    -t django-platform:6.1.3-python3.13 `
+    -t django-platform:6.1.4-python3.13 `
     --build-arg PYTHON_VERSION=3.13.18 `
-    --build-arg BUILDKIT_BUILD_NAME=django-platform:6.1.3-python3.13 `
+    --build-arg BUILDKIT_BUILD_NAME=django-platform:6.1.4-python3.13 `
     --load `
     services/python/django
 
 docker buildx build `
     -f services/python/django/gunicorn/ASGI/Dockerfile `
-    -t django-reactive:6.1.3-python3.13 `
+    -t django-reactive:6.1.4-python3.13 `
     --build-arg PYTHON_VERSION=3.13.18 `
-    --build-arg BUILDKIT_BUILD_NAME=django-reactive:6.1.3-python3.13 `
+    --build-arg BUILDKIT_BUILD_NAME=django-reactive:6.1.4-python3.13 `
     --load `
     services/python/django
 ```

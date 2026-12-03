@@ -25,7 +25,7 @@ Health probes:
 
 ## Runtime model
 
-- Django 6.1.3 on ASGI
+- Django 6.1.4 on ASGI
 - Gunicorn with `uvicorn.workers.UvicornWorker`
 - Async view hot path with shared preloaded cache via copy-on-write
 - OpenTelemetry SDK initialized per worker after fork
@@ -80,9 +80,9 @@ The development server starts on `http://127.0.0.1:8000/hello/reactive`.
 ```powershell
 docker buildx build `
   -f services/python/django/gunicorn/ASGI/Dockerfile `
-  -t django-reactive:6.1.3-python3.13 `
+  -t django-reactive:6.1.4-python3.13 `
   --build-arg PYTHON_VERSION=3.13.18 `
-  --build-arg BUILDKIT_BUILD_NAME=django-reactive:6.1.3-python3.13 `
+  --build-arg BUILDKIT_BUILD_NAME=django-reactive:6.1.4-python3.13 `
   --load `
   services/python/django
 ```
