@@ -1,6 +1,6 @@
 # Pin the scanner by digest; Renovate updates the version and digest together.
 # The nonroot variant matches the version currently published as latest-nonroot.
-FROM semgrep/semgrep:1.187.0-nonroot@sha256:36cd451db16459c30711510295052467d333ad4dd4a6b69bc8d7d7e9e3e9dae7
+FROM semgrep/semgrep:1.188.0-nonroot@sha256:04b2b602cba39cfa1fefc2b860cab08cbed0037ac665cbdeaad4b2da9e0c1368
 # The image's own semgrep user. Keep it numeric: the workflow reads this UID
 # to grant workspace access to this user alone.
 USER 1000:1000
