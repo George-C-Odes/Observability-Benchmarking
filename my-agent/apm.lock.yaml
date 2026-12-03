@@ -1,5 +1,5 @@
 lockfile_version: '4'
-apm_version: 0.39.2
+apm_version: 0.39.4
 manifest_targets:
 - claude
 - codex
@@ -200,7 +200,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:4bfdba8d5e275702b3109333bfd2ca087e3b554093fcaa785379c7ee13c8a77e
+  content_hash: sha256:f7c6324061ab8bde308993e76fd28667d73a04e8f6bccb39314c87e9963c71f6
 - kind: project-relative
   target: claude
   value: .claude/skills/focused-validation
@@ -416,7 +416,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:4bfdba8d5e275702b3109333bfd2ca087e3b554093fcaa785379c7ee13c8a77e
+  content_hash: sha256:f7c6324061ab8bde308993e76fd28667d73a04e8f6bccb39314c87e9963c71f6
 - kind: project-relative
   target: codex
   value: .agents/skills/focused-validation
@@ -804,7 +804,7 @@ local_deployed_files:
 local_deployed_file_hashes:
   .agents/skills/benchmark-integrity/SKILL.md: sha256:96df104eefaa9203401d52ff2b5fe4c9501a97a9ac810a5a0f26776aa06a43e2
   .agents/skills/ci-report-safety/SKILL.md: sha256:fe72f5779a7a2c3e49ca95ed32fdf9ba2d5907a6697f4943260b849e9fdcf3ca
-  .agents/skills/dashboard-web-guidance/SKILL.md: sha256:4bfdba8d5e275702b3109333bfd2ca087e3b554093fcaa785379c7ee13c8a77e
+  .agents/skills/dashboard-web-guidance/SKILL.md: sha256:f7c6324061ab8bde308993e76fd28667d73a04e8f6bccb39314c87e9963c71f6
   .agents/skills/focused-validation/SKILL.md: sha256:bed06e7e0721ed3133f2c96ce180c815ff6f70a2fee3bb073ad82c8d3ef9d0c6
   .claude/agents/repository-reviewer.md: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
   .claude/commands/review-change.md: sha256:ef15ff0be50e1eb9bdabc63365da621c1934b967b7476d3741fe53cf8278cf3a
@@ -813,7 +813,7 @@ local_deployed_file_hashes:
   .claude/rules/repository-contract.md: sha256:b097049d20111893617154fc33a5adb8f4cfe19570ae524a840f722dafc6edc3
   .claude/skills/benchmark-integrity/SKILL.md: sha256:96df104eefaa9203401d52ff2b5fe4c9501a97a9ac810a5a0f26776aa06a43e2
   .claude/skills/ci-report-safety/SKILL.md: sha256:fe72f5779a7a2c3e49ca95ed32fdf9ba2d5907a6697f4943260b849e9fdcf3ca
-  .claude/skills/dashboard-web-guidance/SKILL.md: sha256:4bfdba8d5e275702b3109333bfd2ca087e3b554093fcaa785379c7ee13c8a77e
+  .claude/skills/dashboard-web-guidance/SKILL.md: sha256:f7c6324061ab8bde308993e76fd28667d73a04e8f6bccb39314c87e9963c71f6
   .claude/skills/focused-validation/SKILL.md: sha256:bed06e7e0721ed3133f2c96ce180c815ff6f70a2fee3bb073ad82c8d3ef9d0c6
   .codex/agents/repository-reviewer.toml: sha256:ac43f2cbb21d7f915d142c983c4740534dcb4e3ef6cdd66535feff489f647bcb
   .cursor/agents/repository-reviewer.md: sha256:b949231b0eb00b1ae17436440e8f74f157630dc92b0c03e9cac414b1ed74b1ad
