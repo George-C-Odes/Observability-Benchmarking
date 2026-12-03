@@ -4,8 +4,8 @@
 
 asgiref==3.13.0 \
     --hash=sha256:f9596a2434512686473d50f96ff6207fbba49ae1a785dfac614df4aeb085674d
-cachetools==8.0.3 \
-    --hash=sha256:08bc12eeb7c7ab68abbe2d64d07fd7923ff532e32ff04ae27d22add1c5e8a5f9
+cachetools==8.0.4 \
+    --hash=sha256:848260eb4bd6dd7da26989f087080d8f08a745b1d3a6e1a27f64f0efe11a9a26
 click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
 django==6.1.3 \
