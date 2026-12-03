@@ -78,7 +78,7 @@ This is best when working on the UI itself.
 
 Prereqs:
 
-- Node.js 26.13.1
+- Node.js 26.14.0
 - npm
 
 ```bash
@@ -172,7 +172,7 @@ Some environments terminate long-lived HTTP connections.
 - **Vitest / coverage-v8**: v5.1.2
 - **Oxlint**: v1.96.0
 - **Oxfmt**: v0.81.0
-- **Node.js**: v26.13.1
+- **Node.js**: v26.14.0
 
 ## Configuration
 
@@ -244,7 +244,7 @@ Types/defaults are centralized in `lib/runtimeConfigTypes.ts` to avoid drift bet
 
 ### Prerequisites
 
-- Node.js 26.13.1
+- Node.js 26.14.0
 - npm 12.2.3
 
 ### Local Development
