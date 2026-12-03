@@ -146,8 +146,8 @@ coverage==7.17.0 \
 distlib==0.4.4 \
     --hash=sha256:cf09d55b1e85a89576b036aeb71550bfd68320f3f21761ca329eadadad918638
     # via virtualenv
-django==6.1.3 \
-    --hash=sha256:a0530e3fdac55d34ccc5893c36f6c57d7a7083064f3d414537e51473648b3290
+django==6.1.4 \
+    --hash=sha256:941282c664a01ab88c5d895c53ddcd30bb171df880a8f21cae526823ee6ce57b
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt

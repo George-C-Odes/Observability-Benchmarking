@@ -890,7 +890,7 @@ Testing Framework Versions:
 - Vert.x: 5.2.3
 - Pekko: 1.4.2
 - Go: 1.27.4
-- Django: 6.1.3
+- Django: 6.1.4
 
 ==========================================
 JVM Services - Deployment Tests
