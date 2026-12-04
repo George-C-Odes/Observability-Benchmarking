@@ -26,7 +26,7 @@ gunicorn==27.0.1
     # via -r services/python/django/gunicorn/ASGI/requirements.in
 h11==0.16.0
     # via uvicorn
-opentelemetry-api==1.45.3
+opentelemetry-api==1.46.0
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.in
     #   opentelemetry-distro
@@ -43,9 +43,9 @@ opentelemetry-distro==0.66b3
     # via -r services/python/django/gunicorn/ASGI/requirements.in
 opentelemetry-exporter-otlp-common==0.66b3
     # via opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-common==1.45.3
+opentelemetry-exporter-otlp-proto-common==1.46.0
     # via opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-grpc==1.45.3
+opentelemetry-exporter-otlp-proto-grpc==1.46.0
     # via -r services/python/django/gunicorn/ASGI/requirements.in
 opentelemetry-instrumentation==0.66b3
     # via
@@ -62,11 +62,11 @@ opentelemetry-instrumentation-logging==0.66b3
     # via -r services/python/django/gunicorn/ASGI/requirements.in
 opentelemetry-instrumentation-wsgi==0.66b3
     # via opentelemetry-instrumentation-django
-opentelemetry-proto==1.45.3
+opentelemetry-proto==1.46.0
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-sdk==1.45.3
+opentelemetry-sdk==1.46.0
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.in
     #   opentelemetry-distro
