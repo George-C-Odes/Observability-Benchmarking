@@ -151,8 +151,8 @@ django==6.1.4 \
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
-filelock==4.3.2 \
-    --hash=sha256:02a8801bc6b2a80921bf3d7895c63084d53bae2a3c86783adce5ae2b89a1825b
+filelock==4.3.3 \
+    --hash=sha256:a03c1dac54ffe24bd0e8478b37aa19d8f89186a9ccc90e2acac88ad809deb3b3
     # via
     #   python-discovery
     #   virtualenv
@@ -237,8 +237,8 @@ h11==0.16.0 \
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   uvicorn
-opentelemetry-api==1.45.3 \
-    --hash=sha256:7b9fcabfdfda5167446caa86641f085915fc1eb7ea9cbd23038c861f6a3c02bf
+opentelemetry-api==1.46.0 \
+    --hash=sha256:1f9654bd32d1f7ec00966009ac5c40a8d800d961ab67d73fb835fccb3e206e21
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
@@ -252,30 +252,30 @@ opentelemetry-api==1.45.3 \
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
     #   pyroscope-otel
-opentelemetry-distro==0.66b3 \
-    --hash=sha256:eecdf5a30b0a7ebc74caec89cd363e134f48d67a11098fd9da579e8b7faf6914
+opentelemetry-distro==0.67b0 \
+    --hash=sha256:b11c166473886147143dd6bf5eeccbc059a52f9c87cdc01d105b5a6c663a9746
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
-opentelemetry-exporter-otlp-common==0.66b3 \
-    --hash=sha256:3e0e1880e48b709352b0f902034d8c557ffb3258540f2337fb00e37281fbcac0
-    # via
-    #   -r services/python/django/gunicorn/ASGI/requirements.txt
-    #   -r services/python/django/gunicorn/WSGI/requirements.txt
-    #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-common==1.45.3 \
-    --hash=sha256:6e063da136fe9a1df233eebcb528146c09c887d7e3a17df3c60c68d7d3dca3d3
+opentelemetry-exporter-otlp-common==0.67b0 \
+    --hash=sha256:eaa01bc9d300a49faaf985ac72a33ee0306fe0476c1ab69ebc1662e8faba88b1
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-grpc==1.45.3 \
-    --hash=sha256:636cc0eea9e89e747e555e47a36f5f32e0ed15d331b7e16df4f4e53a197ad378
+opentelemetry-exporter-otlp-proto-common==1.46.0 \
+    --hash=sha256:56976385d34ef41f606f6421e877ece96b9dc1199adee72b7998079637970a93
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
-opentelemetry-instrumentation==0.66b3 \
-    --hash=sha256:fed05fca3f372e28ef6d66e0ae128c33cdd822b6926fd9d6ca2a24948b0d3447
+    #   opentelemetry-exporter-otlp-proto-grpc
+opentelemetry-exporter-otlp-proto-grpc==1.46.0 \
+    --hash=sha256:28d3199fa11134aa9fb6959a85a88f234724ba931b99f3c5b077dc6dc97e6f9d
+    # via
+    #   -r services/python/django/gunicorn/ASGI/requirements.txt
+    #   -r services/python/django/gunicorn/WSGI/requirements.txt
+opentelemetry-instrumentation==0.67b0 \
+    --hash=sha256:e881515a193e1f2bc25c307bd06f48f1cfb7aa165dd1b2199a34c863205958c1
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
@@ -284,34 +284,34 @@ opentelemetry-instrumentation==0.66b3 \
     #   opentelemetry-instrumentation-django
     #   opentelemetry-instrumentation-logging
     #   opentelemetry-instrumentation-wsgi
-opentelemetry-instrumentation-asgi==0.66b3 \
-    --hash=sha256:fdd1a1f84845b4d12114443b05c6e513468ab37f26aa9f16c1cabdcd5057a2a7
+opentelemetry-instrumentation-asgi==0.67b0 \
+    --hash=sha256:5cfec00c2c5fe48fd2c91c6d2cde97d890a15e370c2facce27c948fc355578cb
     # via -r services/python/django/gunicorn/ASGI/requirements.txt
-opentelemetry-instrumentation-django==0.66b3 \
-    --hash=sha256:72556dd195e6d9343bb4b689aabf778112f762b51e9be34aaef5521a56af13a3
+opentelemetry-instrumentation-django==0.67b0 \
+    --hash=sha256:20a1e5a09e817d0d194888ab510d0b5449d61cac6c7a7294985f67dfb2b75bb9
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
-opentelemetry-instrumentation-logging==0.66b3 \
-    --hash=sha256:be774857e9cca1cfa07afbd8310fbf80746b410c4c298e0774d3722cc016b363
+opentelemetry-instrumentation-logging==0.67b0 \
+    --hash=sha256:107ff77b229501e1a6318b3c1ce27c2f4b5909edf54beccdcfaafbd654069038
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
-opentelemetry-instrumentation-wsgi==0.66b3 \
-    --hash=sha256:485907a02836c23163311107544069f0f3aa89805a918670fd6a2f54f7a6996c
+opentelemetry-instrumentation-wsgi==0.67b0 \
+    --hash=sha256:d5270c52c747e2f383c03715e1a2ae891990295358fec6b6690cfff55b116cf3
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
     #   opentelemetry-instrumentation-django
-opentelemetry-proto==1.45.3 \
-    --hash=sha256:2d73eba02afff4d353d07b6c185762cdbf7af8376dd9a6674296e32a9992e6d2
+opentelemetry-proto==1.46.0 \
+    --hash=sha256:c081babc690e2528c6fdb32379776854eafa7802ef01669bae9ae64ee9a0cb81
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-sdk==1.45.3 \
-    --hash=sha256:0d6b4bbcdbc9ef2c1bda5dfcbdd7a57e9a7d2ed36318e31ac7df48bfb46f235d
+opentelemetry-sdk==1.46.0 \
+    --hash=sha256:55fad427f8606371a4fb056d0432a50116c408e4e3d3216457c6c1ee6dfe7e74
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
@@ -319,8 +319,8 @@ opentelemetry-sdk==1.45.3 \
     #   opentelemetry-exporter-otlp-common
     #   opentelemetry-exporter-otlp-proto-grpc
     #   pyroscope-otel
-opentelemetry-semantic-conventions==0.66b3 \
-    --hash=sha256:49efda5c92de23ea4e4b52307ec920eebbcab5b77a1b036321371f5a6f75f005
+opentelemetry-semantic-conventions==0.67b0 \
+    --hash=sha256:cb9706d04687c3db3e86e7eff596a23a11ef7b1f2b9e0f2b6708d8f208021839
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
@@ -330,8 +330,8 @@ opentelemetry-semantic-conventions==0.66b3 \
     #   opentelemetry-instrumentation-logging
     #   opentelemetry-instrumentation-wsgi
     #   opentelemetry-sdk
-opentelemetry-util-http==0.66b3 \
-    --hash=sha256:cc8ac5b422e1f4d999b97818f5c3a7818735a6bc1010c53279cdc2bfd835a62c
+opentelemetry-util-http==0.67b0 \
+    --hash=sha256:eb32912240857d6aaf9ee678ea49312d4ada046806811e716f74ca662e6f5bfc
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
@@ -404,8 +404,8 @@ pyroscope-otel==1.1.0 \
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
-python-discovery==1.9.9 \
-    --hash=sha256:a69460fe821973cbe7586c6ddb6ccf2261debf2c05691b82c5c31a847615c309
+python-discovery==1.9.10 \
+    --hash=sha256:c58a4bdba347a890db32a2d715025aa7445436dddd117614f1199de00a3d04b9
     # via virtualenv
 ruff==0.17.6 \
     --hash=sha256:0692088e6b33455572fb18465e891b443f196e98dc1986825685c77ff6f4c5ac \
