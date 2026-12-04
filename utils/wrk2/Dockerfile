@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # --- Stage 1: Build wrk2 ------------------------------------------------------
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS builder
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS builder
 
 # Toolchain + dependencies for building wrk2
 RUN --mount=type=cache,target=/var/cache/apk \
@@ -50,7 +50,7 @@ RUN --mount=type=cache,target=/wrk2/obj \
     strip wrk
 
 # --- Stage 2: Minimal runtime -------------------------------------------------
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf as runtime
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc as runtime
 
 RUN --mount=type=cache,target=/var/cache/apk \
     apk add --no-cache \
