@@ -457,7 +457,7 @@ test('an invalid blob response stops subsequent uploads and publication', async 
 });
 
 const apmPinPath = 'scripts/apm-version.txt';
-const apmLockPath = 'my-agent/apm.lock.yaml';
+const apmLockPath = 'apm.lock.yaml';
 const refreshedApmLock = 'lockfile_version: \'4\'\napm_version: 0.38.1\ndependencies: []\n';
 
 function apmFixture(t, onWrite = (route) => assert.fail(`Unexpected write: ${route}`)) {
@@ -830,7 +830,7 @@ test('Next.js route allows only its manifests and generated docs/tags, never env
   assert.ok(paths.includes('compose/utils.yml'));
   assert.ok(paths.some((file) => file.startsWith('.run/')));
   assert.ok(paths.includes('utils/nextjs-dash/README.md'));
-  for (const file of ['docs/TESTING.md', 'docs/LINTING_AND_CODE_QUALITY.md', '.github/instructions/copilot-instructions.md']) {
+  for (const file of ['docs/TESTING.md', 'docs/LINTING_AND_CODE_QUALITY.md']) {
     assert.ok(paths.includes(file), file);
   }
   const allowed = new Set(['utils/nextjs-dash/package.json', 'utils/nextjs-dash/package-lock.json', ...paths]);

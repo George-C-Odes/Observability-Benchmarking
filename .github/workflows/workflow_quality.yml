@@ -49,7 +49,7 @@ jobs:
       - name: Audit workflow security
         run: zizmor --offline --min-severity medium .github
       - name: Test workflow and publication contracts
-        run: node --test scripts/ci/github-actions.test.mjs scripts/ci/workflow-policy.test.mjs scripts/ci/dockerfile-policy.test.mjs scripts/ci/codeql-java-reactor.test.mjs scripts/ci/codeql-bundle.test.mjs scripts/ci/download-verified.test.mjs scripts/ci/release-lock.test.mjs scripts/ci/github-release-asset.test.mjs scripts/ci/qodana-cli-asset.test.mjs scripts/ci/golangci-lint-asset.test.mjs scripts/coverage/sonar-coverage.test.mjs scripts/scanners/qodana-project.test.mjs scripts/scanners/qodana-scopes.test.mjs scripts/pages/*.test.mjs scripts/capture-check.test.mjs scripts/scanners/snyk-scan.test.mjs scripts/scanners/snyk-report.test.mjs scripts/scanners/semgrep-report.test.mjs
+        run: node --test scripts/ci/github-actions.test.mjs scripts/ci/workflow-policy.test.mjs scripts/ci/dockerfile-policy.test.mjs scripts/ci/codeql-java-reactor.test.mjs scripts/ci/codeql-bundle.test.mjs scripts/ci/download-verified.test.mjs scripts/ci/release-lock.test.mjs scripts/ci/github-release-asset.test.mjs scripts/ci/qodana-cli-asset.test.mjs scripts/ci/golangci-lint-asset.test.mjs scripts/coverage/sonar-coverage.test.mjs scripts/scanners/qodana-project.test.mjs scripts/scanners/qodana-scopes.test.mjs scripts/pages/*.test.mjs scripts/capture-check.test.mjs scripts/scanners/snyk-scan.test.mjs scripts/scanners/snyk-report.test.mjs scripts/scanners/semgrep-report.test.mjs scripts/agent-hooks/guard-generated.test.mjs
 
   apm:
     name: APM package
@@ -71,8 +71,8 @@ jobs:
             echo '::error file=scripts/apm-version.txt::Expected an exact stable APM version (X.Y.Z).'
             exit 1
           fi
-          if ! grep -xFq "apm_version: $version" my-agent/apm.lock.yaml; then
-            echo '::error file=my-agent/apm.lock.yaml::CLI version differs from the pin. Run python scripts/upgrade-apm.py and commit the generated lockfile.'
+          if ! grep -xFq "apm_version: $version" apm.lock.yaml; then
+            echo '::error file=apm.lock.yaml::CLI version differs from the pin. Run python scripts/upgrade-apm.py and commit the generated lockfile.'
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -82,7 +82,6 @@ jobs:
           setup-only: 'true'
           apm-version: ${{ steps.apm-pin.outputs.version }}
       - name: Validate the agent package
-        working-directory: my-agent
         shell: bash
         run: |
           apm --version
@@ -90,6 +89,14 @@ jobs:
           apm compile --validate
           apm audit --ci --no-policy
           apm pack --dry-run
-          git diff --exit-code -- apm.lock.yaml
+      - name: Require committed agent deployments to match .apm sources
+        shell: bash
+        run: |
+          # Cloud agents read the committed deployments without running APM.
+          if ! git diff --exit-code || [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+            git status --short --untracked-files=all
+            echo '::error::Committed APM deployments are stale. Run python scripts/upgrade-apm.py and commit the result.'
+            exit 1
+          fi
       - name: Test the local upgrade script
         run: python3 -m unittest discover -s scripts -p test_upgrade_apm.py

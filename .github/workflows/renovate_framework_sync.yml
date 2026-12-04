@@ -242,7 +242,7 @@ jobs:
         run: |
           printf '%s\n' "$APM_VERSION" > scripts/apm-version.txt
           python scripts/upgrade-apm.py
-          lockfile=my-agent/apm.lock.yaml
+          lockfile=apm.lock.yaml
           if [[ ! -f "$lockfile" || -L "$lockfile" || $(wc -c < "$lockfile") -gt $((90 * 1024)) ]]; then
             echo '::error::The generated APM lockfile must be a regular file small enough to pass between jobs.'
             exit 1

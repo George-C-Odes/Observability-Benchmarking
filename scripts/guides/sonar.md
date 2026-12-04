@@ -104,7 +104,7 @@ one encoding warning, consistent with the authorized suppression taking effect. 
 runtime security fix; the shared-line trade-off still applies. An
 issue-specific false-positive disposition remains the narrower alternative. See
 [JavaScript inline suppression](https://docs.sonarsource.com/sonarqube-cloud/advanced-setup/languages/javascript-typescript-css)
-and apply the request-safety completion gate in `my-agent/.apm/skills/ci-report-safety/SKILL.md` for future clients.
+and apply the request-safety completion gate in `.apm/skills/ci-report-safety/references/07-http-request-safety.md` for future clients.
 
 ## Sonar test classification
 

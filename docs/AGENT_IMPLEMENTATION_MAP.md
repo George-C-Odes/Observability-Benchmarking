@@ -12,7 +12,7 @@ This repository is a local Docker Compose benchmarking lab for comparing REST im
 | Control plane          | Browser UI plus backend command/orchestration API       | `utils/nextjs-dash`, `utils/orchestrator`                    |
 | Load and observability | wrk2 plus Grafana LGTM, Pyroscope, Alloy                | `utils/wrk2`, `compose`, `config`                            |
 | Docs and reports       | Generated README set, Jekyll site, quality reports      | `README.template.md`, `docs`, `scripts`, `.github/workflows` |
-| Agent configuration    | Repository guidance and portable APM primitives         | `AGENTS.md`, `.github/instructions`, `my-agent/.apm`         |
+| Agent configuration    | Repository guidance and portable APM primitives         | `AGENTS.md`, `.apm`, `docs/AGENT_KIT.md`                     |
 
 The highest-cost mistake for an agent is loading many framework modules when the task only touches one implementation. Use sibling modules as patterns, but inspect only the closest sibling needed.
 
@@ -23,7 +23,7 @@ The highest-cost mistake for an agent is loading many framework modules when the
 | Triage              | 1-3 files     | `AGENTS.md`, task file, nearest README or manifest                                          |
 | Local pattern match | 3-8 files     | Changed file, matching test, one sibling implementation, build config                       |
 | Contract check      | 2-5 files     | Compose/env/workflow/template files that define cross-module behavior                       |
-| Broad reasoning     | On demand     | `docs/TESTING.template.md`, `.github/instructions/copilot-instructions.md`, workflow matrix |
+| Broad reasoning     | On demand     | `docs/TESTING.template.md`, the matching `.apm/instructions/*.instructions.md`, workflow matrix |
 
 Avoid opening every service module unless the change explicitly modifies benchmark parity across all frameworks.
 
@@ -50,7 +50,7 @@ Do not add application layers just to satisfy generic architecture advice. These
 
 Read:
 
-- `docs/ADDING_A_SERVICE.md` or `docs/adding-a-service.md`.
+- `docs/adding-a-service.md` (`docs/ADDING_A_SERVICE.md` is the legacy page).
 - Closest language/framework sibling.
 - `compose/docker-compose.yml`, `compose/.env`, and `config/benchmark-targets.txt`.
 - `README.template.md`, `docs/tools-technologies.template.md`, and `docs/benchmarking.template.md`.
@@ -189,7 +189,7 @@ Read:
 - The exact workflow under `.github/workflows`.
 - Shared report helpers in `scripts/pages/report-helpers.mjs` when HTML report output changes.
 - Specific generator scripts only for the relevant language report.
-- `my-agent/.apm/skills/ci-report-safety/SKILL.md` for workflow context checks, helper trust boundaries, subprocess deadlines, scanner isolation, evidence gates, and alert triage. Use the same recipe for scanner/report scripts even when the workflow itself is unchanged.
+- `.apm/skills/ci-report-safety/SKILL.md` for workflow context checks, helper trust boundaries, subprocess deadlines, scanner isolation, evidence gates, and alert triage. Use the same recipe for scanner/report scripts even when the workflow itself is unchanged.
 - For Django Qodana, read the [scanner guide](../scripts/guides/scanners.md#qodana-python-reports), `scripts/scanners/test_qodana_python.py`, and the environment trust boundary in `docs/SECURITY.md`.
 
 Contracts:
@@ -245,7 +245,7 @@ For scanner/reviewer feedback, read the latest alert and source, reproduce the c
 ### Work on authenticated HTTP/API helpers
 
 Read the changed client, the callers supplying its identifiers/credentials, the matching workflow when present,
-and section 7 of `my-agent/.apm/skills/ci-report-safety/SKILL.md`. Trace external response fields into subsequent
+and `.apm/skills/ci-report-safety/references/07-http-request-safety.md`. Trace external response fields into subsequent
 requests, not just user input into the first request. Use `scripts/versions/renovate-framework-sync.mjs` and its tests as
 a bounded GitHub API example, not a universal client abstraction.
 
@@ -272,27 +272,27 @@ speculative scanner workarounds. See the safety skill for scoped false-positive 
 Read:
 
 - `AGENTS.md` for the compact repository-wide contract.
-- The affected `.github/instructions/*.md` file for Copilot-specific detail.
-- `my-agent/README.md` and `my-agent/apm.yml` before changing portable agent primitives.
+- The affected `.apm/instructions/*.instructions.md` source (deployed for every tool), or `.github/copilot-instructions.md` for Copilot-only repository context.
+- `docs/AGENT_KIT.md` and `apm.yml` before changing portable agent primitives.
 
 Ownership rules:
 
-- Author portable primitives under `my-agent/.apm/`; do not edit `my-agent/apm_modules/`.
-- Treat `my-agent/apm.lock.yaml` as generated dependency state. Regenerate it with APM commands.
+- Author portable primitives under `.apm/`; do not edit `apm_modules/` or deployed copies (`.agents/`, `.claude/{agents,commands,rules,skills}/`, `.cursor/`, `.github/{agents,instructions,prompts}/`, and similar). Commit the regenerated deployments with the source change.
+- Treat `apm.lock.yaml` as generated dependency state. Regenerate it with APM commands.
 - Keep `AGENTS.md` concise. Put task recipes and rationale in this map, and detailed platform rules in scoped instructions.
 - Avoid restating the same rule in prompts and skills; link to the repository contract and specialize the workflow instead.
 
 Validation:
 
 ```bash
-cd my-agent
+python scripts/upgrade-apm.py   # regenerates the lockfile and deployments, then validates
 apm install --frozen
 apm compile --validate
 apm audit --ci --no-policy
 apm pack --dry-run
 ```
 
-Run `python scripts/upgrade-apm.py` from the repository root after changing the pinned CLI or authored primitives. Use `apm lock` after intentional dependency changes, then rerun the full validation sequence. See [the APM guide](../my-agent/README.md#validate) for the matching CI checks.
+Run `python scripts/upgrade-apm.py` from the repository root after changing the pinned CLI or authored primitives. Use `apm lock` after intentional dependency changes, then rerun the full validation sequence. See [the APM guide](../docs/AGENT_KIT.md#validate) for the matching CI checks.
 
 ## Cross-cutting invariants
 
@@ -318,7 +318,7 @@ Use these before broad search:
 | Orchestrator API behavior | `utils/orchestrator/.../resource`, then `application`, then `domain`                             |
 | Quality failure           | Matching workflow, then module build config, then report script if artifact generation failed    |
 | Docs drift                | `scripts/readmes/render-readmes.manifest.json`, template source, generated file header                   |
-| Agent/APM drift           | `my-agent/apm.yml`, `my-agent/.apm`, then generated `my-agent/apm.lock.yaml`                     |
+| Agent/APM drift           | `apm.yml`, `.apm`, then generated `apm.lock.yaml`                     |
 
 ## Recommended PR notes for agents
 
@@ -332,7 +332,7 @@ When opening implementation PRs, include:
 ## Justification for these agent files
 
 - `AGENTS.md` is placed at the repository root because many coding agents discover it automatically before loading heavier docs.
-- The root guide is compact by design: it routes by path, lists non-negotiable contracts, and gives focused validation without duplicating the long Copilot instructions.
+- The root guide is compact by design: it routes by path, lists non-negotiable contracts, and gives focused validation. Per-module conventions are path-scoped instructions that load only when matching files are touched.
 - This deeper map lives in `docs/` so agents can open it only after the task is known, which keeps default context small.
-- The split supports both precision and low token usage: agents get a cheap first-pass index and a structured second-pass map instead of reading `README.md`, `docs/TESTING.md`, and the full Copilot instructions for every task.
+- The split supports both precision and low token usage: agents get a cheap first-pass index and a structured second-pass map instead of reading `README.md`, `docs/TESTING.md`, and every module's conventions for every task.
 - The content favors implementation routing over project marketing, because coding agents need file selection, invariants, and validation commands more than narrative overview.

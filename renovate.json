@@ -49,7 +49,7 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^my-agent\\/\\.apm\\/skills\\/dashboard-web-guidance\\/SKILL\\.md$/"],
+      "managerFilePatterns": ["/^\\.apm\\/skills\\/dashboard-web-guidance\\/SKILL\\.md$/"],
       "matchStrings": ["(?:^|\\r?\\n)npx --yes --ignore-scripts modern-web-guidance@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+) search "],
       "depNameTemplate": "modern-web-guidance",
       "datasourceTemplate": "npm",
@@ -223,7 +223,7 @@
     "data/**",
     "_site/**",
     "docs/_site/**",
-    "my-agent/apm_modules/**"
+    "apm_modules/**"
   ],
   "packageRules": [
     {
@@ -235,16 +235,16 @@
       "addLabels": ["apm-version"],
       "rebaseWhen": "behind-base-branch",
       "automerge": false,
-      "prBodyNotes": ["Framework Version Sync runs `python scripts/upgrade-apm.py` and adds the refreshed `my-agent/apm.lock.yaml` to this PR. Review the lockfile diff and confirm the matching APM release includes the Linux binary used by CI."]
+      "prBodyNotes": ["Framework Version Sync runs `python scripts/upgrade-apm.py` and adds the refreshed `apm.lock.yaml` to this PR. Review the lockfile diff and confirm the matching APM release includes the Linux binary used by CI."]
     },
     {
       "description": "Review the Modern Web Guidance CLI pin together with its upstream skill revision.",
       "matchManagers": ["custom.regex"],
-      "matchFileNames": ["my-agent/.apm/skills/dashboard-web-guidance/SKILL.md"],
+      "matchFileNames": [".apm/skills/dashboard-web-guidance/SKILL.md"],
       "matchPackageNames": ["modern-web-guidance"],
       "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/",
       "automerge": false,
-      "prBodyNotes": ["Review the upstream release, update the skill's link to the matching full commit SHA, and verify search and retrieval with the proposed npm version. Run `python scripts/upgrade-apm.py` from the repository root and commit the reviewed `my-agent/apm.lock.yaml` diff to this PR."]
+      "prBodyNotes": ["Review the upstream release, update the skill's link to the matching full commit SHA, and verify search and retrieval with the proposed npm version. Run `python scripts/upgrade-apm.py` from the repository root and commit the reviewed `apm.lock.yaml` and deployed skill copies (`.agents/skills/`, `.claude/skills/`) to this PR."]
     },
     {
       "description": "Maven distributions follow compose/.env; retain independent wrapper tooling updates.",

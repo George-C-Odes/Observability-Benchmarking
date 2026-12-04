@@ -35,3 +35,20 @@ Makefile text eol=lf
 Dockerfile   text eol=lf
 *.Dockerfile text eol=lf
 *.sql        text eol=lf
+
+# APM deployments: generated from .apm/ by `python scripts/upgrade-apm.py`.
+# Collapsed in PR diffs; review the .apm/ source change instead.
+apm.lock.yaml                   linguist-generated=true
+.agents/**                      linguist-generated=true
+.claude/agents/**               linguist-generated=true
+.claude/commands/**             linguist-generated=true
+.claude/rules/**                linguist-generated=true
+.claude/skills/**               linguist-generated=true
+.codex/agents/**                linguist-generated=true
+.cursor/**                      linguist-generated=true
+.gemini/commands/**             linguist-generated=true
+.github/agents/**               linguist-generated=true
+.github/instructions/**         linguist-generated=true
+.github/prompts/**              linguist-generated=true
+.opencode/**                    linguist-generated=true
+.windsurf/**                    linguist-generated=true

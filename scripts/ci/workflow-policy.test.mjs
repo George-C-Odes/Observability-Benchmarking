@@ -142,6 +142,16 @@ test('PR workflows cancel stale work and support merge queues', () => {
   }
 });
 
+test('shared Claude settings grant no tools to the main-checkout review job', () => {
+  // claude_review.yml runs Claude Code in a main checkout, which loads .claude/settings.json.
+  // Prefix allow rules (node --test, go test -exec, git diff --output) would extend its
+  // --allowedTools set; keep personal allow rules in .claude/settings.local.json.
+  const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
+  assert.deepEqual(Object.keys(settings).filter((key) => key !== '$schema' && key !== 'hooks'), []);
+  const commands = settings.hooks.PreToolUse.flatMap(({ hooks }) => hooks.map(({ command }) => command));
+  assert.deepEqual(commands, ['node "$CLAUDE_PROJECT_DIR/scripts/agent-hooks/guard-generated.mjs"']);
+});
+
 test('Claude review stays label-only, read-only and limited to same-repository PRs', () => {
   const source = workflow('claude_review');
   assert.match(source, /^permissions: \{}$/m);
