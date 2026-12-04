@@ -1466,28 +1466,37 @@ const bumpPin = (content, name, version) => {
   return `${content.slice(0, valueStart)}${version}${content.slice(valueEnd)}`;
 };
 const lockedPin = (content, name) => findPin(content, name).value;
+// Synthetic bumps sit one major above the live pin in every lock, so a real dependency upgrade
+// can never turn them into no-op edits.
+const leadingMajorPattern = /^\d+/;
+const aheadOf = (locks, name, suffix = '.0.0') => {
+  const majors = Object.values(locks).map((content) => Number(leadingMajorPattern.exec(lockedPin(content, name))[0]));
+  return `${Math.max(...majors) + 1}${suffix}`;
+};
 
 test('Python lock relay accepts only released pin-version edits outside the env-managed packages', () => {
   const base = readLocks();
-  const proposed = { [wsgiLock]: bumpPin(base[wsgiLock], 'cachetools', '9.0.0'), [asgiLock]: bumpPin(base[asgiLock], 'cachetools', '9.0.0') };
+  const cachetools = aheadOf(base, 'cachetools');
+  const proposed = { [wsgiLock]: bumpPin(base[wsgiLock], 'cachetools', cachetools), [asgiLock]: bumpPin(base[asgiLock], 'cachetools', cachetools) };
   assert.deepEqual(validatePythonLockChange(base, base), []);
   assert.deepEqual(validatePythonLockChange(base, proposed).map(({ file, packageName, to }) => [file, packageName, to]),
-    [[wsgiLock, 'cachetools', '9.0.0'], [asgiLock, 'cachetools', '9.0.0']]);
-  for (const version of ['0.67b0', '1.2rc1', '2.0.post1']) {
+    [[wsgiLock, 'cachetools', cachetools], [asgiLock, 'cachetools', cachetools]]);
+  for (const suffix of ['.0b0', '.2rc1', '.0.post1']) {
+    const version = aheadOf(base, 'opentelemetry-distro', suffix);
     assert.equal(validatePythonLockChange(base, { ...base, [asgiLock]: bumpPin(base[asgiLock], 'opentelemetry-distro', version) })[0].to, version);
   }
   const crlf = Object.fromEntries(Object.entries(base).map(([file, content]) => [file, content.replaceAll('\n', '\r\n')]));
-  assert.equal(validatePythonLockChange(crlf, { ...crlf, [asgiLock]: bumpPin(crlf[asgiLock], 'cachetools', '9.0.0') })[0].to, '9.0.0');
+  assert.equal(validatePythonLockChange(crlf, { ...crlf, [asgiLock]: bumpPin(crlf[asgiLock], 'cachetools', cachetools) })[0].to, cachetools);
   for (const [content, error] of [
-    [bumpPin(base[asgiLock], 'cachetools', '9.0.0.dev1'), /released package version/],
-    [bumpPin(base[asgiLock], 'cachetools', '9.0.0+local'), /released package version/],
+    [bumpPin(base[asgiLock], 'cachetools', `${cachetools}.dev1`), /released package version/],
+    [bumpPin(base[asgiLock], 'cachetools', `${cachetools}+local`), /released package version/],
     [bumpPin(base[asgiLock], 'cachetools', '--index-url=https://evil.example/'), /released package version/],
-    [bumpPin(base[asgiLock], 'gunicorn', '99.0.0'), /gunicorn is pinned from compose\/\.env/],
-    [bumpPin(base[asgiLock], 'django', '99.0.0'), /django is pinned from compose\/\.env/],
+    [bumpPin(base[asgiLock], 'gunicorn', aheadOf(base, 'gunicorn')), /gunicorn is pinned from compose\/\.env/],
+    [bumpPin(base[asgiLock], 'django', aheadOf(base, 'django')), /django is pinned from compose\/\.env/],
     [`${base[asgiLock]}evil==1.0.0\n`, /only existing pin versions/],
     [`--extra-index-url https://evil.example/\n${base[asgiLock]}`, /only existing pin versions/],
     [base[asgiLock].replace('    # via uvicorn', '    # via evil'), /only existing pin versions/],
-    [`${base[asgiLock]}cachetools==9.0.0\n`, /Duplicate cachetools/],
+    [`${base[asgiLock]}cachetools==${cachetools}\n`, /Duplicate cachetools/],
   ]) assert.throws(() => validatePythonLockChange(base, { ...base, [asgiLock]: content }), error);
   assert.throws(() => validatePythonLockChange(base, { [asgiLock]: base[asgiLock] }), /exactly the Django runtime locks/);
   assert.throws(() => validatePythonLockChange(base, { ...base, 'compose/.env': 'X: 1' }), /exactly the Django runtime locks/);
@@ -1501,7 +1510,8 @@ test('Python lock regeneration reproduces pins with the trusted compiler and fai
     writeFileSync(path.join(workspace, file), content);
   };
   const reset = () => { for (const [file, content] of Object.entries(base)) write(file, content); };
-  const proposed = { ...base, [asgiLock]: bumpPin(base[asgiLock], 'cachetools', '9.0.0') };
+  const cachetools = aheadOf(base, 'cachetools');
+  const proposed = { ...base, [asgiLock]: bumpPin(base[asgiLock], 'cachetools', cachetools) };
   const calls = [];
   const compiler = (output) => (command, args, cwd) => {
     calls.push([command, args, cwd]);
@@ -1513,7 +1523,7 @@ test('Python lock regeneration reproduces pins with the trusted compiler and fai
   const changes = regeneratePythonRuntimeLocks(proposed, { workspace, run: compiler((file) => proposed[file]) });
   assert.deepEqual(changes.map(({ packageName }) => packageName), ['cachetools']);
   assert.deepEqual(calls, [
-    ['python', ['-m', 'piptools', 'compile', '--strip-extras', '--upgrade-package', 'cachetools==9.0.0',
+    ['python', ['-m', 'piptools', 'compile', '--strip-extras', '--upgrade-package', `cachetools==${cachetools}`,
       '--pip-args=--only-binary :all:', `--output-file=${asgiLock}`, asgiLock.replace('requirements.txt', 'requirements.in')], workspace],
     ['bash', ['.github/requirements/update-lock.sh'], workspace],
   ]);
@@ -1524,7 +1534,7 @@ test('Python lock regeneration reproduces pins with the trusted compiler and fai
     /differs from trusted pip-compile regeneration/);
   assert.equal(calls.length, 1, 'update-lock.sh must not run after a mismatch');
 
-  for (const malicious of [bumpPin(base[asgiLock], 'cachetools', '-r/etc/passwd'), bumpPin(base[asgiLock], 'django', '9.9.9'), `${base[asgiLock]}-e .\n`]) {
+  for (const malicious of [bumpPin(base[asgiLock], 'cachetools', '-r/etc/passwd'), bumpPin(base[asgiLock], 'django', aheadOf(base, 'django')), `${base[asgiLock]}-e .\n`]) {
     calls.length = 0;
     reset();
     assert.throws(() => regeneratePythonRuntimeLocks({ ...base, [asgiLock]: malicious }, { workspace, run: compiler(() => assert.fail('compiled')) }));
@@ -1532,10 +1542,10 @@ test('Python lock regeneration reproduces pins with the trusted compiler and fai
   }
   // Stored state cannot choose the comparison base: the trusted checkout supplies it.
   calls.length = 0;
-  write(asgiLock, bumpPin(base[asgiLock], 'cachetools', '0.0.1'));
+  write(asgiLock, bumpPin(base[asgiLock], 'cachetools', cachetools));
   write(wsgiLock, base[wsgiLock]);
   const reverted = regeneratePythonRuntimeLocks(base, { workspace, run: compiler((file) => base[file]) });
-  assert.deepEqual(reverted.map(({ from, to }) => [from, to]), [['0.0.1', lockedPin(base[asgiLock], 'cachetools')]]);
+  assert.deepEqual(reverted.map(({ from, to }) => [from, to]), [[cachetools, lockedPin(base[asgiLock], 'cachetools')]]);
 });
 
 test('committed runtime locks are in the trusted pip-compile output form, so pin-only proposals can match', () => {
@@ -1592,7 +1602,8 @@ function pythonLockFixture(t, onWrite) {
 
 test('Python lock route prepares validated pins for the trusted compiler without writing to the PR', async (t) => {
   const { change, locks, prepare: preparePins, output, stateFile, mock } = pythonLockFixture(t);
-  const proposed = { [wsgiLock]: bumpPin(locks[wsgiLock], 'cachetools', '9.0.0'), [asgiLock]: bumpPin(locks[asgiLock], 'cachetools', '9.0.0') };
+  const cachetools = aheadOf(locks, 'cachetools');
+  const proposed = { [wsgiLock]: bumpPin(locks[wsgiLock], 'cachetools', cachetools), [asgiLock]: bumpPin(locks[asgiLock], 'cachetools', cachetools) };
   for (const file of pythonRuntimeLocks) change(file, proposed[file]);
   await preparePins();
   assert.match(readFileSync(output, 'utf8'), /^changed=true\r?\npython_locks=true/m);
@@ -1618,9 +1629,9 @@ test('Python lock route rejects unrelated files and env-managed pins before stat
   for (const [file, content, error, mode] of [
     ['services/python/django/gunicorn/common/src/evil.py', 'import os', /Unexpected file/],
     ['.github/requirements/update-lock.sh', 'curl evil | sh', /Unexpected file/],
-    [asgiLock, bumpPin(locks[asgiLock], 'gunicorn', '99.0.0'), /pinned from compose\/\.env/],
+    [asgiLock, bumpPin(locks[asgiLock], 'gunicorn', aheadOf(locks, 'gunicorn')), /pinned from compose\/\.env/],
     [asgiLock, `${locks[asgiLock]}--index-url https://evil.example/\n`, /only existing pin versions/],
-    [asgiLock, bumpPin(locks[asgiLock], 'cachetools', '9.0.0'), /unchanged regular file mode/, '120000'],
+    [asgiLock, bumpPin(locks[asgiLock], 'cachetools', aheadOf(locks, 'cachetools')), /unchanged regular file mode/, '120000'],
   ]) {
     change(file, content, mode);
     await assert.rejects(preparePins(), error);
