@@ -196,3 +196,10 @@ vitest-*.json
 /.codeql-java-reactor/
 # Local Checkov reports
 checkov-results/
+
+# APM: dependency cache and pack output. Deployed agent files (.claude/, .agents/,
+# .cursor/, .github/instructions/ ...) are committed so cloud agents can load them.
+apm_modules/
+/build/
+# Personal Claude Code settings; .claude/settings.json is shared.
+.claude/settings.local.json

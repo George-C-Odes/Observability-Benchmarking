@@ -143,7 +143,7 @@ Renovate adds `apm-version` to APM CLI pin updates. The workflow validates the e
 `scripts/apm-version.txt`, runs `python scripts/upgrade-apm.py` from the trusted base checkout with APM lifecycle
 scripts disabled, and verifies the generated lockfile records the new version before committing it to the same PR.
 Generation and publication use separate runners. Publication uses the existing sync token, checks that the PR head
-still matches the generation input, and writes only `my-agent/apm.lock.yaml`. APM CLI updates require manual review.
+still matches the generation input, and writes only `apm.lock.yaml`. APM CLI updates require manual review.
 
 1. Renovate proposes an env update and labels the PR `framework-version`.
 2. **Framework Version Sync** (`renovate_framework_sync.yml`) runs the **trusted base revision's** scripts.

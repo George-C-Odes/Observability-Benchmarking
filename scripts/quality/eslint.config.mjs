@@ -30,6 +30,7 @@ export default [
       'scripts/pages/generate-nextjs-quality-report.mjs',
       'scripts/pages/generate-codeql-report.mjs',
       'scripts/pages/generate-go-quality-report.mjs',
+      'scripts/agent-hooks/guard-generated.mjs',
     ],
     plugins: { sonarjs },
     rules: {

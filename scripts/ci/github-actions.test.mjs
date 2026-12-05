@@ -191,6 +191,23 @@ test('Go quality matrix preserves independent checks and Pages artifact contract
   }
 });
 
+test('Sonar tooling coverage runs every script suite apart from deliberate exclusions', () => {
+  const sonar = readYaml(join(githubDir, 'workflows', 'sonar.yml'));
+  const step = sonar.split('- name: Measure JavaScript tooling coverage\n')[1]?.split('\n      - name: ')[0];
+  assert.ok(step, 'sonar.yml: Measure JavaScript tooling coverage');
+  const folders = /scripts\/\{([\w,-]+)\}\/\*\.test\.mjs/.exec(step)?.[1].split(',') ?? [];
+  // These suites check workflow or built-site policy, or exercise a helper excluded from coverage.
+  const excluded = new Set(['scripts/capture-check.test.mjs', 'scripts/pages/codeql-workflow.test.mjs', 'scripts/pages/docs-security.test.mjs']);
+  const scripts = fileURLToPath(new URL('../', import.meta.url));
+  const suites = readdirSync(scripts, { recursive: true })
+    .map((file) => `scripts/${String(file).replaceAll('\\', '/')}`)
+    .filter((file) => file.endsWith('.test.mjs') && !file.includes('/node_modules/'));
+  const uncovered = suites.filter((file) => !excluded.has(file) && !step.includes(file)
+    && !folders.includes(file.slice('scripts/'.length, file.lastIndexOf('/'))));
+  // A new script folder silently drops its helpers from Sonar's new-code coverage.
+  assert.deepEqual(uncovered, [], 'Add the suite or its folder to the Sonar coverage step');
+});
+
 test('coverage helper consumers trigger on helper changes and CI runs its unit tests', () => {
   for (const [workflow, formats] of [
     ['django_python_coverage', ['python']], ['go_coverage', ['go']],

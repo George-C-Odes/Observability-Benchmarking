@@ -1,0 +1,108 @@
+name: Copilot Setup Steps
+
+# Prepares the Copilot coding agent's environment so it can run the Validate
+# sections in .apm/instructions/. GitHub requires the job name below; the PR
+# trigger tests the setup whenever it changes.
+on:
+  workflow_dispatch:
+  merge_group:
+  pull_request:
+    paths:
+      - '.github/workflows/copilot-setup-steps.yml'
+      - 'scripts/agent-env/**'
+      - 'scripts/ci/install-workflow-tools.sh'
+      - 'scripts/ci/release-lock*.mjs'
+      - '.github/golangci-lint-lock.json'
+      - '.github/actions/download-verified/**'
+      - '.github/actions/cache/**'
+      - '.github/actions/setup-java/**'
+      - '.github/actions/setup-node/**'
+      - '.github/actions/setup-go/**'
+      - '.github/actions/setup-python/**'
+      - '.github/actions/install-python-dependencies/**'
+      - '.github/requirements/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/copilot-setup-steps.yml'
+      - 'scripts/agent-env/**'
+      - 'scripts/ci/install-workflow-tools.sh'
+      - 'scripts/ci/release-lock*.mjs'
+      - '.github/golangci-lint-lock.json'
+      - '.github/actions/download-verified/**'
+      - '.github/actions/cache/**'
+      - '.github/actions/setup-java/**'
+      - '.github/actions/setup-node/**'
+      - '.github/actions/setup-go/**'
+      - '.github/actions/setup-python/**'
+      - '.github/actions/install-python-dependencies/**'
+      - '.github/requirements/**'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: ./.github/actions/setup-java
+        with:
+          cache: maven
+          cache-dependency-path: '**/pom.xml'
+
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version-file: services/go/simple/go.mod
+          cache-dependency-path: |
+            services/go/simple/go.sum
+            services/go/enhanced/go.sum
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+
+      - name: Install pinned workflow validators
+        run: bash scripts/ci/install-workflow-tools.sh
+
+      # Version, digest and asset ID come from .github/golangci-lint-lock.json.
+      - name: Read golangci-lint pin
+        id: lint_pin
+        run: node scripts/ci/release-lock.mjs golangci-lint
+
+      - name: Download golangci-lint
+        timeout-minutes: 6
+        uses: ./.github/actions/download-verified
+        with:
+          url: ${{ steps.lint_pin.outputs.url }}
+          fallback-url: ${{ steps.lint_pin.outputs.fallback_url }}
+          sha256: ${{ steps.lint_pin.outputs.sha256 }}
+          output: ${{ runner.temp }}/golangci-lint.tar.gz
+          max-time: '60'
+
+      - name: Extract golangci-lint
+        env:
+          GOLANGCI_LINT_VERSION: ${{ steps.lint_pin.outputs.version }}
+        run: |
+          archive="golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64"
+          mkdir -p "$RUNNER_TEMP/golangci-lint"
+          tar -xzf "$RUNNER_TEMP/golangci-lint.tar.gz" -C "$RUNNER_TEMP/golangci-lint" --strip-components=1 "$archive/golangci-lint"
+          chmod +x "$RUNNER_TEMP/golangci-lint/golangci-lint"
+          echo "$RUNNER_TEMP/golangci-lint" >> "$GITHUB_PATH"
+
+      - name: Install locked project dependencies
+        run: bash scripts/agent-env/setup.sh
