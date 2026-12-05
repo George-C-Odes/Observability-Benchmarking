@@ -8,14 +8,10 @@ targets:
   - codex
   - copilot
   - cursor
-  - gemini
-  - opencode
-  - windsurf
   - antigravity
 dependencies:
   apm:
     - github/awesome-copilot/skills/github-actions-hardening#7b1ebe6333397841ca918dec904d24d4695fe953
-    - github/awesome-copilot/skills/security-review#7b1ebe6333397841ca918dec904d24d4695fe953
   mcp: []
 includes: auto
 scripts: {}

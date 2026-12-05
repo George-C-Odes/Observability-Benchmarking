@@ -143,13 +143,31 @@ test('PR workflows cancel stale work and support merge queues', () => {
 });
 
 test('shared Claude settings grant no tools to the main-checkout review job', () => {
-  // claude_review.yml runs Claude Code in a main checkout, which loads .claude/settings.json.
+  // claude_review.yml reviews the PR head, but claude-code-action restores .claude/ from main
+  // before Claude Code starts, so main's .claude/settings.json applies to the review job.
   // Prefix allow rules (node --test, go test -exec, git diff --output) would extend its
   // --allowedTools set; keep personal allow rules in .claude/settings.local.json.
   const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
   assert.deepEqual(Object.keys(settings).filter((key) => key !== '$schema' && key !== 'hooks'), []);
   const commands = settings.hooks.PreToolUse.flatMap(({ hooks }) => hooks.map(({ command }) => command));
   assert.deepEqual(commands, ['node "$CLAUDE_PROJECT_DIR/scripts/agent-hooks/guard-generated.mjs"']);
+});
+
+test('cloud agent environments share one read-only, lockfile-only setup script', () => {
+  const setup = 'bash scripts/agent-env/setup.sh';
+  const copilot = workflow('copilot-setup-steps');
+  // GitHub only runs a job with this exact name before the Copilot coding agent starts.
+  assert.match(copilot, /^jobs:\n {2}copilot-setup-steps:\n/m);
+  assert.match(copilot, /^permissions: \{}$/m);
+  assert.match(copilot, /^ {4}permissions:\n {6}contents: read\n {4}\S/m);
+  assert.doesNotMatch(copilot, /secrets\.|id-token|write\b/);
+  assert.ok(copilot.trimEnd().endsWith(`run: ${setup}`), 'Dependency install runs last, after the CI toolchain actions');
+  const cursor = JSON.parse(readFileSync(join(root, '.cursor/environment.json'), 'utf8'));
+  assert.equal(cursor.install, setup);
+  const script = readFileSync(join(root, 'scripts/agent-env/setup.sh'), 'utf8');
+  for (const [command] of script.matchAll(/^\s*npm (?:ci|install)\b.*$/gm)) assert.match(command, /--ignore-scripts/, command);
+  assert.doesNotMatch(script, /pip install|\bcurl\b|\bwget\b/, 'Install Python packages through the hash-locked CI installer');
+  assert.match(script, /bash \.github\/actions\/install-python-dependencies\/install\.sh/);
 });
 
 test('Claude review stays label-only, read-only and limited to same-repository PRs', () => {
@@ -174,7 +192,9 @@ test('Claude review stays label-only, read-only and limited to same-repository P
   assert.match(review, /--model claude-opus-5-5\n +--permission-mode default\n/);
   assert.match(review, /--add-dir \$\{\{ runner\.temp }}\/claude-review\n/);
   // git diff/log/show accept --output, which writes arbitrary runner files.
-  assert.match(review, /--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash\(gh pr diff:\*\),Bash\(gh pr view:\*\)"\n/);
+  assert.match(review, /--allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash\(gh pr diff:\*\),Bash\(gh pr view:\*\)"\n/);
+  // The action checks out the PR head; full files let the reviewer trace callers beyond the diff.
+  assert.match(review, /Use Read, Grep and Glob to read each\n +changed file in full/);
   assert.match(review, /--disallowedTools "Edit,MultiEdit,Write,NotebookEdit,Bash\(git add:\*\),Bash\(git rm:\*\),Bash\(git commit:\*\),Bash\(git push:\*\)"/);
   // The action's built-in prompt suggests git diff; steer Claude to the allowed command.
   assert.match(review, /Get the diff with `gh pr diff /);

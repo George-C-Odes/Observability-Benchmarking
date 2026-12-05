@@ -20,13 +20,12 @@ const apmDeploymentPrefixes = [
   '.claude/rules/',
   '.claude/skills/',
   '.codex/agents/',
-  '.cursor/',
-  '.gemini/commands/',
+  '.cursor/agents/',
+  '.cursor/commands/',
+  '.cursor/rules/',
   '.github/agents/',
   '.github/instructions/',
   '.github/prompts/',
-  '.opencode/',
-  '.windsurf/',
   'apm_modules/',
 ];
 

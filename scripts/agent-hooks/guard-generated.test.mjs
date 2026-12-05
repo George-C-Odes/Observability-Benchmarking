@@ -28,7 +28,7 @@ test('APM deployments and the lockfile are blocked; sources and shared settings 
   for (const file of ['.claude/skills/x/SKILL.md', '.agents/rules/x.md', '.cursor/rules/x.mdc', '.github/instructions/x.instructions.md', 'apm.lock.yaml', 'docs/_site/index.html']) {
     assert.ok(generatedReason(file, outputs), file);
   }
-  for (const file of ['.apm/skills/x/SKILL.md', '.claude/settings.json', '.github/copilot-instructions.md', '.github/workflows/x.yml', 'AGENTS.md', 'apm.yml']) {
+  for (const file of ['.apm/skills/x/SKILL.md', '.claude/settings.json', '.cursor/environment.json', '.github/copilot-instructions.md', '.github/workflows/x.yml', '.github/workflows/copilot-setup-steps.yml', 'AGENTS.md', 'apm.yml']) {
     assert.equal(generatedReason(file, outputs), undefined, file);
   }
 });

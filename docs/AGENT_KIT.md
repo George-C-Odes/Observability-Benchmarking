@@ -6,15 +6,27 @@ The repository root is a Microsoft Agent Package Manager (APM) project: `apm.yml
 
 | Tool | Always loaded | Path-scoped rules | Skills | Other |
 |------|---------------|-------------------|--------|-------|
-| Claude Code | `AGENTS.md` | `.claude/rules/` | `.claude/skills/` | `.claude/agents/`, `.claude/commands/`, shared `.claude/settings.json` (generated-file hook only; keep permission allow rules in your untracked `.claude/settings.local.json`, because the main-checkout review workflow loads the shared file) |
+| Claude Code | `AGENTS.md` | `.claude/rules/` | `.claude/skills/` | `.claude/agents/`, `.claude/commands/`, shared `.claude/settings.json` (generated-file hook only; keep permission allow rules in your untracked `.claude/settings.local.json`, because the review workflow loads main's copy of the shared file) |
 | Codex | `AGENTS.md` | — (routed from `AGENTS.md`) | `.agents/skills/` | `.codex/agents/` |
 | GitHub Copilot | `.github/copilot-instructions.md`, `AGENTS.md` | `.github/instructions/` | `.agents/skills/` | `.github/agents/`, `.github/prompts/` |
 | Cursor | `AGENTS.md` | `.cursor/rules/` | `.agents/skills/` | `.cursor/agents/`, `.cursor/commands/` |
 | Antigravity | `AGENTS.md` | `.agents/rules/` | `.agents/skills/` | — |
-| Gemini CLI | `AGENTS.md` via `.gemini/settings.json` | — | — | `.gemini/commands/` |
-| OpenCode, Windsurf | `AGENTS.md` | `.windsurf/rules/` | — | `.opencode/`, `.windsurf/workflows/` |
 
-Everything in the rules, skills, agents, commands, and prompts columns is generated from `.apm/`. `AGENTS.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, and `.gemini/settings.json` are hand-authored. The deployments are committed because cloud agents (Copilot coding agent, Codex cloud, Cursor background agents, `claude-code-action`) read the checkout without running APM.
+Other tools that read `AGENTS.md` get the router and contracts without deployments. To support one fully, add its APM target to `apm.yml` and run the upgrade script; unused targets are left out because every deployment is a committed copy to keep in sync.
+
+Everything in the rules, skills, agents, commands, and prompts columns is generated from `.apm/`. `AGENTS.md`, `.github/copilot-instructions.md`, `.claude/settings.json`, and `.cursor/environment.json` are hand-authored. The deployments are committed because cloud agents (Copilot coding agent, Codex cloud, Cursor background agents, `claude-code-action`) read the checkout without running APM.
+
+## Cloud agent environments
+
+`scripts/agent-env/setup.sh` prepares a cloud agent's checkout to run the **Validate** sections: it installs the locked npm, Go, and Python dependencies (no npm lifecycle scripts, hash-locked wheels only) and ends with a list of toolchains it could not find, which the agent reports as skipped checks.
+
+| Agent | Where the script runs |
+|-------|-----------------------|
+| Copilot coding agent | `.github/workflows/copilot-setup-steps.yml`, after the shared CI toolchain actions |
+| Cursor cloud agents | `install` in `.cursor/environment.json` |
+| Codex cloud, Claude Code on the web | The environment's setup script, configured in each service's settings: `bash scripts/agent-env/setup.sh` |
+
+Only the Copilot workflow installs pinned toolchains; elsewhere the host image decides, and the script reports any version that differs from `compose/.env`.
 
 Local upgrades and the **APM package** CI job share the reviewed CLI pin in [`scripts/apm-version.txt`](../scripts/apm-version.txt).
 
@@ -30,7 +42,8 @@ Each fact has exactly one owner. Other files may name a rule in a clause and poi
 | Procedures (review, validation choice, parity check, CI safety) | `.apm/skills/<name>/` | On demand |
 | Recipes spanning modules, and their focused suites | `docs/AGENT_IMPLEMENTATION_MAP.md` | On demand |
 | Helper-to-check mapping for `scripts/` | `scripts/README.md` | On demand |
-| APM workflow, tool discovery, this table | `docs/AGENT_KIT.md` | On demand |
+| Pull request description sections | `.github/pull_request_template.md` | When a PR is opened |
+| APM workflow, tool discovery, cloud environments, this table | `docs/AGENT_KIT.md` | On demand |
 
 `.github/copilot-instructions.md` is the one deliberate exception: Copilot code review reads only that file and `.github/instructions/`, so it carries a short review-focused summary of the contracts. Keep it short (a 4,000-character budget, which also fits the limit Copilot code review is reported to apply) and free of module commands.
 
@@ -39,6 +52,7 @@ Each fact has exactly one owner. Other files may name a rule in a clause and poi
 - each module's validation commands appear only in its owning instruction file, and still appear there;
 - no two authored guidance files share long verbatim passages;
 - every repository path named in authored guidance exists;
+- every npm script named in authored guidance exists in its package;
 - `.github/copilot-instructions.md` stays under its size budget.
 
 ## Upgrade and refresh
@@ -81,10 +95,9 @@ Never edit `apm_modules/` or a deployed copy. Edit `.apm/`, run `python scripts/
 
 ## Curated dependencies
 
-The package installs only these skills from the MIT-licensed `github/awesome-copilot` catalog:
+The package installs one skill from the MIT-licensed `github/awesome-copilot` catalog: `github-actions-hardening`, for workflow trust boundaries, expression injection, token permissions, and action pinning.
 
-- `github-actions-hardening` for workflow trust boundaries, expression injection, token permissions, and action pinning.
-- `security-review` for cross-language dependency, secret, injection, authentication, and data-flow review.
+The catalog's `security-review` skill was removed: its name hid Claude Code's built-in `/security-review` command, and `change-review`, `ci-report-safety`, and the CodeQL, Semgrep, and Snyk scans already cover its scope.
 
 The catalog is pinned to an audited full commit SHA in `apm.yml`; `apm.lock.yaml` records file hashes. Review upstream changes before moving the pin. Generic Docker, framework, and browser-testing skills are intentionally excluded where they duplicate or conflict with repository-specific guidance.
 
@@ -125,7 +138,6 @@ To evaluate an upstream skill update, inspect the available refs and use `apm in
 ```powershell
 apm view github/awesome-copilot versions
 apm install github/awesome-copilot/skills/github-actions-hardening#<commit> --dry-run
-apm install github/awesome-copilot/skills/security-review#<commit> --dry-run
 ```
 
 Use an explicit target to preview placement without writing files:

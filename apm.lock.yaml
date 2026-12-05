@@ -6,9 +6,6 @@ manifest_targets:
 - codex
 - copilot
 - cursor
-- gemini
-- opencode
-- windsurf
 dependencies:
 - repo_url: github/awesome-copilot
   name: github-actions-hardening
@@ -52,52 +49,6 @@ dependencies:
     .claude/skills/github-actions-hardening/references/supply-chain.md: sha256:f66f613dbd732ce87c1e76b88208efde8feae3ffe5a3ab405cde4ce3df66f605
     .claude/skills/github-actions-hardening/references/triggers-and-privilege.md: sha256:465f3f76517e9f5374a73e30f46cb47e1fe62ce9fd81f782808a3abbb2df2756
   content_hash: sha256:3817e093448449ff892872ee170d5aa811be37cfc88142c45d9a1ce54f1929e1
-  carried_licenses:
-  - path: LICENSE
-    source: LICENSE
-    hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
-- repo_url: github/awesome-copilot
-  name: security-review
-  host: github.com
-  resolved_commit: 7b1ebe6333397841ca918dec904d24d4695fe953
-  resolved_ref: 7b1ebe6333397841ca918dec904d24d4695fe953
-  version: unknown
-  virtual_path: skills/security-review
-  is_virtual: true
-  package_type: claude_skill
-  deployed_files:
-  - .agents/skills/security-review
-  - .agents/skills/security-review/LICENSE
-  - .agents/skills/security-review/SKILL.md
-  - .agents/skills/security-review/references/language-patterns.md
-  - .agents/skills/security-review/references/report-format.md
-  - .agents/skills/security-review/references/secret-patterns.md
-  - .agents/skills/security-review/references/vuln-categories.md
-  - .agents/skills/security-review/references/vulnerable-packages.md
-  - .claude/skills/security-review
-  - .claude/skills/security-review/LICENSE
-  - .claude/skills/security-review/SKILL.md
-  - .claude/skills/security-review/references/language-patterns.md
-  - .claude/skills/security-review/references/report-format.md
-  - .claude/skills/security-review/references/secret-patterns.md
-  - .claude/skills/security-review/references/vuln-categories.md
-  - .claude/skills/security-review/references/vulnerable-packages.md
-  deployed_file_hashes:
-    .agents/skills/security-review/LICENSE: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
-    .agents/skills/security-review/SKILL.md: sha256:002392d88637b89e4cbc409a0531834970937f3b57c0b448a17e04b5ca6d356c
-    .agents/skills/security-review/references/language-patterns.md: sha256:ddfbcbb68b9d605789c85a168a274219f0ad86f5fc76b46b5332eb42f0c042b3
-    .agents/skills/security-review/references/report-format.md: sha256:688ef9f2862303527314eb17a090a72d512b907a685f5d1f122d6ebd5ae66db1
-    .agents/skills/security-review/references/secret-patterns.md: sha256:38f84f60021490d785f33fc70f2ce784888d2a751781a881372e6862e7e11288
-    .agents/skills/security-review/references/vuln-categories.md: sha256:d06159479bd92b9dcf3a2842e09f7712f1fd297c0bc9792fe20bc3cb69188df5
-    .agents/skills/security-review/references/vulnerable-packages.md: sha256:8693a6a258bad18a8a1d0925bc1eae9c744071ff37a36b8f1da83adca93608af
-    .claude/skills/security-review/LICENSE: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
-    .claude/skills/security-review/SKILL.md: sha256:002392d88637b89e4cbc409a0531834970937f3b57c0b448a17e04b5ca6d356c
-    .claude/skills/security-review/references/language-patterns.md: sha256:ddfbcbb68b9d605789c85a168a274219f0ad86f5fc76b46b5332eb42f0c042b3
-    .claude/skills/security-review/references/report-format.md: sha256:688ef9f2862303527314eb17a090a72d512b907a685f5d1f122d6ebd5ae66db1
-    .claude/skills/security-review/references/secret-patterns.md: sha256:38f84f60021490d785f33fc70f2ce784888d2a751781a881372e6862e7e11288
-    .claude/skills/security-review/references/vuln-categories.md: sha256:d06159479bd92b9dcf3a2842e09f7712f1fd297c0bc9792fe20bc3cb69188df5
-    .claude/skills/security-review/references/vulnerable-packages.md: sha256:8693a6a258bad18a8a1d0925bc1eae9c744071ff37a36b8f1da83adca93608af
-  content_hash: sha256:ef21be383ea53d84c0c9a663cfa299328c935aa30b996b69d5f9b955fb54d7aa
   carried_licenses:
   - path: LICENSE
     source: LICENSE
@@ -228,7 +179,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:b839bd89cc6ac7e3494f144c935045f096758f45b007c766e7f5e88f5ea1e85c
+  content_hash: sha256:6ad6f2fa642883b0efe10280682203aaaecad60b736ae479293efce7c2dca07b
 - kind: project-relative
   target: antigravity
   value: .agents/skills/ci-report-safety
@@ -455,78 +406,6 @@ deployments:
   active_owner: github/awesome-copilot/skills/github-actions-hardening
   content_hash: sha256:465f3f76517e9f5374a73e30f46cb47e1fe62ce9fd81f782808a3abbb2df2756
 - kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: null
-- kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review/LICENSE
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
-- kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:002392d88637b89e4cbc409a0531834970937f3b57c0b448a17e04b5ca6d356c
-- kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review/references/language-patterns.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:ddfbcbb68b9d605789c85a168a274219f0ad86f5fc76b46b5332eb42f0c042b3
-- kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review/references/report-format.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:688ef9f2862303527314eb17a090a72d512b907a685f5d1f122d6ebd5ae66db1
-- kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review/references/secret-patterns.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:38f84f60021490d785f33fc70f2ce784888d2a751781a881372e6862e7e11288
-- kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review/references/vuln-categories.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:d06159479bd92b9dcf3a2842e09f7712f1fd297c0bc9792fe20bc3cb69188df5
-- kind: project-relative
-  target: antigravity
-  value: .agents/skills/security-review/references/vulnerable-packages.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:8693a6a258bad18a8a1d0925bc1eae9c744071ff37a36b8f1da83adca93608af
-- kind: project-relative
   target: claude
   value: .claude/agents/repository-reviewer.md
   runtime: null
@@ -678,7 +557,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:b839bd89cc6ac7e3494f144c935045f096758f45b007c766e7f5e88f5ea1e85c
+  content_hash: sha256:6ad6f2fa642883b0efe10280682203aaaecad60b736ae479293efce7c2dca07b
 - kind: project-relative
   target: claude
   value: .claude/skills/ci-report-safety
@@ -904,78 +783,6 @@ deployments:
   - github/awesome-copilot/skills/github-actions-hardening
   active_owner: github/awesome-copilot/skills/github-actions-hardening
   content_hash: sha256:465f3f76517e9f5374a73e30f46cb47e1fe62ce9fd81f782808a3abbb2df2756
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review/LICENSE
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:002392d88637b89e4cbc409a0531834970937f3b57c0b448a17e04b5ca6d356c
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review/references/language-patterns.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:ddfbcbb68b9d605789c85a168a274219f0ad86f5fc76b46b5332eb42f0c042b3
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review/references/report-format.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:688ef9f2862303527314eb17a090a72d512b907a685f5d1f122d6ebd5ae66db1
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review/references/secret-patterns.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:38f84f60021490d785f33fc70f2ce784888d2a751781a881372e6862e7e11288
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review/references/vuln-categories.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:d06159479bd92b9dcf3a2842e09f7712f1fd297c0bc9792fe20bc3cb69188df5
-- kind: project-relative
-  target: claude
-  value: .claude/skills/security-review/references/vulnerable-packages.md
-  runtime: null
-  scope: project
-  owners:
-  - github/awesome-copilot/skills/security-review
-  active_owner: github/awesome-copilot/skills/security-review
-  content_hash: sha256:8693a6a258bad18a8a1d0925bc1eae9c744071ff37a36b8f1da83adca93608af
 - kind: project-relative
   target: codex
   value: .codex/agents/repository-reviewer.toml
@@ -1219,159 +1026,6 @@ deployments:
   - .
   active_owner: .
   content_hash: sha256:7f602aa37eddc7a774aa18d83d6b27d79c58be40ee452e84bbebb2cb892242f6
-- kind: project-relative
-  target: gemini
-  value: .gemini/commands/review-change.toml
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:23dd41cc19825034291adda6fb2752d8edf0a5a091bc14d7e067fdb094e64600
-- kind: project-relative
-  target: gemini
-  value: .gemini/commands/validate-change.toml
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:49ffc611fd71ab29dd5390280b10076515f24cf31cb579140c3526779c8d5dd4
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/repository-reviewer.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
-- kind: project-relative
-  target: opencode
-  value: .opencode/commands/review-change.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
-- kind: project-relative
-  target: opencode
-  value: .opencode/commands/validate-change.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/benchmark-services.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:1db20f044e43c3be41ff27fb0cbff8a75122877286b5e1547a91c158a1af5df4
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/containers.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:50ed055159077984096120173af4110630bfdd3b447226a0c6aa80ede70e0c91
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/dashboard-ui.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:09859d14e52a90b6284cd3d07cfceb84b11de6a2d050ebb05eb685850f9c3e08
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/django-services.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:91604a6310c161092ae858907e101037a72076cad1c0dfd3335ed24be1d89302
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/go-services.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:1258e496314d70d908bccb990270d72e125d7ae0e72fbfb41e1d2b7cabf23be6
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/java-services.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:d7916a99ee591070e7da38872941adb5fde810556ec733e31cbb99be0f1764bf
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/nextjs-dash.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:6b3b9114572774caff703b8c33c20c200343fe65242fdcd71395d3b108c35e61
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/orchestrator.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/scripts.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:ebf69045de24fd3a07daa076659152fea4cbd6a96d8e5db03b5f476ba0d3065a
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/rules/workflows.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:77e0c260d8b342e54923e4d77846261083ba440de0173c37c22cf181ed93ac3d
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/workflows/review-change.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
-- kind: project-relative
-  target: windsurf
-  value: .windsurf/workflows/validate-change.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
 local_deployed_files:
 - .agents/rules/benchmark-services.md
 - .agents/rules/containers.md
@@ -1452,8 +1106,6 @@ local_deployed_files:
 - .cursor/rules/orchestrator.mdc
 - .cursor/rules/scripts.mdc
 - .cursor/rules/workflows.mdc
-- .gemini/commands/review-change.toml
-- .gemini/commands/validate-change.toml
 - .github/agents/repository-reviewer.agent.md
 - .github/instructions/benchmark-services.instructions.md
 - .github/instructions/containers.instructions.md
@@ -1467,21 +1119,6 @@ local_deployed_files:
 - .github/instructions/workflows.instructions.md
 - .github/prompts/review-change.prompt.md
 - .github/prompts/validate-change.prompt.md
-- .opencode/agents/repository-reviewer.md
-- .opencode/commands/review-change.md
-- .opencode/commands/validate-change.md
-- .windsurf/rules/benchmark-services.md
-- .windsurf/rules/containers.md
-- .windsurf/rules/dashboard-ui.md
-- .windsurf/rules/django-services.md
-- .windsurf/rules/go-services.md
-- .windsurf/rules/java-services.md
-- .windsurf/rules/nextjs-dash.md
-- .windsurf/rules/orchestrator.md
-- .windsurf/rules/scripts.md
-- .windsurf/rules/workflows.md
-- .windsurf/workflows/review-change.md
-- .windsurf/workflows/validate-change.md
 local_deployed_file_hashes:
   .agents/rules/benchmark-services.md: sha256:f82f1e19bb2314c292501c3b52df52e32db78fe13f00f81beb618d7362db28ab
   .agents/rules/containers.md: sha256:75a7ac33a8c042cb2153ac61f5268f5b442f705587a52672a43ce74168705a34
@@ -1494,7 +1131,7 @@ local_deployed_file_hashes:
   .agents/rules/scripts.md: sha256:ebf69045de24fd3a07daa076659152fea4cbd6a96d8e5db03b5f476ba0d3065a
   .agents/rules/workflows.md: sha256:fd95a985dd2d6ba0cc03692a76e65a639568665dd6d348bd0e51d506519a8b49
   .agents/skills/benchmark-integrity/SKILL.md: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
-  .agents/skills/change-review/SKILL.md: sha256:b839bd89cc6ac7e3494f144c935045f096758f45b007c766e7f5e88f5ea1e85c
+  .agents/skills/change-review/SKILL.md: sha256:6ad6f2fa642883b0efe10280682203aaaecad60b736ae479293efce7c2dca07b
   .agents/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .agents/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5
   .agents/skills/ci-report-safety/references/02-command-and-path-safety.md: sha256:c4998cf46f05d242e201b9e1e0a148ffb8ea03bcb00fbdbf4e2b96d2de5d3e91
@@ -1523,7 +1160,7 @@ local_deployed_file_hashes:
   .claude/rules/scripts.md: sha256:20519073036204088e0e323c8945abbd8543d11aae53548fa44301d3bc7ba6b8
   .claude/rules/workflows.md: sha256:5df3c3675c7be74443173290dc0a42645dd2c67f66c9fffc83219f5b83f5fbfb
   .claude/skills/benchmark-integrity/SKILL.md: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
-  .claude/skills/change-review/SKILL.md: sha256:b839bd89cc6ac7e3494f144c935045f096758f45b007c766e7f5e88f5ea1e85c
+  .claude/skills/change-review/SKILL.md: sha256:6ad6f2fa642883b0efe10280682203aaaecad60b736ae479293efce7c2dca07b
   .claude/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .claude/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5
   .claude/skills/ci-report-safety/references/02-command-and-path-safety.md: sha256:c4998cf46f05d242e201b9e1e0a148ffb8ea03bcb00fbdbf4e2b96d2de5d3e91
@@ -1552,8 +1189,6 @@ local_deployed_file_hashes:
   .cursor/rules/orchestrator.mdc: sha256:0c53dc70c8d01ab60e85323b399e0f2f5b5c83e44033772182dc4f03ee0d5f56
   .cursor/rules/scripts.mdc: sha256:b63497568ee184eac79d96f36d1594d8c3a3a5601d1b509ba71c207d49ce85b2
   .cursor/rules/workflows.mdc: sha256:7f602aa37eddc7a774aa18d83d6b27d79c58be40ee452e84bbebb2cb892242f6
-  .gemini/commands/review-change.toml: sha256:23dd41cc19825034291adda6fb2752d8edf0a5a091bc14d7e067fdb094e64600
-  .gemini/commands/validate-change.toml: sha256:49ffc611fd71ab29dd5390280b10076515f24cf31cb579140c3526779c8d5dd4
   .github/agents/repository-reviewer.agent.md: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
   .github/instructions/benchmark-services.instructions.md: sha256:eecfe34cdaab4766412b5a8358cd0293cac72d42b7c206428334f095f419d6f5
   .github/instructions/containers.instructions.md: sha256:247a7a8e15cddf19530da702d83bffe65256aee18643e7cbbdbf06cdaa2cd554
@@ -1567,18 +1202,3 @@ local_deployed_file_hashes:
   .github/instructions/workflows.instructions.md: sha256:3632861c9b01b69354a1ca4f97bda94665459f39af33a11fda98d29dbe929d1d
   .github/prompts/review-change.prompt.md: sha256:3cf45b6626bbf9e53ae00281deef6bd790840c411220bbc7e6796696571786c2
   .github/prompts/validate-change.prompt.md: sha256:057bfb7cf15608a921e29ccc99ee5f12615e8305da40168e730aee22a6ffbba4
-  .opencode/agents/repository-reviewer.md: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
-  .opencode/commands/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
-  .opencode/commands/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
-  .windsurf/rules/benchmark-services.md: sha256:1db20f044e43c3be41ff27fb0cbff8a75122877286b5e1547a91c158a1af5df4
-  .windsurf/rules/containers.md: sha256:50ed055159077984096120173af4110630bfdd3b447226a0c6aa80ede70e0c91
-  .windsurf/rules/dashboard-ui.md: sha256:09859d14e52a90b6284cd3d07cfceb84b11de6a2d050ebb05eb685850f9c3e08
-  .windsurf/rules/django-services.md: sha256:91604a6310c161092ae858907e101037a72076cad1c0dfd3335ed24be1d89302
-  .windsurf/rules/go-services.md: sha256:1258e496314d70d908bccb990270d72e125d7ae0e72fbfb41e1d2b7cabf23be6
-  .windsurf/rules/java-services.md: sha256:d7916a99ee591070e7da38872941adb5fde810556ec733e31cbb99be0f1764bf
-  .windsurf/rules/nextjs-dash.md: sha256:6b3b9114572774caff703b8c33c20c200343fe65242fdcd71395d3b108c35e61
-  .windsurf/rules/orchestrator.md: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
-  .windsurf/rules/scripts.md: sha256:ebf69045de24fd3a07daa076659152fea4cbd6a96d8e5db03b5f476ba0d3065a
-  .windsurf/rules/workflows.md: sha256:77e0c260d8b342e54923e4d77846261083ba440de0173c37c22cf181ed93ac3d
-  .windsurf/workflows/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
-  .windsurf/workflows/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10

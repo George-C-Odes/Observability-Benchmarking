@@ -101,6 +101,26 @@ test('every repository path named in authored guidance exists', () => {
   assert.deepEqual(missing, []);
 });
 
+// `npm run <script>` and `npm test` resolve against their `--prefix`, otherwise against the
+// package that the instruction's applyTo covers.
+function npmScripts(directory) {
+  const manifest = join(root, directory, 'package.json');
+  return existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).scripts ?? {} : {};
+}
+
+test('every npm script named in authored guidance exists in its package', () => {
+  const missing = [];
+  for (const file of authored) {
+    const text = read(file);
+    for (const [command, script = 'test'] of text.matchAll(/npm (?:run ([\w:-]+)|test)\b[^\n`]*/g)) {
+      const prefix = /--prefix (\S+)/.exec(command)?.[1];
+      const packages = prefix ? [prefix] : frontmatterBases(text);
+      if (!packages.some((directory) => Object.hasOwn(npmScripts(directory), script))) missing.push(`${file}: ${command.trim()}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
 test('the Copilot entry point stays within its review budget', () => {
   const copilot = read('.github/copilot-instructions.md');
   assert.ok(copilot.length <= 4000, `.github/copilot-instructions.md is ${copilot.length} characters`);

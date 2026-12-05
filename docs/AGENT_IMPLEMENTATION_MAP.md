@@ -104,11 +104,6 @@ Use these before broad search:
 | Docs drift                | `scripts/readmes/render-readmes.manifest.json`, template source, generated file header           |
 | Agent/APM drift           | `apm.yml`, `.apm`, then generated `apm.lock.yaml`                                                |
 
-## Recommended PR notes for agents
+## Pull request notes
 
-When opening implementation PRs, include:
-
-- Scope: paths and subsystem changed.
-- Contract impact: endpoint, telemetry, Compose, generated docs, or CI behavior.
-- Validation: exact commands run or why a check was skipped.
-- Residual risk: any cross-service parity not fully exercised locally.
+Fill in every section of `.github/pull_request_template.md`. The `change-review` skill checks the Validation section against the diff.
