@@ -266,14 +266,14 @@ usage counts against that Claude subscription.
 - The review applies `.apm/skills/change-review/SKILL.md` as staged from `main`,
   so a PR cannot rewrite the rubric it is reviewed against.
 - Fork PRs are skipped, and the action checks that the labeller has write access.
-- The job is read-only. The app token is requested with `contents: read`, the
-  session uses `--permission-mode default` with an explicit allowlist (read tools,
-  inline comments, `gh pr diff/view`), and edit and git write tools are denied.
+- The job is read-only. The app token is requested with `contents: read` plus
+  `actions: read` and `checks: read` for CI status, the session uses `--permission-mode default` with an explicit allowlist (read tools,
+  inline comments, `gh pr diff/view/checks`), and edit and git write tools are denied.
   `git diff/log/show` stay off the allowlist because their `--output` option can
   write files that later steps execute. The prompt directs Claude to `gh pr diff`,
   because the action's built-in instructions suggest `git diff`.
   `workflow-policy.test.mjs` enforces these settings.
-- Each run logs two expected warnings. The action reports the two `gh` Bash rules,
+- Each run logs two expected warnings. The action reports the three `gh` Bash rules,
   because it cannot verify custom rules, and on bot-authored PRs it notes that
   commands that run checkout code are denied. Keep `restrict_untrusted_prs` at its
   default.

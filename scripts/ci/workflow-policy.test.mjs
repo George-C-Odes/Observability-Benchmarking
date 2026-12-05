@@ -206,11 +206,14 @@ test('Claude review stays label-only, read-only and limited to same-repository P
   assert.ok(review.indexOf('Stage trusted review contract') < review.indexOf('uses: anthropics/claude-code-action@'));
   assert.match(review, /uses: anthropics\/claude-code-action@[a-f0-9]{40} # v\d+\.\d+\.\d+\n/);
   assert.match(review, /claude_code_oauth_token: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN }}/);
-  assert.match(review, /additional_permissions: \|\n +contents: read\n/);
+  // The app token stays read-only for contents; actions and checks are read-only CI status.
+  assert.match(review, /additional_permissions: \|\n +contents: read\n +actions: read\n +checks: read\n +prompt:/);
   assert.match(review, /--model claude-opus-5-5\n +--permission-mode default\n/);
   assert.match(review, /--add-dir \$\{\{ runner\.temp }}\/claude-review\n/);
   // git diff/log/show accept --output, which writes arbitrary runner files.
-  assert.match(review, /--allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash\(gh pr diff:\*\),Bash\(gh pr view:\*\)"\n/);
+  assert.match(review, /--allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash\(gh pr diff:\*\),Bash\(gh pr view:\*\),Bash\(gh pr checks:\*\)"\n/);
+  // gh pr checks --watch would hold the job until its timeout.
+  assert.match(review, /CI results with `gh pr checks \$\{\{ github\.event\.pull_request\.number }}`\n +\(without `--watch`\)/);
   // The action checks out the PR head; full files let the reviewer trace callers beyond the diff.
   assert.match(review, /Use Read, Grep and Glob to read each\n +changed file in full, from `\.claude-pr\/` for those paths/);
   // The action restores AGENTS.md and .claude/ from main and keeps the PR's copies under .claude-pr/.
