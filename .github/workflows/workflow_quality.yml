@@ -45,7 +45,7 @@ jobs:
         # Filter only this exact label diagnostic; retain all other errors.
         run: actionlint -ignore 'label "ubuntu-26\.04" is unknown\.'
       - name: Check standalone workflow shell
-        run: shellcheck scripts/ci/install-workflow-tools.sh scripts/agent-env/setup.sh .github/actions/install-python-dependencies/install.sh .github/actions/download-verified/download.sh
+        run: shellcheck scripts/ci/install-workflow-tools.sh scripts/agent-env/setup.sh scripts/agent-env/cloud-toolchains.sh scripts/agent-env/session-start.sh .github/actions/install-python-dependencies/install.sh .github/actions/download-verified/download.sh
       - name: Audit workflow security
         run: zizmor --offline --min-severity medium .github
       - name: Test workflow and publication contracts

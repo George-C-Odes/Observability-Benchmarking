@@ -46,6 +46,11 @@ Skills: `change-review` for reviews, `focused-validation` to choose checks, `ben
 - Comment-only and suppression-only edits still run the module's formatter check: formatters re-wrap comments.
 - Report the commands actually run and any checks skipped; do not claim validation from inspection alone.
 
+## Code Review Rules
+
+- Review with the repository contract in `.agents/skills/change-review/SKILL.md`, the same one the Claude review uses: confirm each finding against callers and tests, and give its trigger, impact, and fix.
+- The contracts above are review gates. Flag any change that makes comparable benchmark targets diverge or edits a generated file directly.
+
 ## High-signal search patterns
 
 - Endpoint parity: `rg "hello/(platform|virtual|reactive)|HelloService|CACHE_SIZE" services utils`

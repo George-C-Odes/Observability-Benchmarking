@@ -149,8 +149,15 @@ test('shared Claude settings grant no tools to the main-checkout review job', ()
   // --allowedTools set; keep personal allow rules in .claude/settings.local.json.
   const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
   assert.deepEqual(Object.keys(settings).filter((key) => key !== '$schema' && key !== 'hooks'), []);
-  const commands = settings.hooks.PreToolUse.flatMap(({ hooks }) => hooks.map(({ command }) => command));
-  assert.deepEqual(commands, ['node "$CLAUDE_PROJECT_DIR/scripts/agent-hooks/guard-generated.mjs"']);
+  assert.deepEqual(Object.keys(settings.hooks).toSorted((a, b) => a.localeCompare(b)), ['PreToolUse', 'SessionStart']);
+  const commands = (event) => settings.hooks[event].flatMap(({ hooks }) => hooks.map(({ command }) => command));
+  // The guard only fires on edit tools, which the review job denies.
+  assert.deepEqual(commands('PreToolUse'), ['node "$CLAUDE_PROJECT_DIR/scripts/agent-hooks/guard-generated.mjs"']);
+  // SessionStart fires in every session, including the review job, where the script comes from the
+  // PR checkout. The inline gate must decide before any repository file is read or executed.
+  assert.deepEqual(commands('SessionStart'),
+    ['[ "$CLAUDE_CODE_REMOTE" != "true" ] || bash "$CLAUDE_PROJECT_DIR/scripts/agent-env/session-start.sh"']);
+  assert.doesNotMatch(workflow('claude_review'), /CLAUDE_CODE_REMOTE/, 'The review job must not enable the cloud setup hook');
 });
 
 test('cloud agent environments share one read-only, lockfile-only setup script', () => {
@@ -168,6 +175,17 @@ test('cloud agent environments share one read-only, lockfile-only setup script',
   for (const [command] of script.matchAll(/^\s*npm (?:ci|install)\b.*$/gm)) assert.match(command, /--ignore-scripts/, command);
   assert.doesNotMatch(script, /pip install|\bcurl\b|\bwget\b/, 'Install Python packages through the hash-locked CI installer');
   assert.match(script, /bash \.github\/actions\/install-python-dependencies\/install\.sh/);
+  // Claude Code on the web: pins come from compose/.env and CI locks, and every download is verified.
+  const toolchains = readFileSync(join(root, 'scripts/agent-env/cloud-toolchains.sh'), 'utf8');
+  assert.match(toolchains, /compose\/\.env/);
+  assert.equal((toolchains.match(/\bcurl\b/g) ?? []).length, 2, 'Only the Node.js archive and its checksum list');
+  assert.match(toolchains, /SHASUMS256\.txt \| sha256sum --check --strict/);
+  assert.match(toolchains, /node scripts\/ci\/release-lock\.mjs golangci-lint/);
+  assert.match(toolchains, /bash \.github\/actions\/download-verified\/download\.sh/);
+  assert.match(toolchains, /bash scripts\/ci\/install-workflow-tools\.sh/);
+  assert.doesNotMatch(toolchains, /\| *(?:ba)?sh\b|sha256=[a-f0-9]{64}|--insecure|\s-k\s/, 'No piped installers, inline digests or disabled TLS checks');
+  const sessionStart = readFileSync(join(root, 'scripts/agent-env/session-start.sh'), 'utf8');
+  assert.match(sessionStart, /bash "\$root\/scripts\/agent-env\/setup\.sh" > "\$log" 2>&1/, 'Install logs stay out of the session context');
 });
 
 test('Claude review stays label-only, read-only and limited to same-repository PRs', () => {

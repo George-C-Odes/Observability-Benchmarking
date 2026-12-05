@@ -15,6 +15,7 @@ cd "$root"
 
 ready=()
 unavailable=()
+failed=()
 
 pin() {
   # compose/.env uses `KEY: value` lines; KEY is a fixed literal at every call site.
@@ -47,22 +48,32 @@ fi
 
 if toolchain "Node.js" "$node_major" "$(node --version 2>/dev/null | sed 's/^v//')" "dashboard and script checks"; then
   for package in utils/nextjs-dash scripts/quality scripts/pages; do
-    npm ci --prefix "$package" --ignore-scripts --no-audit --no-fund
+    if npm ci --prefix "$package" --ignore-scripts --no-audit --no-fund; then
+      ready+=("npm dependencies: $package")
+    else
+      failed+=("npm ci in $package")
+    fi
   done
-  ready+=("npm dependencies: utils/nextjs-dash, scripts/quality, scripts/pages")
 fi
 
-if toolchain "Go" "$go_version" "$(go env GOVERSION 2>/dev/null | sed 's/^go//')" "Go checks"; then
+# Inside a module, Go switches to the go.mod toolchain (GOTOOLCHAIN=auto), fetching it from
+# proxy.golang.org when the installed release is older.
+go_actual="$(cd services/go/simple && go env GOVERSION 2>/dev/null | sed 's/^go//' || true)"
+if toolchain "Go" "$go_version" "$go_actual" "Go checks"; then
   for module in services/go/simple services/go/enhanced; do
-    (cd "$module" && go mod download)
+    if (cd "$module" && go mod download); then
+      ready+=("Go modules: $module")
+    else
+      failed+=("go mod download in $module")
+    fi
   done
-  ready+=("Go modules downloaded")
 fi
 for tool in golangci-lint actionlint shellcheck; do
   command -v "$tool" >/dev/null 2>&1 || unavailable+=("$tool not installed: skip it and report the gap")
 done
 
-python_command="$(command -v python3 || command -v python || true)"
+# Prefer the pinned minor release when several interpreters are installed.
+python_command="$(command -v "python$python_minor" || command -v python3 || command -v python || true)"
 python_actual="$("${python_command:-false}" -c 'import platform; print(platform.python_version())' 2>/dev/null || true)"
 python_ready=false
 if toolchain "Python" "$python_minor" "$python_actual" "Django and scanner-helper checks"; then
@@ -80,10 +91,13 @@ if toolchain "Python" "$python_minor" "$python_actual" "Django and scanner-helpe
 fi
 if [[ "$python_ready" == true ]]; then
   # The CI installer: hash-locked wheels only, shared pip bootstrap and constraints.
-  PYTHON_COMMAND="$python_command" EDITABLE=false LOCAL_PROJECT='' \
+  if PYTHON_COMMAND="$python_command" EDITABLE=false LOCAL_PROJECT='' \
     REQUIREMENTS=$'services/python/django/gunicorn/WSGI/requirements-dev.txt\nservices/python/django/gunicorn/ASGI/requirements-dev.txt' \
-    bash .github/actions/install-python-dependencies/install.sh
-  ready+=("Ruff and Django dev requirements")
+    bash .github/actions/install-python-dependencies/install.sh; then
+    ready+=("Ruff and Django dev requirements")
+  else
+    failed+=("hash-locked Python requirements")
+  fi
 fi
 
 echo
@@ -92,4 +106,10 @@ if ((${#ready[@]})); then printf '  + %s\n' "${ready[@]}"; else echo '  (nothing
 if ((${#unavailable[@]})); then
   echo "Unavailable (report these as skipped checks):"
   printf '  - %s\n' "${unavailable[@]}"
+fi
+# Every install is attempted; a failed one still fails the setup so that it is noticed.
+if ((${#failed[@]})); then
+  echo "Failed (report the affected checks as skipped):"
+  printf '  ! %s\n' "${failed[@]}"
+  exit 1
 fi

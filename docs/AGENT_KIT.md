@@ -6,7 +6,7 @@ The repository root is a Microsoft Agent Package Manager (APM) project: `apm.yml
 
 | Tool | Always loaded | Path-scoped rules | Skills | Other |
 |------|---------------|-------------------|--------|-------|
-| Claude Code | `AGENTS.md` | `.claude/rules/` | `.claude/skills/` | `.claude/agents/`, `.claude/commands/`, shared `.claude/settings.json` (generated-file hook only; keep permission allow rules in your untracked `.claude/settings.local.json`, because the review workflow loads main's copy of the shared file) |
+| Claude Code | `AGENTS.md` | `.claude/rules/` | `.claude/skills/` | `.claude/agents/`, `.claude/commands/`, shared `.claude/settings.json` (the generated-file hook and the cloud `SessionStart` hook only; keep permission allow rules in your untracked `.claude/settings.local.json`, because the review workflow loads main's copy of the shared file) |
 | Codex | `AGENTS.md` | — (routed from `AGENTS.md`) | `.agents/skills/` | `.codex/agents/` |
 | GitHub Copilot | `.github/copilot-instructions.md`, `AGENTS.md` | `.github/instructions/` | `.agents/skills/` | `.github/agents/`, `.github/prompts/` |
 | Cursor | `AGENTS.md` | `.cursor/rules/` | `.agents/skills/` | `.cursor/agents/`, `.cursor/commands/` |
@@ -18,15 +18,30 @@ Everything in the rules, skills, agents, commands, and prompts columns is genera
 
 ## Cloud agent environments
 
-`scripts/agent-env/setup.sh` prepares a cloud agent's checkout to run the **Validate** sections: it installs the locked npm, Go, and Python dependencies (no npm lifecycle scripts, hash-locked wheels only) and ends with a list of toolchains it could not find, which the agent reports as skipped checks.
+`scripts/agent-env/setup.sh` prepares a cloud agent's checkout to run the **Validate** sections. It installs the locked npm, Go, and Python dependencies (no npm lifecycle scripts, hash-locked wheels only) and ends with a summary: toolchains it could not find, which the agent reports as skipped checks, and installs that failed, which also make it exit non-zero.
 
-| Agent | Where the script runs |
-|-------|-----------------------|
-| Copilot coding agent | `.github/workflows/copilot-setup-steps.yml`, after the shared CI toolchain actions |
-| Cursor cloud agents | `install` in `.cursor/environment.json` |
-| Codex cloud, Claude Code on the web | The environment's setup script, configured in each service's settings: `bash scripts/agent-env/setup.sh` |
+| Agent | Toolchains | Dependencies |
+|-------|------------|--------------|
+| Copilot coding agent | Shared CI setup actions and verified linter downloads in `.github/workflows/copilot-setup-steps.yml` | `setup.sh`, the workflow's last step |
+| Cursor cloud agents | The host image | `setup.sh` from `install` in `.cursor/environment.json` |
+| Codex cloud | The image, with **Set package versions** for Node and Python where offered | `setup.sh` as the environment's install script |
+| Claude Code on the web | `scripts/agent-env/cloud-toolchains.sh`, from the environment's setup script (cached) | `scripts/agent-env/session-start.sh`, from the `SessionStart` hook in `.claude/settings.json` |
 
-Only the Copilot workflow installs pinned toolchains; elsewhere the host image decides, and the script reports any version that differs from `compose/.env`.
+**Codex cloud.** In ChatGPT, open Settings > Codex Cloud > Environments, edit (or create) this repository's environment, set the install (setup) script to `bash scripts/agent-env/setup.sh`, and allow package manager domains.
+
+**Claude Code on the web.** At claude.ai/code, open the environment selector under the message box, choose the environment's settings icon, keep network access at **Limited** with **Allow package managers**, and paste this as the **Setup script**:
+
+```bash
+#!/bin/bash
+# Toolchains pinned in compose/.env; see docs/AGENT_KIT.md#cloud-agent-environments.
+script=scripts/agent-env/cloud-toolchains.sh
+root="$(git rev-parse --show-toplevel 2>/dev/null)"
+[ -f "$root/$script" ] || root="$(find / -maxdepth 8 \( -path /proc -o -path /sys -o -path /dev \) -prune \
+  -o -path "*/$script" -print -quit 2>/dev/null | sed "s#/$script\$##")"
+bash "$root/$script" || true
+```
+
+The repository is cloned before the setup script runs, but its location is not documented, hence the search. The script installs the JDK from Ubuntu's archive, Node.js from nodejs.org (checksum-verified), Python through the preinstalled `uv`, the go.mod Go toolchain through `proxy.golang.org`, and the linters from the CI pins, then writes `/opt/agent-tools/env.sh`. Each session's hook loads that file, installs the branch's dependencies, and adds the summary to Claude's context. The hook does nothing unless `CLAUDE_CODE_REMOTE` is `true`, so local sessions and the CI review skip it. Toolchain changes take effect after editing the setup script or when the environment cache expires (about seven days).
 
 Local upgrades and the **APM package** CI job share the reviewed CLI pin in [`scripts/apm-version.txt`](../scripts/apm-version.txt).
 
@@ -103,7 +118,7 @@ The catalog is pinned to an audited full commit SHA in `apm.yml`; `apm.lock.yaml
 
 ## Repository-authored skills
 
-- `.apm/skills/change-review/SKILL.md` is the single review contract. The **Claude Code Review** workflow stages it from `main`; the `repository-reviewer` agent and `review-change` prompt wrap it.
+- `.apm/skills/change-review/SKILL.md` is the single review contract. The **Claude Code Review** workflow stages it from `main`; the `repository-reviewer` agent and `review-change` prompt wrap it. Codex code review reaches it through the `## Code Review Rules` section of `AGENTS.md`; request one by commenting `@codex review` on a pull request. Reviews stay on demand: do not enable Codex automatic reviews for this repository.
 - `.apm/skills/benchmark-integrity/SKILL.md` protects comparable endpoint, telemetry, and resource behavior and lists what a new target needs.
 - `.apm/skills/focused-validation/SKILL.md` selects failure-mode-appropriate checks and reports validation limits.
 - `.apm/skills/ci-report-safety/SKILL.md` is a short router to one reference file per topic under `references/`, so an agent loads only the section a change needs. Together they cover workflow context validity, scanner/helper trust boundaries, authenticated API URL/credential boundaries, subprocess deadlines, Git-data isolation, fail-closed reports, scoped security-alert triage with fresh-scan confirmation, version pins and generated locks (tests that survive routine updates, relay allowlists), and scanner suppressions (fix-first order, formatter-safe `nosemgrep` layout, and why in-source suppressions do not close GitHub code-scanning alerts).
