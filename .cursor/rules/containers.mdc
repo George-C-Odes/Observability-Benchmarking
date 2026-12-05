@@ -9,4 +9,7 @@ globs: **/Dockerfile, **/Dockerfile.*, **/*.Dockerfile
 - Runtime stages run as a non-root user (UID 1001 for Java, 65532 for Django and distroless Go); never `USER root`.
 - Reuse the base images sibling Dockerfiles already use (Maven, Corretto/Temurin, Oracle GraalVM native-image, golang, distroless, alpine, `python:*-slim`). Do not introduce unvetted registries; follow the sibling's version build-arg or digest pinning.
 - File permissions: JARs `0640`, directories `g+rX,o-rwx`. No secrets in layers. Keep health checks.
-- `scripts/ci/dockerfile-policy.test.mjs` enforces parts of this contract; extend it when the contract changes.
+
+## Validate
+
+`node --test scripts/ci/dockerfile-policy.test.mjs` enforces parts of this contract; extend it when the contract changes.

@@ -9,16 +9,16 @@ Use this skill when adding or changing a benchmark service, endpoint, observabil
 
 ## Workflow
 
-1. Read `AGENTS.md`, the changed service, its matching tests, and one sibling with the same threading model.
-2. Compare route and method, response shape, cache behavior, sleep/log query semantics, and telemetry counters.
-3. Verify metrics, traces, logs, and profiles remain equivalent and `service.name` stays stable and unique.
-4. Compare Compose profile, CPU, memory, ulimit, health check, network, and runtime-user settings.
-5. Check benchmark target and documentation wiring when a service is added, renamed, or removed.
-6. Run the changed module's focused tests and quality checks.
+The parity contract (endpoint, telemetry, `service.name`, Compose resources, wrk2, thin services) is owned by `.apm/instructions/benchmark-services.instructions.md`. This skill is the procedure for checking a change against it.
+
+1. Read the changed service, its tests, and one sibling with the same threading model.
+2. Diff the change against the sibling item by item on the contract: route and response, cache and sleep/log semantics, each telemetry signal, `service.name`, and every Compose setting.
+3. When a service is added, renamed, or removed, also check the wiring in "Adding a target" below.
+4. Run the changed module's Validate section from its instruction file.
 
 ## Adding a target
 
-A new benchmark target needs all of: source, Dockerfile, README template and tests under `services/<lang>/<framework>/`; a `SERVICES`-profile Compose entry in `compose/docker-compose.yml` with sibling resources and network; OTel metrics, traces, and logs through Alloy with `service.name` set; a wrk2/benchmark target entry (`config/benchmark-targets.txt`) and dashboard selection if selectable; Grafana panels queryable by `service_name`; and template doc updates (`README.template.md`, `docs/tools-technologies.template.md`, `docs/benchmarking.template.md`) followed by `node scripts/readmes/render-readmes.mjs`. See `docs/adding-a-service.md`.
+A new benchmark target needs all of: source, Dockerfile, README template and tests under `services/<lang>/<framework>/`; a `SERVICES`-profile Compose entry in `compose/docker-compose.yml` with sibling resources and network; OTel metrics, traces, and logs through Alloy with `service.name` set; a wrk2/benchmark target entry (`config/benchmark-targets.txt`) and dashboard selection if selectable; Grafana panels queryable by `service_name`; and template doc updates (`README.template.md`, `docs/tools-technologies.template.md`, `docs/benchmarking.template.md`) then re-render the generated docs. See `docs/adding-a-service.md`.
 
 ## Output
 

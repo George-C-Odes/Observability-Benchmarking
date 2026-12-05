@@ -18,6 +18,29 @@ Everything in the rules, skills, agents, commands, and prompts columns is genera
 
 Local upgrades and the **APM package** CI job share the reviewed CLI pin in [`scripts/apm-version.txt`](../scripts/apm-version.txt).
 
+## Guidance ownership
+
+Each fact has exactly one owner. Other files may name a rule in a clause and point to its owner; they do not restate its details, commands, or lists. Restated details drift: a copied Checkstyle warning and diverging `go test` flags were both found this way.
+
+| Kind of guidance | Owner | Loaded |
+|------------------|-------|--------|
+| Repository-wide contracts | `AGENTS.md` "Non-negotiable contracts" | Always, by every tool |
+| Area router | `AGENTS.md` "Path router" | Always |
+| One module's conventions and validation commands | `.apm/instructions/<area>.instructions.md`, including its **Validate** section | Automatically for matching paths |
+| Procedures (review, validation choice, parity check, CI safety) | `.apm/skills/<name>/` | On demand |
+| Recipes spanning modules, and their focused suites | `docs/AGENT_IMPLEMENTATION_MAP.md` | On demand |
+| Helper-to-check mapping for `scripts/` | `scripts/README.md` | On demand |
+| APM workflow, tool discovery, this table | `docs/AGENT_KIT.md` | On demand |
+
+`.github/copilot-instructions.md` is the one deliberate exception: Copilot code review reads only that file and `.github/instructions/`, so it carries a short review-focused summary of the contracts. Keep it short (a 4,000-character budget, which also fits the limit Copilot code review is reported to apply) and free of module commands.
+
+`node --test scripts/ci/agent-guidance.test.mjs` (run by the Workflow policy job) enforces the mechanical part:
+
+- each module's validation commands appear only in its owning instruction file, and still appear there;
+- no two authored guidance files share long verbatim passages;
+- every repository path named in authored guidance exists;
+- `.github/copilot-instructions.md` stays under its size budget.
+
 ## Upgrade and refresh
 
 From any working directory, run `python <repo>/scripts/upgrade-apm.py` with Python 3.11+ and Git available. In IntelliJ, run the shared **[upgrade] APM** configuration (Shell Script plugin). From the repository root:

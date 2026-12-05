@@ -10,7 +10,7 @@ Review the proposed diff; do not modify files. Optimize for a few high-confidenc
 ## Load context economically
 
 1. Use `AGENTS.md` (already loaded by most agents) for contracts and path routing.
-2. Classify changed paths, then open only the matching recipe in `docs/AGENT_IMPLEMENTATION_MAP.md`, the path-specific instructions in `.apm/instructions/` whose `applyTo` matches, and the nearest tests or manifest.
+2. Classify changed paths, then open only the path gates below, a cross-module recipe in `docs/AGENT_IMPLEMENTATION_MAP.md` when one applies, and the nearest tests or manifest.
 3. For benchmark changes, apply the `benchmark-integrity` skill (`.apm/skills/benchmark-integrity/SKILL.md`). Use `focused-validation` to assess validation evidence without claiming checks were run.
 4. Inspect one closest sibling only when a parity or established-pattern comparison is necessary. Do not load every implementation.
 5. For workflows, scanner/report wrappers, HTTP/API clients, or security-alert feedback, apply the `ci-report-safety` skill (`.apm/skills/ci-report-safety/SKILL.md`) and load only the reference sections it routes you to.
@@ -31,18 +31,18 @@ Review the proposed diff; do not modify files. Optimize for a few high-confidenc
 
 ## Path-specific gates
 
-Apply only gates relevant to changed files:
+The rules a change must satisfy are owned elsewhere; review against them instead of a remembered summary:
 
-- **Benchmark targets, Compose, Alloy, and wrk2:** preserve route/method, response and cache semantics, sleep/log behavior, telemetry counters, metrics/traces/logs/profiles, stable unique `service.name`, benchmark target wiring, and equivalent CPU, memory, ulimit, health, network, profile, and runtime-user settings. Label result-distorting defects as **fairness concerns**.
-- **Orchestrator:** trace untrusted input through command tokenization and allowlists, path canonicalization, environment handling, authentication, proxy destinations, process execution, job admission, and streaming. Flag command injection, traversal, SSRF, auth bypass, unsafe races, and resource leaks.
-- **Next.js dashboard:** verify API contracts, loading/error states, stale or concurrent updates, and the nearest tests. For UI changes, check semantic controls, keyboard/focus behavior, accessible names, WCAG AA contrast, MUI theme tokens, responsive layouts, and practical 44-by-44-pixel targets.
-- **GitHub Actions:** require least-privilege permissions, safe handling of fork-controlled data and secrets, and full action commit SHAs with version comments. Scrutinize privileged triggers and expression injection.
-- **Docker:** retain multi-stage builds, trusted bases, non-root runtime users, cache cleanup, minimal runtime contents, health checks, and intentional native-build serialization.
-- **Generated documentation:** when a manifest maps a `*.template.md` source to generated Markdown, require the source change and consistent rendered output. Never request edits to `docs/_site`.
-- **Dependencies:** require matching lock or generated dependency state, identify incompatible runtime/version changes, and flag known vulnerable or untrusted additions with evidence.
-- **Workflows and composite actions:** confirm that path checks run before the first write by any step and that split-job gates check each `needs.<job>.result`.
-- **Version pins and generated locks:** tests must pass unchanged after the next routine update, and relays must reject edits to generated files they do not regenerate (`ci-report-safety` section 9).
-- **Agent/APM changes:** author primitives under `.apm/`, never edit deployed copies (`.agents/`, `.claude/`, `.cursor/`, `.github/{agents,instructions,prompts}/` and similar) or `apm.lock.yaml` by hand, keep dependency refs immutable, and expect `python scripts/upgrade-apm.py` output plus the APM validation sequence in `AGENTS.md`.
+- `AGENTS.md` contracts apply to every change.
+- For each changed path, read the `.apm/instructions/*.instructions.md` files whose `applyTo` matches it (benchmark parity, Java, orchestrator, Go, Django, dashboard, containers, workflows, scripts). Agents that auto-load rules will already have them.
+- Workflows, scanner/report helpers, HTTP/API clients, pins, and locks: the `ci-report-safety` reference for the affected topic.
+
+Review-only additions:
+
+- Label defects that would distort benchmark results as **fairness concerns**.
+- Dashboard: also check loading and error states and stale or concurrent updates.
+- Dependencies: require matching lock or generated state, identify incompatible runtime or version changes, and flag known-vulnerable or untrusted additions with evidence.
+- Generated files: require the source change (template or `.apm/`) and consistent regenerated output. Never request edits to `docs/_site`.
 
 ## Finding quality bar
 
@@ -54,7 +54,7 @@ Report a finding only when all are true:
 - a small, concrete remediation can be described;
 - the finding is not already represented by the same root cause.
 
-For every confirmed finding, search for siblings with the same root cause and report them together; one file is rarely the only one.
+Apply the sibling-search contract from `AGENTS.md` and report siblings together with the finding.
 
 Do not report formatting handled by existing tools, broad refactor preferences, intentional thin-service design, pre-existing defects unrelated to the diff, generic best-practice advice, or missing tests without a specific unprotected behavior. Do not invent findings to fill categories.
 

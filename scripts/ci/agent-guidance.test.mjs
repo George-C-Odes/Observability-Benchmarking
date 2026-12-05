@@ -1,0 +1,108 @@
+// Keeps authored agent guidance single-sourced (docs/AGENT_KIT.md#guidance-ownership).
+// Deployed copies (.claude/, .agents/, .cursor/, ...) are generated from .apm/ and excluded.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const read = (file) => readFileSync(join(root, file), 'utf8').replaceAll('\r\n', '\n');
+
+function markdownUnder(directory) {
+  return readdirSync(join(root, directory), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => posix.join(...join(entry.parentPath, entry.name).slice(root.length).split(/[\\/]/)))
+    .toSorted((a, b) => a.localeCompare(b));
+}
+
+const entryPoints = ['AGENTS.md', 'docs/AGENT_IMPLEMENTATION_MAP.md', 'docs/AGENT_KIT.md', '.github/copilot-instructions.md'];
+const authored = [...entryPoints, ...markdownUnder('.apm')];
+const instruction = (area) => `.apm/instructions/${area}.instructions.md`;
+
+// Module validation commands and the instruction files that own them.
+const commandOwners = new Map([
+  ['npm run format:check', ['nextjs-dash']],
+  ['npm run typecheck', ['nextjs-dash']],
+  ['npm run test:fast', ['nextjs-dash']],
+  ['mvn verify -B', ['java-services', 'orchestrator']],
+  ['go test ./...', ['go-services']],
+  ['go vet ./...', ['go-services']],
+  ['golangci-lint run', ['go-services']],
+  ['python -m compileall src', ['django-services']],
+  ['ruff format --check .', ['django-services']],
+  ['manage.py test', ['django-services']],
+  ['npm run check --prefix scripts/quality', ['scripts']],
+]);
+
+test('module validation commands live only in their owning instruction file', () => {
+  for (const [command, areas] of commandOwners) {
+    const owners = areas.map(instruction);
+    for (const owner of owners) assert.ok(read(owner).includes(command), `${owner} must state \`${command}\``);
+    const copies = authored.filter((file) => !owners.includes(file) && read(file).includes(command));
+    assert.deepEqual(copies, [], `\`${command}\` is owned by ${owners.join(', ')}; point there instead`);
+  }
+});
+
+const passageWords = 12;
+
+function passages(file) {
+  const words = read(file).toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const result = new Set();
+  for (let index = 0; index + passageWords <= words.length; index += 1) {
+    result.add(words.slice(index, index + passageWords).join(' '));
+  }
+  return result;
+}
+
+test(`authored guidance files share no ${passageWords}-word passage`, () => {
+  const byFile = new Map(authored.map((file) => [file, passages(file)]));
+  const shared = [];
+  for (const [index, first] of authored.entries()) {
+    for (const second of authored.slice(index + 1)) {
+      const common = [...byFile.get(first)].filter((passage) => byFile.get(second).has(passage));
+      if (common.length > 0) shared.push(`${first} <-> ${second}: "${common[0]}"`);
+    }
+  }
+  assert.deepEqual(shared, [], 'Keep one owner and replace the copy with a pointer');
+});
+
+// Spans that look like repository paths but name something else.
+// Untracked, generated, or external locations are named on purpose and not checked.
+const nonRepositoryPrefixes = ['refs/', '.venv-apm/', './.venv-apm/', 'docs/_site', 'apm_modules/', '.claude/settings.local.json'];
+const pathSpan = /^\.{0,2}[\w@-][\w.@-]*(?:\/[\w.@-]+)+\/?$/;
+const topLevel = new Set(readdirSync(root));
+
+// A span is checked when it clearly names a repository path: a file extension, a trailing
+// slash, or a first segment that is a top-level entry. Lint rule IDs, action names, and
+// credentials such as `a/a` match none of these.
+function isRepositoryPath(span) {
+  if (!pathSpan.test(span) || span.includes('...')) return false;
+  if (nonRepositoryPrefixes.some((prefix) => span.startsWith(prefix))) return false;
+  const last = span.split('/').filter(Boolean).at(-1);
+  return span.endsWith('/') || /\.[a-z]+$/i.test(last) || topLevel.has(span.split('/')[0]);
+}
+
+function frontmatterBases(text) {
+  const applyTo = /^applyTo: "([^"\n]+)"$/m.exec(text)?.[1] ?? '';
+  return applyTo.split(',').map((glob) => glob.trim().split('*')[0]).filter((base) => base.endsWith('/'));
+}
+
+test('every repository path named in authored guidance exists', () => {
+  const missing = [];
+  for (const file of authored) {
+    const text = read(file);
+    const bases = ['', posix.dirname(file) + '/', ...frontmatterBases(text)];
+    for (const [, span] of text.matchAll(/`([^`\n]+)`/g)) {
+      if (!isRepositoryPath(span)) continue;
+      if (!bases.some((base) => existsSync(join(root, posix.normalize(base + span))))) missing.push(`${file}: ${span}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('the Copilot entry point stays within its review budget', () => {
+  const copilot = read('.github/copilot-instructions.md');
+  assert.ok(copilot.length <= 4000, `.github/copilot-instructions.md is ${copilot.length} characters`);
+  for (const command of commandOwners.keys()) assert.ok(!copilot.includes(command), command);
+});

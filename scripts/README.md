@@ -29,7 +29,7 @@ Use the task table to find a repository-level helper, its caller or source of tr
 - In CI work, start from the failing workflow step and open the named helper, its closest test, and the config it reads. Consult the [CI/report safety guide](../.apm/skills/ci-report-safety/SKILL.md) for scanner, report, and authenticated API changes.
 - Keep new helpers and their tests in the folder for the task they serve. Add a task row when a new entry point needs to be discoverable.
 - When moving a script, trace imports and repository-root calculations alongside its callers. Review workflow path filters, test discovery, coverage and analysis scope, and any focused lint paths that refer to its old location.
-- For JavaScript helper changes, run the matching tests and the pinned [script quality gate](quality/package.json) with `npm run check --prefix scripts/quality`. See the [CI validation recipe](../docs/AGENT_IMPLEMENTATION_MAP.md#work-on-ci-or-quality-reports) for tool setup and additional checks.
+- For JavaScript helper changes, run the matching tests and the [script quality gate](../.apm/instructions/scripts.instructions.md#script-quality-gate). See the [CI validation recipe](../docs/AGENT_IMPLEMENTATION_MAP.md#work-on-ci-or-quality-reports) for workflow and report suites.
 
 ## Framework versions and Renovate
 

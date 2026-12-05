@@ -6,6 +6,16 @@ applyTo: "scripts/**"
 # Repository Scripts
 
 - Start from the task index in `scripts/README.md`: it maps each helper to its caller and focused check.
-- JavaScript helpers must pass `npm run check --prefix scripts/quality` and `npm test --prefix scripts/quality`, plus the helper's own `node --test` file. The gate rejects super-linear regexes, `RegExp()` built from a function parameter, control-character regexes, cognitive complexity above 15, and `sort`/`toSorted` without a comparator.
-- Scanner, report, and HTTP/API helpers cross command, filesystem, container, URL, and credential boundaries: apply the `ci-report-safety` skill first.
-- Tests must not depend on the live value of a Renovate-managed pin or generated lock; use synthetic fixtures or derive from the live value.
+- Scanner, report, and HTTP/API helpers cross command, filesystem, container, URL, and credential boundaries: apply the `ci-report-safety` skill first (reference 10 explains how to satisfy the gate below).
+
+## Script quality gate
+
+Every JavaScript helper change must pass, from the repository root:
+
+```bash
+npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
+npm run check --prefix scripts/quality
+npm test --prefix scripts/quality
+```
+
+plus the helper's own `node --test` file. The gate rejects super-linear regexes and `RegExp()` built from a function parameter in every production `.mjs` file, and validates `nosemgrep` layout across repository sources. Helpers listed in the focused scope of `scripts/quality/eslint.config.mjs` must also keep cognitive complexity at or below 15, avoid control-character regexes, and pass a comparator to every `sort`/`toSorted`; add new report, scanner, and version-parsing helpers to that list.
