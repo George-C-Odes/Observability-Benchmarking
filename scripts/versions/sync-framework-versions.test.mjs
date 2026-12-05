@@ -286,7 +286,7 @@ test('complete CLI relays changed env values, detects drift read-only, and is re
   const dashboardReadme = readFileSync(path.join(workspace, 'utils/nextjs-dash/README.md'), 'utf8');
   assert.match(dashboardReadme, /- Node.js 28\.1\.2/);
   assert.match(dashboardReadme, /\*\*Node.js\*\*: v28\.1\.2/);
-  for (const file of ['README.md', 'docs/tools-technologies.md', 'utils/nextjs-dash/README.md', '.github/instructions/copilot-instructions.md']) {
+  for (const file of ['README.md', 'docs/tools-technologies.md', 'utils/nextjs-dash/README.md']) {
     const content = readFileSync(path.join(workspace, file), 'utf8');
     for (const version of Object.values(dashboardVersions)) assert.ok(content.includes(version), `${file}: ${version}`);
     assert.doesNotMatch(content, /\{\{(?:NEXTJS|REACT|MUI|TYPESCRIPT|VITEST|OXFMT|OXLINT)_VERSION}}/);

@@ -99,7 +99,7 @@ jobs:
             --test-coverage-exclude=scripts/test-helpers.mjs \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=lcov --test-reporter-destination=.sonar/ci-tooling.lcov.info \
-            scripts/{ci,coverage,quality,readmes,scanners,versions}/*.test.mjs \
+            scripts/{agent-hooks,ci,coverage,quality,readmes,scanners,versions}/*.test.mjs \
             scripts/pages/assemble-reports.test.mjs \
             scripts/pages/generate-codeql-report.test.mjs scripts/pages/generate-go-quality-report.test.mjs \
             scripts/pages/generate-nextjs-quality-report.test.mjs scripts/pages/github-reports.test.mjs \

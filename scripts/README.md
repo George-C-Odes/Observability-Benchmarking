@@ -19,16 +19,18 @@ Use the task table to find a repository-level helper, its caller or source of tr
 | Find or install pinned CI tools and release assets | [install-workflow-tools.sh](ci/install-workflow-tools.sh), [github-release-asset.mjs](ci/github-release-asset.mjs), [CodeQL bundle](ci/codeql-bundle.mjs), [GitHub automation guide](../.github/AUTOMATION.md) | Run the matching asset or bundle `.test.mjs` file |
 | Check action pins or build policy | [workflow-action-versions.mjs](ci/workflow-action-versions.mjs), [Workflow Quality](../.github/workflows/workflow_quality.yml) | Start with `github-actions.test.mjs`, `workflow-policy.test.mjs`, `dockerfile-policy.test.mjs`, or `java-agent-integrity.test.mjs` |
 | Capture dashboard checker output | [capture-check.mjs](capture-check.mjs), [dashboard package scripts](../utils/nextjs-dash/package.json) | `node --test scripts/capture-check.test.mjs` |
-| Upgrade APM and refresh generated agent deployments | [upgrade-apm.py](upgrade-apm.py), [APM CLI pin](apm-version.txt), [APM upgrade guide](../my-agent/README.md#upgrade-and-refresh) | `python -m unittest discover -s scripts -p test_upgrade_apm.py` |
+| Upgrade APM and refresh generated agent deployments | [upgrade-apm.py](upgrade-apm.py), [APM CLI pin](apm-version.txt), [APM upgrade guide](../docs/AGENT_KIT.md#upgrade-and-refresh) | `python -m unittest discover -s scripts -p test_upgrade_apm.py` |
+| Block agent edits to generated files (Claude Code PreToolUse hook) | [guard-generated.mjs](agent-hooks/guard-generated.mjs), wired in [`.claude/settings.json`](../.claude/settings.json) | `node --test scripts/agent-hooks/guard-generated.test.mjs` |
+| Prepare a cloud coding agent's environment | [agent-env/setup.sh](agent-env/setup.sh), run by [Copilot Setup Steps](../.github/workflows/copilot-setup-steps.yml), [`.cursor/environment.json`](../.cursor/environment.json), and on Claude Code on the web by [agent-env/session-start.sh](agent-env/session-start.sh) after [agent-env/cloud-toolchains.sh](agent-env/cloud-toolchains.sh) ([cloud agent environments](../docs/AGENT_KIT.md#cloud-agent-environments)) | Shellcheck in Workflow Quality; `node --test --test-name-pattern="cloud agent" scripts/ci/workflow-policy.test.mjs` |
 
 ## Find a script or its callers
 
 - Use `git ls-files scripts` for the live inventory. Narrow by filename or to a group such as `git ls-files scripts/pages`.
 - To trace an entry point, search its basename in tracked files. For example, `git grep -n -F 'sync-framework-versions.mjs' -- .github .run scripts` finds workflow and IDE callers and script references. Extend the search to Makefiles, manifests, module scripts, and generated doc templates when they call the helper.
-- In CI work, start from the failing workflow step and open the named helper, its closest test, and the config it reads. Consult the [CI/report safety guide](../my-agent/.apm/skills/ci-report-safety/SKILL.md) for scanner, report, and authenticated API changes.
+- In CI work, start from the failing workflow step and open the named helper, its closest test, and the config it reads. Consult the [CI/report safety guide](../.apm/skills/ci-report-safety/SKILL.md) for scanner, report, and authenticated API changes.
 - Keep new helpers and their tests in the folder for the task they serve. Add a task row when a new entry point needs to be discoverable.
 - When moving a script, trace imports and repository-root calculations alongside its callers. Review workflow path filters, test discovery, coverage and analysis scope, and any focused lint paths that refer to its old location.
-- For JavaScript helper changes, run the matching tests and the pinned [script quality gate](quality/package.json) with `npm run check --prefix scripts/quality`. See the [CI validation recipe](../docs/AGENT_IMPLEMENTATION_MAP.md#work-on-ci-or-quality-reports) for tool setup and additional checks.
+- For JavaScript helper changes, run the matching tests and the [script quality gate](../.apm/instructions/scripts.instructions.md#script-quality-gate). See the [CI validation recipe](../docs/AGENT_IMPLEMENTATION_MAP.md#work-on-ci-or-quality-reports) for workflow and report suites.
 
 ## Framework versions and Renovate
 

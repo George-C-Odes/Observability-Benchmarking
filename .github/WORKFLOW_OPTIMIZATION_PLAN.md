@@ -10,7 +10,7 @@ Findings already handled in [WORKFLOW_REVIEW.md](WORKFLOW_REVIEW.md) are not rep
 1. Work one phase at a time, in order. Do not start a phase until the previous
    phase's exit criteria are met or its log records why a criterion was deferred.
 2. Before editing, read `AGENTS.md`, the CI/report safety skill
-   (`my-agent/.apm/skills/ci-report-safety/SKILL.md`) and the workflow contract
+   (`.apm/skills/ci-report-safety/SKILL.md`) and the workflow contract
    tests (`scripts/ci/workflow-policy.test.mjs`, `scripts/ci/github-actions.test.mjs`).
    Update or extend those tests alongside behavior changes; never weaken an
    assertion just to make a change pass.
