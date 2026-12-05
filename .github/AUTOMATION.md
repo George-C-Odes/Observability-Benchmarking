@@ -267,16 +267,22 @@ usage counts against that Claude subscription.
   so a PR cannot rewrite the rubric it is reviewed against.
 - Fork PRs are skipped, and the action checks that the labeller has write access.
 - The job is read-only. The app token is requested with `contents: read` plus
-  `actions: read` and `checks: read` for CI status, the session uses `--permission-mode default` with an explicit allowlist (read tools,
-  inline comments, `gh pr diff/view/checks`), and edit and git write tools are denied.
+  `actions: read` and `checks: read` for CI status, the session uses
+  `--permission-mode default` with an explicit allowlist (read tools, inline
+  comments, `gh pr diff/view/checks`), and edit and git write tools are denied.
   `git diff/log/show` stay off the allowlist because their `--output` option can
   write files that later steps execute. The prompt directs Claude to `gh pr diff`,
   because the action's built-in instructions suggest `git diff`.
   `workflow-policy.test.mjs` enforces these settings.
-- Each run logs two expected warnings. The action reports the three `gh` Bash rules,
+- Each run logs expected warnings. The action reports each `gh` Bash rule,
   because it cannot verify custom rules, and on bot-authored PRs it notes that
   commands that run checkout code are denied. Keep `restrict_untrusted_prs` at its
   default.
+- A PR that changes `claude_review.yml` cannot be reviewed by it. The app-token
+  exchange requires the workflow to match `main`, so the action logs "Workflow
+  validation failed" and skips; the job still succeeds and the label is cleared,
+  but no review is posted. Test a workflow change by labelling another PR after
+  it merges.
 
 ## Repository settings and rollout
 
