@@ -1,0 +1,3 @@
+# Validation evidence
+
+Run the affected helper tests, lint/format checks, workflow validation, and selected template render/check. Exercise Linux-specific symlink/junction behavior appropriately; report Windows skips and use Linux checks when relevant. For changed staging, mounts, scanner bootstrap, or report lifecycle, run an end-to-end Community scan when feasible and verify coverage, exported HTML/SARIF, sanitized provenance, and container cleanup. Reusing an old SARIF tests report compatibility, not a fresh scanner run. Record commands, validator exclusions, exact blockers, and residual risks; never claim that guidance alone prevents regressions.

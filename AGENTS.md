@@ -6,68 +6,50 @@ Purpose: help coding agents build context quickly, make precise edits, and avoid
 
 1. Follow the user's request first, then the nearest path-specific instructions, then this guide.
 2. Check the working tree before editing and preserve unrelated user changes.
-3. Identify the touched path, then open only the matching section below.
+3. Find the touched area in the router below and open only what it names.
 4. Prefer existing module patterns over new abstractions.
-5. For generated Markdown, edit the `*.template.md` source and run the renderer.
-6. Preserve benchmark fairness: same endpoint behavior, telemetry shape, resource limits, and service naming across comparable targets.
-7. Run the cheapest relevant validation for the changed area before broad checks.
+5. Run the cheapest relevant validation for the changed area before broad checks.
 
-For deeper routing, commands, and rationale, open `docs/AGENT_IMPLEMENTATION_MAP.md`.
+Each fact has one owner, named in the router. Path-specific instructions load automatically from `.apm/instructions/` (deployed as `.claude/rules/`, `.cursor/rules/`, `.github/instructions/`, `.agents/rules/`, and similar); skills live in `.agents/skills/` and `.claude/skills/`. If your tool does not auto-load them, open the named file yourself. Cross-module recipes are in `docs/AGENT_IMPLEMENTATION_MAP.md`.
 
 ## Path router
 
-| If the task touches                   | Read first                                                                           | Then inspect                                                      |
-|---------------------------------------|--------------------------------------------------------------------------------------|-------------------------------------------------------------------|
-| Root docs or generated READMEs        | `scripts/readmes/render-readmes.manifest.json`, the relevant `*.template.md`                 | Generated target only to verify output                            |
-| Docker Compose or benchmark wiring    | `compose/docker-compose.yml`, `compose/obs.yml`, `compose/utils.yml`, `compose/.env` | A sibling service with the same profile                           |
-| Java benchmark services               | Matching `services/java/<framework>/.../README.md`, `pom.xml`                        | Same framework tests plus `services/java/checkstyle.xml`          |
-| Java orchestrator                     | `utils/orchestrator/README.md`, `utils/orchestrator/pom.xml`                         | `application/`, `resource/`, `domain/`, and matching tests        |
-| Go services                           | `services/go/<simple\| enhanced>/README.md`, `go.mod`, `Makefile`                    | `internal/*` for enhanced, `cmd/server` for simple                |
-| Django services                       | `services/python/django/README.md`                                                   | `gunicorn/common`, then `WSGI` or `ASGI` runtime wrapper          |
-| Next.js dashboard                     | `utils/nextjs-dash/README.md`, `package.json`, `.oxlintrc.json`, `.oxfmtrc.json`     | `app/components`, `app/api`, `lib`, matching `__tests__`          |
-| Repository scripts                    | [Script task index](scripts/README.md)                                               | Selected helper, its caller, and the focused check in that row   |
-| CI, scanner wrappers, quality reports | Matching workflow and `my-agent/.apm/skills/ci-report-safety/SKILL.md`               | Nearest helper tests; `scripts/pages/*` if report output changes  |
-| HTTP/API request construction         | Matching client and `my-agent/.apm/skills/ci-report-safety/SKILL.md` section 7       | Request-boundary tests; callers supplying URL identifiers         |
-| Docs site                             | `docs/README.md`, `docs/STRUCTURE.md`                                                | Specific page plus `docs/_layouts/default.html` if layout changes |
-| Agent guidance or APM package         | `AGENTS.md`, relevant `.github/instructions/*`, `my-agent/README.md`                 | `docs/AGENT_IMPLEMENTATION_MAP.md`, then affected `.apm/*` files  |
+| Area                                  | Start with                                                                           | Conventions and validation                                                   |
+|---------------------------------------|--------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
+| Java benchmark services               | `services/java/<framework>/.../README.md`, `pom.xml`                                 | `.apm/instructions/java-services.instructions.md` + benchmark parity         |
+| Go services                           | `services/go/<simple\|enhanced>/README.md`                                           | `.apm/instructions/go-services.instructions.md` + benchmark parity           |
+| Django services                       | `services/python/django/README.md`                                                   | `.apm/instructions/django-services.instructions.md` + benchmark parity       |
+| Compose, telemetry, wrk2              | `compose/docker-compose.yml`, `compose/.env`                                         | Benchmark parity: `.apm/instructions/benchmark-services.instructions.md`     |
+| Dockerfiles                           | The sibling Dockerfile                                                               | `.apm/instructions/containers.instructions.md`                               |
+| Orchestrator                          | `utils/orchestrator/README.md`                                                       | `.apm/instructions/orchestrator.instructions.md`                             |
+| Next.js dashboard                     | `utils/nextjs-dash/README.md`, `package.json`                                        | `.apm/instructions/nextjs-dash.instructions.md` and `dashboard-ui`           |
+| Repository scripts                    | [Script task index](scripts/README.md)                                               | `.apm/instructions/scripts.instructions.md`                                  |
+| Workflows and composite actions       | The changed workflow                                                                 | `.apm/instructions/workflows.instructions.md`, `ci-report-safety` skill      |
+| CI reports, scanners, HTTP/API helpers| Map recipe ("CI or quality reports", "HTTP/API helpers")                             | `ci-report-safety` skill and its references                                  |
+| Generated docs                        | `scripts/readmes/render-readmes.manifest.json`, the `*.template.md`                  | Contract below; map recipe "Work on docs"                                    |
+| Docs site                             | `docs/README.md`, `docs/STRUCTURE.md`                                                | The page plus `docs/_layouts/default.html` if layout changes                 |
+| Agent guidance or APM package         | `docs/AGENT_KIT.md`                                                                  | `docs/AGENT_KIT.md`; `node --test scripts/ci/agent-guidance.test.mjs`        |
 
-For HTML, CSS, and browser behavior in `utils/nextjs-dash/`, use the [dashboard web guidance skill](my-agent/.apm/skills/dashboard-web-guidance/SKILL.md).
+Skills: `change-review` for reviews, `focused-validation` to choose checks, `benchmark-integrity` for parity work, `dashboard-web-guidance` for browser behavior in the dashboard.
 
 ## Non-negotiable contracts
 
-- Do not edit generated files directly when a template exists. Use `scripts/readmes/render-readmes.mjs` after template changes.
+- Never edit generated files. For outputs listed in `scripts/readmes/render-readmes.manifest.json`, edit the `*.template.md` and run `node scripts/readmes/render-readmes.mjs`. For `apm.lock.yaml` and APM deployments, edit `.apm/` and run `python scripts/upgrade-apm.py`. A Claude Code hook enforces this.
+- Benchmark fairness: comparable targets stay equivalent in endpoint behavior, telemetry, `service.name`, and Compose resources (the benchmark parity instruction owns the details).
 - Keep GitHub Actions pinned to full commit SHAs with version comments.
-- Runtime containers stay non-root and multi-stage; do not add build tools to final images.
-- Compose profile, CPU, memory, ulimit, health, and telemetry settings are part of benchmark fairness.
-- `service.name` and endpoint response semantics must remain stable across benchmark variants.
+- Runtime containers stay non-root and multi-stage.
 - The orchestrator executes commands; treat command validation, path validation, and auth filters as security-sensitive.
-- Pages privileged event consumers execute literal trusted main checkouts and verify the inventory revision before repository code; artifacts remain data.
-- Changes to JavaScript helpers under `scripts/` require the pinned script quality gate (`npm run check --prefix scripts/quality`) and focused tests. The gate checks for super-linear regex backtracking and for `RegExp()` patterns built from function parameters (a local mirror of Semgrep's `detect-non-literal-regexp`) across production `.mjs` files, and also enforces complexity, control-regex, and explicit-sort rules on selected helpers. Supply an explicit comparator for JavaScript `sort`/`toSorted` calls. See the CI/report safety skill.
-- Scanner/report and authenticated API helpers cross command, filesystem, container, URL, and credential trust boundaries; apply the CI/report safety skill before changing them or triaging their alerts.
-- Tests must not depend on the current value of a Renovate-managed pin or generated lock; use fixed synthetic fixtures or derive from the live value, and prove it with a simulated bump (CI/report safety skill, section 9). Relays must reject edits to generated files they do not regenerate.
+- Workflows, scanner/report helpers, HTTP/API clients, and their alerts cross trust boundaries: apply the `ci-report-safety` skill first. Passing tests do not clear an open scanner alert; report fresh scan evidence separately.
+- Tests must not depend on the current value of a Renovate-managed pin or generated lock (`ci-report-safety` reference 09).
 - When fixing a confirmed review or scanner finding, search for siblings with the same root cause and fix them in the same change.
-- Prefer removing a flagged construct over suppressing it. `nosemgrep` satisfies the repository Semgrep gate but does not close GitHub code-scanning alerts; follow the suppression layout and dismissal rules in section 8 of the CI/report safety skill.
-- For any HTTP request construction, complete the skill's request-safety gate: trace lower-trust inputs to the client, enforce origin/resource scope, and test zero requests for malicious input. Report fresh matching scanner evidence separately; passing tests do not clear an open Sonar alert.
+- Prefer removing a flagged construct over suppressing it; `nosemgrep` does not close GitHub code-scanning alerts (`ci-report-safety` reference 08).
+- Comment-only and suppression-only edits still run the module's formatter check: formatters re-wrap comments.
+- Report the commands actually run and any checks skipped; do not claim validation from inspection alone.
 
-## Cheapest validation by area
+## Code Review Rules
 
-| Area                                                 | Focused checks                                                                                                                |
-|------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
-| `utils/nextjs-dash/**`                               | `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test:fast` from `utils/nextjs-dash`                     |
-| `utils/orchestrator/**`                              | `mvn verify -B` from `utils/orchestrator`                                                                                     |
-| `services/java/<module>/**`                          | `mvn verify -B` from the changed Maven module; add Checkstyle if style-sensitive                                              |
-| `services/go/enhanced/**` or `services/go/simple/**` | `go test ./... -race`, `go vet ./...`, `golangci-lint run` from the changed module                                            |
-| `services/python/django/gunicorn/common/**`          | `python -m compileall src`, `python -m ruff check .`, `python -m ruff format --check .` from `common`                         |
-| Django `WSGI` or `ASGI` runtime                      | Install common package, then `python manage.py check` and `python manage.py test obbench_django_common.tests --verbosity=2`   |
-| `.github/workflows/**`                               | Run actionlint on changed workflows; YAML parsing alone does not validate expression contexts (see the CI recipe)             |
-| Django Qodana helpers                                | `python -m unittest discover -s scripts/scanners -p test_qodana_python.py`; helper Ruff checks and scan verification per the CI recipe |
-| Qodana Maven project helper                          | `npm run check --prefix scripts/quality`, `npm test --prefix scripts/quality`, `node --test scripts/scanners/qodana-project.test.mjs scripts/scanners/qodana-scopes.test.mjs` |
-| Template docs                                        | `node scripts/readmes/render-readmes.mjs` and inspect the generated diff                                                              |
-| `my-agent/**`                                        | `apm install --frozen`, `apm compile --validate`, `apm audit --ci --no-policy`, and `apm pack --dry-run` from `my-agent`      |
-
-Comment-only and suppression-only edits still need the module's row: formatters re-wrap comments. Any `nosemgrep` change also needs `npm run check --prefix scripts/quality`.
-
-Use broader CI reasoning only after the focused path is clean or when shared contracts are changed.
+- Review with the repository contract in `.agents/skills/change-review/SKILL.md`, the same one the Claude review uses: confirm each finding against callers and tests, and give its trigger, impact, and fix.
+- The contracts above are review gates. Flag any change that makes comparable benchmark targets diverge or edits a generated file directly.
 
 ## High-signal search patterns
 
@@ -79,8 +61,6 @@ Use broader CI reasoning only after the focused path is clean or when shared con
 
 ## Editing posture
 
-- Keep benchmark services thin; do not add enterprise layering to single-endpoint implementations.
-- Reserve deeper architecture changes for the dashboard and orchestrator, where user input, command execution, and state coordination live.
+- Reserve architecture changes for the dashboard and orchestrator, where user input, command execution, and state coordination live; benchmark services stay thin.
 - Prefer path-specific tests and existing fixtures. Add tests near the changed behavior.
 - Document behavioral changes in template docs when user-facing behavior or supported versions change.
-- Report commands actually run and any checks skipped; do not claim validation from inspection alone.

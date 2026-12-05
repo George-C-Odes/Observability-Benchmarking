@@ -29,7 +29,7 @@ const actionGuideTemplate = 'docs/LINTING_AND_CODE_QUALITY.template.md';
 const codeqlAction = '.github/actions/codeql-action/action.yml';
 const codeqlLock = '.github/actions/codeql-action/bundle-lock.json';
 const apmPin = 'scripts/apm-version.txt';
-const apmLock = 'my-agent/apm.lock.yaml';
+const apmLock = 'apm.lock.yaml';
 const readmeManifest = 'scripts/readmes/render-readmes.manifest.json';
 const relayCommitMessages = {
   env: 'chore: relay framework versions from compose/.env',

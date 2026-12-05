@@ -1,0 +1,6 @@
+# 4. Minimize container-visible data
+
+- Inventory every mount, environment value, copied file, and bootstrap input. Read-only limits writes, not disclosure. Do not expose original host `.git` directories for provenance: config may contain URL credentials/HTTP headers, and objects, refs, stashes, and history expose unrelated source.
+- Prefer collecting minimal provenance on the host and annotating exported reports, or isolated sanitized metadata containing only the intended source. Strip remote userinfo, queries, and fragments; omit local/unsupported remotes. Do not claim URL parsing detects secrets in path names. Never copy raw host config/history or pass raw remote URLs to logs/the container.
+- Preserve findings, rule configuration, and invocation status when enriching SARIF. Check all runs and unsafe report paths; fail if required enrichment fails, retain malformed evidence, and still attempt cleanup. Declare native HTML/provenance limitations rather than claiming post-export annotation changes the scanner's HTML.
+- Test that mounts/staging omit host Git config and synthetic secrets, while sanitized revision/repository/branch provenance and expected report artifacts remain available. Preserve existing dependency hash verification and Community-edition constraints unless the user explicitly changes them.

@@ -21,7 +21,7 @@ class RefreshTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.package = self.root / "my-agent"
+        self.package = self.root
         (self.package / ".apm").mkdir(parents=True)
         (self.package / ".apm/source.md").write_text("authored", encoding="utf-8")
         (self.package / "apm.yml").write_text("manifest", encoding="utf-8")

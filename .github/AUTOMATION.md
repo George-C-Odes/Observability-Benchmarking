@@ -263,7 +263,7 @@ usage counts against that Claude subscription.
   GitHub cannot filter those events by author or text, so every bot comment
   registered a skipped run. Other labels still register a skipped run, which costs
   no runner time.
-- The review applies `.github/skills/code-review/SKILL.md` as staged from `main`,
+- The review applies `.apm/skills/change-review/SKILL.md` as staged from `main`,
   so a PR cannot rewrite the rubric it is reviewed against.
 - Fork PRs are skipped, and the action checks that the labeller has write access.
 - The job is read-only. The app token is requested with `contents: read`, the

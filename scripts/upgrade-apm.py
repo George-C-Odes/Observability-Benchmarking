@@ -214,7 +214,7 @@ def complete_license_migration(package, stage, candidate, local_inventory, clean
 
 
 def refresh(root, apm, version):
-    package = root / "my-agent"
+    package = root
     lock_path = package / "apm.lock.yaml"
     original_bytes = lock_path.read_bytes()
     original = load_lock(lock_path)
@@ -287,7 +287,7 @@ def main():
         print(f"Install apm-cli=={version} from scripts/apm-version.txt into the repository environment.")
         print(f"Repository CLI: {apm}")
         print("Stage a fresh lock and verify dependency commits, content and deployment paths.")
-        print("Validate clean staging, then reconcile and validate my-agent deployments:")
+        print("Validate clean staging, then reconcile and validate the committed repository deployments:")
         for arguments in VALIDATION:
             print("  apm " + " ".join(arguments))
         return
