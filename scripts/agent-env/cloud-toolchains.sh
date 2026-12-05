@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install the toolchains pinned in compose/.env on a Claude Code on the web VM (root, Ubuntu 24.04,
 # "Limited" network with package managers allowed). Run it from the environment's Setup script, which
-# is cached; the SessionStart hook (session-start.sh) then installs the branch's dependencies.
+# is cached; session-start.sh runs it per session when the setup script has not, then installs the
+# branch's dependencies.
 # Every download comes from a host on the default allowlist and is checksum-verified or apt-signed.
 # Writes /opt/agent-tools/env.sh, which session-start.sh loads into every session.
 set -uo pipefail
@@ -56,12 +57,19 @@ else
 fi
 rm -f "$tools/$node_archive" "$tools/SHASUMS256.txt"
 
-# Python through the preinstalled uv (python-build-standalone releases on GitHub).
-if command -v uv >/dev/null 2>&1 && uv python install "$python_version" \
-  && python_bin="$(uv python find "$python_version")"; then
+# Python: keep the image's interpreter when it is the pinned release. Otherwise install it through the
+# preinstalled uv (python-build-standalone releases on GitHub). An older uv may not know a recent patch
+# release, so fall back to its newest build of the pinned minor, which setup.sh accepts.
+python_minor="${python_version%.*}"
+python_current="$("python$python_minor" -c 'import platform; print(platform.python_version())' 2>/dev/null || true)"
+if [[ "$python_current" == "$python_version" ]]; then
+  echo "Python $python_version: preinstalled"
+elif command -v uv >/dev/null 2>&1 \
+  && { uv python install "$python_version" && python_bin="$(uv python find "$python_version")" \
+    || { uv python install "$python_minor" && python_bin="$(uv python find "$python_minor")"; }; }; then
   use_path "$(dirname "$python_bin")"
 else
-  failed+=("Python $python_version (uv python install)")
+  failed+=("Python $python_minor (uv python install)")
 fi
 
 # Go: the go.mod toolchain line makes the preinstalled go fetch the pinned release from proxy.golang.org.

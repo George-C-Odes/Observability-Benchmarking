@@ -186,6 +186,11 @@ test('cloud agent environments share one read-only, lockfile-only setup script',
   assert.doesNotMatch(toolchains, /\| *(?:ba)?sh\b|sha256=[a-f0-9]{64}|--insecure|\s-k\s/, 'No piped installers, inline digests or disabled TLS checks');
   const sessionStart = readFileSync(join(root, 'scripts/agent-env/session-start.sh'), 'utf8');
   assert.match(sessionStart, /bash "\$root\/scripts\/agent-env\/setup\.sh" > "\$log" 2>&1/, 'Install logs stay out of the session context');
+  // Without a cached setup-script run, the hook installs the toolchains itself, as root only and quietly.
+  assert.match(sessionStart, /if \[\[ ! -f "\$env_file" && "\$\(id -u\)" == 0 \]\]; then\n/);
+  assert.match(sessionStart, /bash "\$root\/scripts\/agent-env\/cloud-toolchains\.sh" > "\$toolchain_log" 2>&1\n/);
+  // An image's older golangci-lint is reported against the CI lock, not silently used.
+  assert.match(script, /golangci-lint-lock\.json/);
 });
 
 test('Claude review stays label-only, read-only and limited to same-repository PRs', () => {

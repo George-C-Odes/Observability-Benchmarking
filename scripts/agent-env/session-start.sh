@@ -6,6 +6,16 @@ set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 env_file=/opt/agent-tools/env.sh
+# The environment's setup script normally installs the toolchains once and caches them. When it has
+# not (no setup script, or a cached run from before the script existed), install them for this session.
+if [[ ! -f "$env_file" && "$(id -u)" == 0 ]]; then
+  toolchain_log="$(mktemp)"
+  started=$SECONDS
+  bash "$root/scripts/agent-env/cloud-toolchains.sh" > "$toolchain_log" 2>&1
+  echo "Toolchains installed for this session only ($((SECONDS - started))s): the environment's setup script has not run" \
+    "cloud-toolchains.sh. Edit and save the setup script (docs/AGENT_KIT.md#cloud-agent-environments) to cache them."
+  sed -n '/^Failed/,$p' "$toolchain_log"
+fi
 if [[ -f "$env_file" ]]; then
   # shellcheck source=/dev/null
   . "$env_file"
