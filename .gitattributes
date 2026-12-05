@@ -38,16 +38,17 @@ Dockerfile   text eol=lf
 
 # APM deployments: generated from .apm/ by `python scripts/upgrade-apm.py`.
 # Collapsed in PR diffs; review the .apm/ source change instead.
-apm.lock.yaml                   linguist-generated=true
-.agents/**                      linguist-generated=true
-.claude/agents/**               linguist-generated=true
-.claude/commands/**             linguist-generated=true
-.claude/rules/**                linguist-generated=true
-.claude/skills/**               linguist-generated=true
-.codex/agents/**                linguist-generated=true
-.cursor/agents/**               linguist-generated=true
-.cursor/commands/**             linguist-generated=true
-.cursor/rules/**                linguist-generated=true
-.github/agents/**               linguist-generated=true
-.github/instructions/**         linguist-generated=true
-.github/prompts/**              linguist-generated=true
+# APM writes LF; pin it so core.autocrlf checkouts do not mark refreshed files as modified.
+apm.lock.yaml                   text eol=lf linguist-generated=true
+.agents/**                      text eol=lf linguist-generated=true
+.claude/agents/**               text eol=lf linguist-generated=true
+.claude/commands/**             text eol=lf linguist-generated=true
+.claude/rules/**                text eol=lf linguist-generated=true
+.claude/skills/**               text eol=lf linguist-generated=true
+.codex/agents/**                text eol=lf linguist-generated=true
+.cursor/agents/**               text eol=lf linguist-generated=true
+.cursor/commands/**             text eol=lf linguist-generated=true
+.cursor/rules/**                text eol=lf linguist-generated=true
+.github/agents/**               text eol=lf linguist-generated=true
+.github/instructions/**         text eol=lf linguist-generated=true
+.github/prompts/**              text eol=lf linguist-generated=true
