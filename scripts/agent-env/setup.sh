@@ -57,8 +57,9 @@ if toolchain "Node.js" "$node_major" "$(node --version 2>/dev/null | sed 's/^v//
 fi
 
 # Inside a module, Go switches to the go.mod toolchain (GOTOOLCHAIN=auto), fetching it from
-# proxy.golang.org when the installed release is older.
-go_actual="$(cd services/go/simple && go env GOVERSION 2>/dev/null | sed 's/^go//' || true)"
+# proxy.golang.org when the installed release is older. Accept only a real Go version: some images put
+# an unrelated `go` (a board game) on PATH, whose error text would otherwise count as a version.
+go_actual="$(cd services/go/simple && go env GOVERSION 2>/dev/null </dev/null | sed -n 's/^go\([0-9][^ ]*\)$/\1/p' || true)"
 if toolchain "Go" "$go_version" "$go_actual" "Go checks"; then
   for module in services/go/simple services/go/enhanced; do
     if (cd "$module" && go mod download); then

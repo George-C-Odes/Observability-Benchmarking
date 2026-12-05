@@ -189,6 +189,8 @@ test('cloud agent environments share one read-only, lockfile-only setup script',
   // Without a cached setup-script run, the hook installs the toolchains itself, as root only and quietly.
   assert.match(sessionStart, /if \[\[ ! -f "\$env_file" && "\$\(id -u\)" == 0 \]\]; then\n/);
   assert.match(sessionStart, /bash "\$root\/scripts\/agent-env\/cloud-toolchains\.sh" > "\$toolchain_log" 2>&1\n/);
+  // A `go` that is not the Go toolchain (Codex images ship a board game) is reported as missing.
+  assert.match(script, /go env GOVERSION 2>\/dev\/null <\/dev\/null \| sed -n 's\/\^go\\\(\[0-9\]\[\^ \]\*\\\)\$\/\\1\/p'/);
   // An image's older golangci-lint is reported against the CI lock, not silently used.
   assert.match(script, /golangci-lint-lock\.json/);
 });
