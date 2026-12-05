@@ -90,13 +90,16 @@ if toolchain "Python" "$python_minor" "$python_actual" "Django and scanner-helpe
   fi
 fi
 if [[ "$python_ready" == true ]]; then
-  # The CI installer: hash-locked wheels only, shared pip bootstrap and constraints.
-  if PYTHON_COMMAND="$python_command" EDITABLE=false LOCAL_PROJECT='' \
-    REQUIREMENTS=$'services/python/django/gunicorn/WSGI/requirements-dev.txt\nservices/python/django/gunicorn/ASGI/requirements-dev.txt' \
+  # The CI installer: hash-locked wheels only, shared pip bootstrap and constraints. The WSGI and ASGI
+  # runtime pins agree, so one environment serves both wrappers' manage.py checks and tests, with the
+  # shared package installed editable as in the Django coverage workflow.
+  django=services/python/django/gunicorn
+  if PYTHON_COMMAND="$python_command" EDITABLE=true LOCAL_PROJECT="$django/common" \
+    REQUIREMENTS="$(printf '%s\n' "$django"/{WSGI,ASGI}/requirements{,-dev}.txt)" \
     bash .github/actions/install-python-dependencies/install.sh; then
-    ready+=("Ruff and Django dev requirements")
+    ready+=("Django runtime and dev requirements, obbench_django_common (editable)")
   else
-    failed+=("hash-locked Python requirements")
+    failed+=("hash-locked Django requirements and obbench_django_common")
   fi
 fi
 

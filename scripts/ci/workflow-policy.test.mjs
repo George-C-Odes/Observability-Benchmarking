@@ -212,7 +212,9 @@ test('Claude review stays label-only, read-only and limited to same-repository P
   // git diff/log/show accept --output, which writes arbitrary runner files.
   assert.match(review, /--allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash\(gh pr diff:\*\),Bash\(gh pr view:\*\)"\n/);
   // The action checks out the PR head; full files let the reviewer trace callers beyond the diff.
-  assert.match(review, /Use Read, Grep and Glob to read each\n +changed file in full/);
+  assert.match(review, /Use Read, Grep and Glob to read each\n +changed file in full, from `\.claude-pr\/` for those paths/);
+  // The action restores AGENTS.md and .claude/ from main and keeps the PR's copies under .claude-pr/.
+  assert.match(review, /keeps the pull\n +request's versions under `\.claude-pr\/<original path>`/);
   assert.match(review, /--disallowedTools "Edit,MultiEdit,Write,NotebookEdit,Bash\(git add:\*\),Bash\(git rm:\*\),Bash\(git commit:\*\),Bash\(git push:\*\)"/);
   // The action's built-in prompt suggests git diff; steer Claude to the allowed command.
   assert.match(review, /Get the diff with `gh pr diff /);
