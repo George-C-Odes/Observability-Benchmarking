@@ -497,7 +497,7 @@ test('PMD downloads through the shared verifier with its version and digest cach
 });
 
 test('every pinned release download uses the shared verifier, never an inline installer', () => {
-  const consumers = { codeql: 'Download CodeQL bundle', go_quality: 'Download golangci-lint',
+  const consumers = { codeql: 'Download CodeQL bundle', go_quality: 'Download golangci-lint', 'copilot-setup-steps': 'Download golangci-lint',
     qodana_code_quality: 'Download Qodana CLI', pmd: 'Download PMD' };
   for (const file of readdirSync(join(root, '.github/workflows'))) {
     const text = workflow(basename(file, '.yml'));
@@ -513,7 +513,7 @@ test('every pinned release download uses the shared verifier, never an inline in
       if (/^ {4}paths:/m.test(trigger)) assert.ok(trigger.includes("- '.github/actions/download-verified/**'"), `${name} trigger paths`);
     }
   }
-  for (const [name, tool] of [['go_quality', 'golangci-lint'], ['qodana_code_quality', 'qodana']]) {
+  for (const [name, tool] of [['go_quality', 'golangci-lint'], ['copilot-setup-steps', 'golangci-lint'], ['qodana_code_quality', 'qodana']]) {
     const text = workflow(name);
     assert.ok(text.includes(`run: node scripts/ci/release-lock.mjs ${tool}\n`), `${name} reads its lock`);
     assert.doesNotMatch(text, /_SHA256: '[a-f0-9]{64}'|_VERSION: '\d/, `${name} pins live only in the lock file`);
