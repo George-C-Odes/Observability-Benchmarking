@@ -68,7 +68,11 @@ if toolchain "Go" "$go_version" "$go_actual" "Go checks"; then
     fi
   done
 fi
-for tool in golangci-lint actionlint shellcheck; do
+# Images may ship an older golangci-lint, built with a Go release older than go.mod's.
+lint_pin="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' .github/golangci-lint-lock.json)"
+lint_actual="$(golangci-lint version --short 2>/dev/null || true)"
+toolchain "golangci-lint" "$lint_pin" "$lint_actual" "golangci-lint" || true
+for tool in actionlint shellcheck; do
   command -v "$tool" >/dev/null 2>&1 || unavailable+=("$tool not installed: skip it and report the gap")
 done
 
