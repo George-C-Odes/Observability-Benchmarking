@@ -97,6 +97,7 @@ def summarize_results(results_dir: Path) -> int:
     # resolve() canonicalizes paths; it does not sanitize an attacker-controlled environment.
     # See docs/SECURITY.md: Qodana report environment trust boundary.
     trusted_root = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())).resolve()
+    # deepcode ignore PT: trusted runner temp root; CLI path must equal it (docs/SECURITY.md)
     allowed_results = trusted_root / "qodana-python" / "results"
     if results_dir.resolve() != allowed_results:
         raise ValueError(
