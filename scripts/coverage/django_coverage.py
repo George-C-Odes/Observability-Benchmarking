@@ -49,7 +49,6 @@ def run_runtime(name, modules, common_only=False):
         )
         failed |= result.returncode != 0
     for module in ["django-common"] if common_only else [name, "django-common"]:
-        # deepcode ignore PT: fixed module names; check() enforces workspace containment
         failed |= check(module, modules[module], ROOT, report)
     return int(failed)
 
@@ -61,7 +60,6 @@ def main():
     modules = load_modules(CONFIG)
     failed = 0
     for runtime in RUNTIMES if args.module == "django-common" else [args.module]:
-        # deepcode ignore PT: argparse choices allow fixed module names only, never paths
         failed |= run_runtime(
             runtime, modules, common_only=args.module == "django-common"
         )

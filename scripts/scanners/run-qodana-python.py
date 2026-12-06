@@ -288,7 +288,6 @@ def stage_project(workspace: Path, staging: Path) -> None:
                 )
         return ignored
 
-    # deepcode ignore PT: trusted workspace; django_source and the ignore hook reject links
     shutil.copytree(
         source,
         destination,
