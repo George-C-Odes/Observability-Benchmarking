@@ -49,10 +49,22 @@
     }
 
     setOpen(wasOpen && !moreLi.hidden);
-    // Moving a focused link out of the DOM tree drops focus; restore it.
-    if (focused instanceof HTMLElement && focused !== document.activeElement && nav.contains(focused)) {
-      focused.focus({ preventScroll: true });
+    restoreFocus(focused);
+  }
+
+  // Moving or hiding the focused element drops focus to <body>, which sends
+  // the next Tab back to the skip link (WCAG 2.4.3). Keep it in the nav.
+  function restoreFocus(focused) {
+    if (!(focused instanceof HTMLElement) || !nav.contains(focused)) return;
+    let target = focused;
+    if (moreLi.hidden && moreLi.contains(focused)) {
+      // "More" went away because every link fits: its last link takes its place.
+      target = moreLi.previousElementSibling?.querySelector('a') ?? focused;
+    } else if (moreMenu.contains(focused) && !isOpen()) {
+      // A link inside the closed list cannot take focus; the button revealing it can.
+      target = moreBtn;
     }
+    if (target !== document.activeElement) target.focus({ preventScroll: true });
   }
 
   moreBtn.addEventListener('click', () => setOpen(!isOpen()));
