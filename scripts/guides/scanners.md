@@ -48,6 +48,13 @@ The scan excludes the registry rule `renovate-missing-minimum-release-age` with 
 registry-wide rule (`minimumReleaseAge: "2 days"`, `timestamp-required`; vulnerability alerts `0 days`) already applies
 to every registry update. Keep that rule last among the age rules, and revisit the exclusion if it is removed.
 
+It also excludes the registry rule `npm-missing-minimum-release-age`, which wants `min-release-age` of at least 7 in
+every `.npmrc`. The script tooling instead matches the Renovate npm age, because a longer npm cutoff makes Renovate's
+direct-dependency PRs stall and lets a from-scratch lock refresh roll back recent security fixes. The policy test
+`scripts/ci/workflow-policy.test.mjs` takes over the rule's check: every committed `.npmrc` must set `min-release-age`
+to at least the Renovate npm age (read from `renovate.json`) and `engine-strict=true`, beside a `package.json` that
+requires npm 11.10.0 or later.
+
 The job summary lists counts by level and up to 25 findings with rule, location and message. Up to ten findings
 become error annotations on their file and line; paths that are not plain workspace-relative paths are not
 annotated as files. Exit code 0 is clean. Exit code 1 means the scan step succeeded and the report has findings.

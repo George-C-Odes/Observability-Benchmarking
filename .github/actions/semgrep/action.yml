@@ -21,4 +21,7 @@ runs:
     # registry rule checks entries in isolation (and wants 7 days), so it only
     # produces false positives here. It targets Renovate configs alone.
     - --exclude-rule=package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age
+    # The npm .npmrc rule also wants 7 days. Each .npmrc matches the Renovate
+    # 2-day age instead, which scripts/ci/workflow-policy.test.mjs enforces.
+    - --exclude-rule=package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age
     - --sarif-output=${{ inputs.sarif-output }}
