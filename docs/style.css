@@ -114,7 +114,10 @@ section[id],
     gap: 0.5rem;
     font-size: 1.5rem;
     font-weight: bold;
-    white-space: nowrap; /* prevent logo wrapping */
+    /* Keeps its one-line width while space allows, then wraps before the
+       links can no longer fit the "More" button beside it. */
+    flex: 0 1 auto;
+    min-width: 0;
     color: white;
     text-decoration: none;
 }
@@ -124,26 +127,19 @@ section[id],
     list-style: none;
     gap: 1rem; /* slightly smaller gap for compactness */
     align-items: center;
-    flex-wrap: nowrap; /* prevent wrapping */
-    overflow-x: auto; /* allow horizontal scroll when necessary */
-    overflow-y: hidden; /* ensure no vertical scrollbar */
-    -webkit-overflow-scrolling: touch;
-    /* hide scrollbars in Firefox/IE */
-    -ms-overflow-style: none; /* IE/Edge */
-    scrollbar-width: none; /* Firefox */
-    flex: 1 1 auto;
+    /* Without script the links wrap, so none is pushed out of reach. */
+    flex-wrap: wrap;
+    /* Takes the space the logo leaves, but never less than room for "More". */
+    flex: 1 1 0;
+    min-width: 7rem;
     justify-content: flex-end; /* push links to the right */
 }
 
-.nav-links::-webkit-scrollbar { height: 6px; width: 0; }
-.nav-links::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
-
 .nav-links li { flex: 0 0 auto; }
 
-/* navigation.js collapses overflow into "More", so the row may stop clipping. */
+/* navigation.js collapses links that do not fit into "More" instead. */
 .nav.is-enhanced .nav-links {
-    overflow: visible;
-    min-width: 0;
+    flex-wrap: nowrap;
 }
 
 .nav-links a {
@@ -175,7 +171,8 @@ section[id],
 
 @media (max-width: 768px) {
     .nav { flex-direction: column; gap: 0.5rem; }
-    .nav-links { width: 100%; justify-content: center; }
+    .logo { max-width: 100%; justify-content: center; text-align: center; }
+    .nav-links { flex: none; width: 100%; justify-content: center; }
 }
 
 /* Hero Section */

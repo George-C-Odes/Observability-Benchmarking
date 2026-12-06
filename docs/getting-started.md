@@ -222,7 +222,7 @@ Includes the control-plane services:
 - Next.js Dashboard (port 3001) — environment editor, benchmark targets selector, script runner
 - Quarkus Orchestrator (port 3002) — Docker control plane with SSE streaming
 
-See [control-plane.html](control-plane.html) for details.
+See [Control Plane]({{ '/docs/control-plane' | relative_url }}) for details.
 
 #### Profile: SERVICES (REST Services)
 ```bash

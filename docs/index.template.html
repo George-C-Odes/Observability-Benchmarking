@@ -156,7 +156,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                 <span class="tier-badge tier-entry"><i class="fas fa-seedling" aria-hidden="true"></i> Entry (&lt;15k)</span>
             </div>
 
-            <div class="results-table-container" role="region" aria-labelledby="results-heading" tabindex="0">
+            <div class="results-table-container" role="region" aria-labelledby="results-heading">
                 <table class="results-table">
                     <caption class="visually-hidden">Requests per second, peak memory and image size by framework, runtime and concurrency mode, grouped by throughput tier</caption>
                     <thead>
@@ -495,7 +495,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
             </div>
 
             <p class="results-methodology">
-                See <a href="benchmarking.html">Benchmarking Methodology</a> for reproducibility details and interpretation.
+                See <a href="{{ '/docs/benchmarking' | relative_url }}">Benchmarking Methodology</a> for reproducibility details and interpretation.
             </p>
 
             <div class="results-insights">
@@ -526,37 +526,37 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
         <div class="container">
             <h2>Resources</h2>
             <div class="resources-grid">
-                <a class="resource-card" href="getting-started.html">
+                <a class="resource-card" href="{{ '/docs/getting-started' | relative_url }}">
                     <i class="fas fa-play" aria-hidden="true"></i>
                     <h3>Getting Started</h3>
                     <p>Set up Docker, start the stack, and run your first benchmark</p>
                 </a>
-                <a class="resource-card" href="architecture.html">
+                <a class="resource-card" href="{{ '/docs/architecture' | relative_url }}">
                     <i class="fas fa-sitemap" aria-hidden="true"></i>
                     <h3>Architecture</h3>
                     <p>Understand the end-to-end telemetry pipeline and system design</p>
                 </a>
-                <a class="resource-card" href="benchmarking.html">
+                <a class="resource-card" href="{{ '/docs/benchmarking' | relative_url }}">
                     <i class="fas fa-stopwatch" aria-hidden="true"></i>
                     <h3>Benchmarking Methodology</h3>
                     <p>Reproducible benchmarking: warmup, measurement, and interpretation</p>
                 </a>
-                <a class="resource-card" href="tools-technologies.html">
+                <a class="resource-card" href="{{ '/docs/tools-technologies' | relative_url }}">
                     <i class="fas fa-toolbox" aria-hidden="true"></i>
                     <h3>Tools &amp; Technologies</h3>
                     <p>Frameworks, observability components, and quality guards</p>
                 </a>
-                <a class="resource-card" href="quality/">
+                <a class="resource-card" href="{{ '/quality/' | relative_url }}">
                     <i class="fas fa-shield-halved" aria-hidden="true"></i>
                     <h3>Quality Reports</h3>
                     <p>Browse the latest hosted static-analysis reports (Qodana, golangci-lint, Oxlint, Oxfmt, and more)</p>
                 </a>
-                <a class="resource-card" href="control-plane.html">
+                <a class="resource-card" href="{{ '/docs/control-plane' | relative_url }}">
                     <i class="fas fa-sliders-h" aria-hidden="true"></i>
                     <h3>Control Plane</h3>
                     <p>Dashboard + orchestrator: reasoning, job/SSE model, and workflows</p>
                 </a>
-                <a class="resource-card" href="adding-a-service.html">
+                <a class="resource-card" href="{{ '/docs/adding-a-service' | relative_url }}">
                     <i class="fas fa-plug" aria-hidden="true"></i>
                     <h3>Adding a New Service</h3>
                     <p>How to wire in a new benchmark target (compose + orchestrator + wrk2 + docs)</p>

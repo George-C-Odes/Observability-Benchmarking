@@ -128,8 +128,12 @@ test('landing and documentation apply the shared policy before resource loading'
   }
   assert.match(read('docs/index.template.html'), /^---\nlayout: null\n(?:[a-z_]+: [^\n]+\n)*---\n/);
   assert.match(read('docs/_config.yml'), /- "\*\.template\.html"/);
-  // jekyll-seo-tag emits the <title>; the layout must not add a second one.
-  assert.doesNotMatch(read('docs/_layouts/default.html'), /<title>/);
+  // Each page writes its own <title>, so jekyll-seo-tag must not add a second.
+  for (const path of ['docs/index.template.html', 'docs/_layouts/default.html']) {
+    const html = read(path);
+    assert.equal(html.match(/<title>/g)?.length, 1, path);
+    assert.match(html, /{% seo title=false %}/, path);
+  }
   assert.match(read('docs/_includes/site-nav.html'), /class="skip-link" href="#main"/);
   assert.doesNotMatch(read('docs/assets/js/navigation.js'), /\.style\b|setAttribute\(['"]style/);
 });

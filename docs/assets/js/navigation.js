@@ -83,6 +83,7 @@
   } else {
     window.addEventListener('resize', schedule);
   }
-  // Icon and text fonts change link widths once they finish loading.
-  document.fonts?.ready.then(schedule);
+  // Icon and text fonts change link widths once they finish loading; a font
+  // that fails to load still settles the layout, so remeasure either way.
+  document.fonts?.ready.then(schedule, schedule);
 })();

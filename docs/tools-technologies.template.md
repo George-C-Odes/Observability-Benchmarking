@@ -1075,4 +1075,4 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 
 ---
 
-**Next**: [Getting Started](getting-started.html) | [Architecture](architecture.html) | [Benchmarking](benchmarking.html) | [Adding a Service](adding-a-service.html)
+**Next**: [Getting Started]({{ '/docs/getting-started' | relative_url }}) | [Architecture]({{ '/docs/architecture' | relative_url }}) | [Benchmarking]({{ '/docs/benchmarking' | relative_url }}) | [Adding a Service]({{ '/docs/adding-a-service' | relative_url }})
