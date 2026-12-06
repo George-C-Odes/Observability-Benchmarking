@@ -31,7 +31,6 @@ def unique_object(pairs):
 
 def workspace_path(path, root):
     """Authorize the resolved I/O target, including symlink/junction targets."""
-    # deepcode ignore PT: this is the sanitizer; escapes from root are rejected below
     resolved = Path(path).resolve()
     if not resolved.is_relative_to(Path(root).resolve()):
         raise ValueError("Coverage path must remain inside the workspace")
@@ -244,7 +243,6 @@ def main():
         failed = 0
         for name in args.modules:
             try:
-                # deepcode ignore PT: check() reads only via workspace_path containment
                 failed |= check(name, modules[name], root, args.report)
             except (OSError, ValueError, KeyError, TypeError, ExpatError) as error:
                 print(f"::error::Coverage gate {name}: {error}")

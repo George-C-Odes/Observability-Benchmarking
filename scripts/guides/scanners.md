@@ -22,6 +22,11 @@ GitHub Actions has no warning job conclusion, so findings-only runs have a succe
 The workflow normalizes only the findings exit code to avoid automatic nonzero-exit error annotations for findings;
 the standalone runner retains the original scan exit codes.
 
+`snyk code test` ignores in-source `# deepcode ignore` comments: Snyk's IDE plugins honour them, but the CLI still
+reports the result without a SARIF suppression, so the GitHub alert stays open. Triage a reviewed Snyk Code false
+positive with a scoped per-alert dismissal instead. Moving or renaming a file opens new alerts for the same findings;
+re-verify them against the earlier dismissal before dismissing them again.
+
 ## Semgrep
 
 Run the Semgrep findings gate regression tests without a token or scanner image:

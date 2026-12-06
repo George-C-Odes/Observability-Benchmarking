@@ -206,10 +206,10 @@ class CoverageSummaryTests(unittest.TestCase):
         self.assertFalse(Path("coverage-status").exists())
 
     def test_jacoco_rejects_entity_definitions(self):
-        secret = self.write("secret.txt", "SYNTHETIC-SECRET-NOT-FOR-REPORTS")
+        entity_target = self.write("external-entity.txt", "EXTERNAL-ENTITY-CONTENT")
         for entity in (
             '<!ENTITY data "expanded">',
-            f'<!ENTITY data SYSTEM "{secret.as_uri()}">',
+            f'<!ENTITY data SYSTEM "{entity_target.as_uri()}">',
         ):
             with self.subTest(entity=entity):
                 path = self.write(
