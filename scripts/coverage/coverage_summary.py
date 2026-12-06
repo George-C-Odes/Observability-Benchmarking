@@ -37,6 +37,7 @@ def table(rows, style="standard", bold=False):
 
 
 def append_summary(text):
+    # deepcode ignore PT: GITHUB_STEP_SUMMARY is the runner-provided job summary file
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as output:
         output.write(text)
 
