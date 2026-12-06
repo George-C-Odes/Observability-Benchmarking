@@ -111,6 +111,11 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
   assert.match(action, /- ci\r?\n/);
   assert.match(action, /- --no-suppress-errors\r?\n/);
   assert.doesNotMatch(action, /GITHUB_ENV|GITHUB_OUTPUT|--dry-run|--baseline-commit|\|\| true/);
+  const excluded = [...action.matchAll(/^ +- --exclude-rule=(\S+)\r?$/gm)].map((match) => match[1]);
+  assert.deepEqual(excluded, [
+    'package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age',
+    'package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age',
+  ]);
   const dockerfile = readFileSync(join(root, '.github/actions/semgrep/Dockerfile'), 'utf8');
   assert.match(dockerfile, /^FROM semgrep\/semgrep:\d+\.\d+\.\d+-nonroot@sha256:[a-f0-9]{64}$/m);
   assert.match(dockerfile, /^USER [1-9]\d*:[1-9]\d*$/m);
@@ -422,6 +427,30 @@ test('unfiltered validation enforces shell, security, request-boundary and Pages
   assert.match(snyk, /snyk-version: v\d+\.\d+\.\d+/);
   assert.doesNotMatch(snyk, /^ {6}SNYK_TOKEN:/m, 'Token must not be job-wide');
   assert.match(readFileSync(join(root, 'qodana.yaml'), 'utf8'), /qodana-jvm-community:\S+@sha256:[a-f0-9]{64}/);
+});
+
+// Replaces Semgrep's excluded npm-missing-minimum-release-age rule with the Renovate npm age.
+test('every npm config enforces the Renovate release age with a capable npm', () => {
+  const { packageRules } = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));
+  const registry = packageRules.find(({ matchDatasources }) => matchDatasources?.includes('npm'));
+  const age = /^(\d+) days?$/.exec(registry.minimumReleaseAge);
+  assert.ok(age, 'Renovate npm minimumReleaseAge must be whole days');
+  const listing = spawnSync('git', ['ls-files', '*.npmrc'], { cwd: root, encoding: 'utf8' });
+  assert.equal(listing.status, 0);
+  const files = listing.stdout.split('\n').filter(Boolean);
+  assert.deepEqual(files.toSorted((a, b) => a.localeCompare(b)), ['scripts/pages/.npmrc', 'scripts/quality/.npmrc']);
+  for (const file of files) {
+    const settings = readFileSync(join(root, file), 'utf8').split(/\r?\n/)
+      .filter((line) => line.trim() && !line.startsWith('#') && !line.startsWith(';'))
+      .map((line) => line.split('=').map((part) => part.trim()));
+    const values = (key) => settings.filter(([name]) => name === key).map(([, value]) => value);
+    assert.equal(values('min-release-age').length, 1, `${file} must set min-release-age once`);
+    assert.match(values('min-release-age')[0], /^\d+$/, file);
+    assert.ok(Number(values('min-release-age')[0]) >= Number(age[1]), `${file} must wait at least the Renovate npm age`);
+    assert.deepEqual(values('engine-strict'), ['true'], file);
+    const manifest = JSON.parse(readFileSync(join(root, file.replace(/\.npmrc$/, 'package.json')), 'utf8'));
+    assert.equal(manifest.engines?.npm, '>=11.10.0', `${file} needs npm with min-release-age support`);
+  }
 });
 
 test('Snyk installs one verified Maven wrapper jar that every wrapper pins', () => {
