@@ -19,8 +19,10 @@ enforce the two-day age in npm itself: each has an `.npmrc` with `min-release-ag
 `engines` requires npm 11.10.0 or later, the first release with that setting, so older npm fails instead of ignoring
 it. It applies whenever npm resolves versions (`npm install`, `npm update`, lock file maintenance); `npm ci` still
 installs the locked versions. It also covers vulnerability fixes, which Renovate otherwise lets through without the
-wait. To take an urgent fix younger than two days, run
-`npm update <package> --min-release-age=0` in that directory and review the lockfile diff. If a pinned direct
+wait. To take an urgent fix younger than two days for a transitive dependency, run
+`npm update <package> --min-release-age=0` in that directory and review the lockfile diff. `npm update` keeps the
+range in `package.json`, and the direct dependencies there are pinned to exact versions, so for one of those run
+`npm install --save-exact <package>@<version> --min-release-age=0` instead and review both diffs. If a pinned direct
 dependency has no release old enough, npm can stall re-requesting its metadata instead of failing, so stop the
 command rather than wait.
 
