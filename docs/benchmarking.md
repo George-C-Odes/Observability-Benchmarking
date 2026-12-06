@@ -311,11 +311,11 @@ wrk2 -t 8 -c 200 -d 180s -R 100000 --latency \
 
 These are examples of how request rate can be inspected via `hello_request_count_total` and then broken down by labels like `service_name` and `endpoint`.
 
-![Grafana request count broken down by endpoint]({{ '/images/screenshots/grafana/metrics_by_endpoint.png' | relative_url }})
+![Grafana request count broken down by endpoint]({{ '/images/screenshots/grafana/metrics_by_endpoint.png' | relative_url }}){: width="3423" height="1220" loading="lazy" decoding="async"}
 
-![Grafana request count broken down by service_name]({{ '/images/screenshots/grafana/metrics_by_service_name.png' | relative_url }})
+![Grafana request count broken down by service_name]({{ '/images/screenshots/grafana/metrics_by_service_name.png' | relative_url }}){: width="3422" height="1207" loading="lazy" decoding="async"}
 
-![Grafana request count broken down by multiple labels]({{ '/images/screenshots/grafana/metrics_misc_1.png' | relative_url }})
+![Grafana request count broken down by multiple labels]({{ '/images/screenshots/grafana/metrics_misc_1.png' | relative_url }}){: width="3418" height="1222" loading="lazy" decoding="async"}
 
 ### 4. Cooldown Phase
 
@@ -342,7 +342,7 @@ docker stats --no-stream
 
 When summarizing peak memory, it’s useful to capture a “post-benchmark” snapshot of container memory usage (either via `docker stats` or Docker Desktop).
 
-![Docker Desktop container list showing memory usage after a benchmark run]({{ '/images/screenshots/docker/post_benchmark_2026-02-14.png' | relative_url }})
+![Docker Desktop container list showing memory usage after a benchmark run]({{ '/images/screenshots/docker/post_benchmark_2026-02-14.png' | relative_url }}){: width="1431" height="1399" loading="lazy" decoding="async"}
 
 ### 5. Data Collection
 
@@ -360,7 +360,7 @@ When summarizing peak memory, it’s useful to capture a “post-benchmark” sn
 
 The repository stores benchmark artifacts under `results/` (see `results/README.md`).
 
-![Benchmark output location]({{ '/images/screenshots/exports/benchmark-file-location.png' | relative_url }})
+![Benchmark output location]({{ '/images/screenshots/exports/benchmark-file-location.png' | relative_url }}){: width="1775" height="981" loading="lazy" decoding="async"}
 
 ## Result Interpretation
 

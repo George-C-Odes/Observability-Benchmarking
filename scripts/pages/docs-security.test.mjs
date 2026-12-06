@@ -108,6 +108,9 @@ test('document policy restricts resources without unsupported meta directives', 
   assert.equal(directives.get('img-src'), "'self'");
   assert.equal(directives.get('style-src'), "'self' https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css");
   assert.equal(directives.get('font-src'), 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/webfonts/');
+  // The site writes no HTML from script, so every DOM XSS sink stays closed.
+  assert.equal(directives.get('require-trusted-types-for'), "'script'");
+  assert.equal(directives.get('trusted-types'), "'none'");
   assert.doesNotMatch(content, /unsafe-|\*|frame-ancestors|sandbox|report-uri|report-to/);
   assert.match(policyHead, /name="referrer" content="strict-origin-when-cross-origin"/);
 });
@@ -119,20 +122,25 @@ test('landing and documentation apply the shared policy before resource loading'
     assert.ok(policy > html.indexOf('<meta charset='), path);
     assert.ok(policy < html.indexOf('<link '), path);
     assertNoInlineCode(html, path);
-    assert.match(html, /integrity="sha512-[^"]+" crossorigin="anonymous"/);
+    assert.match(html, /integrity="sha512-[^"]+" crossorigin="anonymous" referrerpolicy="no-referrer"/, path);
+    assert.match(html, /<script src=".*navigation\.js.*" defer><\/script>/, path);
+    assert.ok(html.indexOf('{% include site-nav.html %}') < html.indexOf('<main id="main"'), path);
   }
-  assert.match(read('docs/index.template.html'), /^---\nlayout: null\n---/);
+  assert.match(read('docs/index.template.html'), /^---\nlayout: null\n(?:[a-z_]+: [^\n]+\n)*---\n/);
   assert.match(read('docs/_config.yml'), /- "\*\.template\.html"/);
-  assert.match(read('docs/_layouts/default.html'), /<script src=".*navigation\.js.*" defer><\/script>/);
+  // jekyll-seo-tag emits the <title>; the layout must not add a second one.
+  assert.doesNotMatch(read('docs/_layouts/default.html'), /<title>/);
+  assert.match(read('docs/_includes/site-nav.html'), /class="skip-link" href="#main"/);
   assert.doesNotMatch(read('docs/assets/js/navigation.js'), /\.style\b|setAttribute\(['"]style/);
 });
 
 test('every legacy entrypoint keeps its destination without inline redirect code', () => {
   for (const page of redirects) {
     const html = read(`docs/${page}.html`);
-    const destination = page === 'ADDING_A_SERVICE' ? '/adding-a-service.html' : `/docs/${page}`;
+    // Each legacy URL redirects in one hop and stays out of search results.
+    const destination = `/docs/${page === 'ADDING_A_SERVICE' ? 'adding-a-service' : page}`;
     assert.ok(html.includes(`redirect_to: ${destination}\n`), page);
-    assert.ok(html.includes(`permalink: /${page}.html\n`), page);
+    assert.ok(html.includes(`permalink: /${page}.html\nrobots: noindex\nsitemap: false\n`), page);
     assert.doesNotMatch(html, /<script|<noscript/i, page);
   }
   assert.match(read('docs/_layouts/default.html'), /http-equiv="refresh" content="0; url={{ page.redirect_to \| relative_url }}"/);
@@ -152,9 +160,10 @@ test('built HTML carries the policy and has no inline executable code or styles'
     assert.ok(html.indexOf('http-equiv="Content-Security-Policy"') < html.indexOf('<link '), path);
     assertNoInlineCode(html, path);
     assert.doesNotMatch(html, /{%|{{/, path);
+    assert.equal(html.match(/<title>/g)?.length, 1, path);
   }
   for (const page of redirects) {
-    const target = page === 'ADDING_A_SERVICE' ? '/adding-a-service.html' : `/docs/${page}`;
+    const target = `/docs/${page === 'ADDING_A_SERVICE' ? 'adding-a-service' : page}`;
     assert.ok(readFileSync(resolve(site, `${page}.html`), 'utf8')
       .includes(`http-equiv="refresh" content="0; url=/Observability-Benchmarking${target}"`), page);
   }

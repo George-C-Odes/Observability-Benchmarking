@@ -1,71 +1,88 @@
-(function(){
-  const debounce = (fn, wait=100)=>{ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), wait); }; };
+// Primary navigation: moves links that do not fit on one row into a "More"
+// disclosure. This is site navigation, not an application menu, so links stay
+// in the Tab order and no menu roles or arrow-key handling are added.
+(() => {
+  'use strict';
 
-  function redistributeNav(){
-    const nav = document.querySelector('.nav');
-    if(!nav) return;
-    const navLinks = nav.querySelector('.nav-links');
-    if(!navLinks) return;
-    const moreLi = navLinks.querySelector('.nav-more');
-    const moreMenu = moreLi ? moreLi.querySelector('.dropdown-menu') : null;
-    const logo = nav.querySelector('.logo');
-    if(!navLinks || !moreLi || !moreMenu || !logo) return;
+  const nav = document.querySelector('.nav');
+  const navLinks = nav?.querySelector('.nav-links');
+  const moreLi = navLinks?.querySelector('.nav-more');
+  const moreBtn = moreLi?.querySelector('.more-btn');
+  const moreMenu = moreLi?.querySelector('.dropdown-menu');
+  if (!nav || !navLinks || !moreLi || !moreBtn || !moreMenu) return;
+  // Without script the link row scrolls horizontally; once overflow is
+  // collapsed into "More" the row must not clip the open dropdown.
+  nav.classList.add('is-enhanced');
 
-    // move everything back from moreMenu into navLinks (before .nav-more)
-    while(moreMenu.firstChild){
-      navLinks.insertBefore(moreMenu.firstChild, moreLi);
+  const setOpen = (open) => {
+    moreBtn.setAttribute('aria-expanded', String(open));
+    moreLi.classList.toggle('is-open', open);
+  };
+  const isOpen = () => moreBtn.getAttribute('aria-expanded') === 'true';
+
+  function redistribute() {
+    const focused = document.activeElement;
+    const wasOpen = isOpen();
+    while (moreMenu.firstElementChild) {
+      navLinks.insertBefore(moreMenu.firstElementChild, moreLi);
     }
     moreLi.hidden = true;
-    moreLi.querySelector('.more-btn').setAttribute('aria-expanded','false');
-    moreLi.classList.remove('is-open');
 
-    // compute available width for links (nav width minus logo and some padding)
-    const navStyle = getComputedStyle(nav);
-    const navPaddingLeft = Number.parseFloat(navStyle.paddingLeft) || 0;
-    const navPaddingRight = Number.parseFloat(navStyle.paddingRight) || 0;
-    const available = nav.clientWidth - logo.offsetWidth - navPaddingLeft - navPaddingRight - 24; // safety buffer
+    const items = Array.from(navLinks.children).filter((li) => li !== moreLi);
+    const gap = Number.parseFloat(getComputedStyle(navLinks).columnGap) || 0;
+    const widthOf = (list) => list.reduce((sum, li) => sum + li.offsetWidth, 0)
+      + gap * Math.max(list.length - 1, 0);
+    const available = navLinks.clientWidth;
 
-    // accumulate widths and move overflow items
-    let total = 0;
-    const items = Array.from(navLinks.children).filter(li=>!li.classList.contains('nav-more'));
-    for(let i=0;i<items.length;i++){
-      const li = items[i];
-      total += li.offsetWidth;
-      if(total > available){
-        // move this and subsequent items into moreMenu
-        for(let j=i;j<items.length;j++){
-          moreMenu.appendChild(items[j]);
-        }
-        moreLi.hidden = false;
-        break;
-      }
+    if (widthOf(items) > available) {
+      // Reserve room for the More button itself before choosing what moves.
+      moreLi.hidden = false;
+      const room = available - moreLi.offsetWidth - gap;
+      let used = 0;
+      let firstOverflow = items.findIndex((li, i) => {
+        used += li.offsetWidth + (i > 0 ? gap : 0);
+        return used > room;
+      });
+      if (firstOverflow < 0) firstOverflow = items.length;
+      for (const li of items.slice(firstOverflow)) moreMenu.appendChild(li);
+      if (!moreMenu.childElementCount) moreLi.hidden = true;
     }
 
-    // hide More if empty
-    if(!moreMenu.children.length) moreLi.hidden = true;
+    setOpen(wasOpen && !moreLi.hidden);
+    // Moving a focused link out of the DOM tree drops focus; restore it.
+    if (focused instanceof HTMLElement && focused !== document.activeElement && nav.contains(focused)) {
+      focused.focus({ preventScroll: true });
+    }
   }
 
-  // toggle dropdown on button click
-  document.addEventListener('click', function(e){
-    const btn = e.target.closest('.more-btn');
-    if(!btn) return;
-    const moreLi = btn.closest('.nav-more');
-    const expanded = btn.getAttribute('aria-expanded') === 'true';
-    btn.setAttribute('aria-expanded', String(!expanded));
-    moreLi.classList.toggle('is-open', !expanded);
+  moreBtn.addEventListener('click', () => setOpen(!isOpen()));
+
+  // Light dismiss: outside click, Escape, or focus leaving the disclosure.
+  document.addEventListener('click', (event) => {
+    if (isOpen() && !moreLi.contains(event.target)) setOpen(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !isOpen()) return;
+    setOpen(false);
+    moreBtn.focus();
+  });
+  moreLi.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && !moreLi.contains(event.relatedTarget)) setOpen(false);
   });
 
-  // close dropdown on outside click
-  document.addEventListener('click', function(e){
-    if(e.target.closest('.nav-more')) return;
-    document.querySelectorAll('.nav-more').forEach(m=>m.classList.remove('is-open'));
-    document.querySelectorAll('.more-btn').forEach(b=>b.setAttribute('aria-expanded','false'));
-  });
+  let frame = 0;
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(redistribute);
+  };
 
-  // run on load and resize
-  window.addEventListener('load', redistributeNav);
-  window.addEventListener('resize', debounce(redistributeNav, 120));
-
-  // also run after images/fonts load via DOMContentLoaded
-  document.addEventListener('DOMContentLoaded', function(){ setTimeout(redistributeNav, 50); });
+  // The script is deferred, so the header is already parsed.
+  redistribute();
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(schedule).observe(nav);
+  } else {
+    window.addEventListener('resize', schedule);
+  }
+  // Icon and text fonts change link widths once they finish loading.
+  document.fonts?.ready.then(schedule);
 })();

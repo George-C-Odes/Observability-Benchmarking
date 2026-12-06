@@ -1,5 +1,6 @@
 ---
 layout: null
+description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Go, and Django (Python) REST services under a full Grafana LGTM observability stack (Loki, Tempo, Mimir, Grafana) with OpenTelemetry, Pyroscope profiling, and wrk2 constant-throughput load generation."
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -8,40 +9,24 @@ layout: null
     {% include security-head.html %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Observability Benchmarking - Performance Analysis Framework</title>
-    <meta name="description" content="Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Go, and Django (Python) REST services under a full Grafana LGTM observability stack (Loki, Tempo, Mimir, Grafana) with OpenTelemetry, Pyroscope profiling, and wrk2 constant-throughput load generation." />
-    <link rel="icon" type="image/x-icon" href="favicon.ico">
-    <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous">
+    <meta name="theme-color" content="#2c3e50">
+    <link rel="icon" type="image/x-icon" href="{{ '/favicon.ico' | relative_url }}">
+    <link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
+    {% seo title=false %}
+    <script src="{{ '/assets/js/navigation.js' | relative_url }}" defer></script>
 </head>
 <body>
-    <header class="header">
-        <nav class="nav">
-            <div class="logo">
-                <i class="fas fa-chart-line"></i>
-                <span>Observability Benchmarking</span>
-            </div>
-            <ul class="nav-links">
-                <li><a href="getting-started.html">Get Started</a></li>
-                <li><a href="architecture.html">Architecture</a></li>
-                <li><a href="benchmarking.html">Benchmarking</a></li>
-                <li><a href="tools-technologies.html">Tools</a></li>
-                <li><a href="control-plane.html">Control</a></li>
-                <li><a href="adding-a-service.html">Add Service</a></li>
-                <li><a href="#resources">Resources</a></li>
-                <li><a href="https://github.com/George-C-Odes/Observability-Benchmarking" target="_blank">
-                    <i class="fab fa-github"></i> GitHub
-                </a></li>
-            </ul>
-        </nav>
-    </header>
+    {% include site-nav.html %}
 
+    <main id="main">
     <section class="hero">
         <div class="hero-content">
             <h1>Observability Benchmarking</h1>
             <p class="tagline">A comprehensive framework for benchmarking containerized REST services under the Grafana LGTM observability stack</p>
             <div class="hero-buttons">
                 <a href="https://github.com/George-C-Odes/Observability-Benchmarking" class="btn btn-primary">
-                    <i class="fab fa-github"></i> View on GitHub
+                    <i class="fab fa-github" aria-hidden="true"></i> View on GitHub
                 </a>
                 <a href="#overview" class="btn btn-secondary">Learn More</a>
             </div>
@@ -55,32 +40,32 @@ layout: null
             
             <div class="features-grid">
                 <div class="feature-card">
-                    <i class="fas fa-rocket"></i>
+                    <i class="fas fa-rocket" aria-hidden="true"></i>
                     <h3>High Performance</h3>
                     <p>Benchmark results up to 65,000 RPS on CPU-limited containers (2 vCPUs)</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-eye"></i>
+                    <i class="fas fa-eye" aria-hidden="true"></i>
                     <h3>Full Observability</h3>
                     <p>Complete LGTM stack: Loki, Grafana, Tempo, Mimir with Pyroscope profiling</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-code"></i>
+                    <i class="fas fa-code" aria-hidden="true"></i>
                     <h3>Multiple Frameworks</h3>
                     <p>Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Go, and Django (Python) — JVM, native &amp; interpreted</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-cogs"></i>
+                    <i class="fas fa-cogs" aria-hidden="true"></i>
                     <h3>Thread Models</h3>
                     <p>Compare platform threads, virtual threads, and reactive programming</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-chart-bar"></i>
+                    <i class="fas fa-chart-bar" aria-hidden="true"></i>
                     <h3>Reproducible</h3>
                     <p>Deterministic load generation with wrk2 and containerized environment</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-docker"></i>
+                    <i class="fas fa-docker" aria-hidden="true"></i>
                     <h3>Containerized</h3>
                     <p>Complete Docker Compose orchestration for all services and tools</p>
                 </div>
@@ -161,33 +146,34 @@ layout: null
 
     <section id="results" class="section">
         <div class="container">
-            <h2>Benchmark Results</h2>
+            <h2 id="results-heading">Benchmark Results</h2>
             <p class="lead"><strong>At-a-glance results [17/05/2026] [2 vCPUs] </strong>Performance comparison of different frameworks and concurrency models on CPU-limited containers ordered by RPS, Peak Mem, and Image Size.</p>
 
             <div class="tier-legend">
-                <span class="tier-badge tier-elite"><i class="fas fa-bolt"></i> Elite (40k+)</span>
-                <span class="tier-badge tier-high"><i class="fas fa-fire"></i> High (25k–39k)</span>
-                <span class="tier-badge tier-mid"><i class="fas fa-tachometer-alt"></i> Mid (15k–24k)</span>
-                <span class="tier-badge tier-entry"><i class="fas fa-seedling"></i> Entry (&lt;15k)</span>
+                <span class="tier-badge tier-elite"><i class="fas fa-bolt" aria-hidden="true"></i> Elite (40k+)</span>
+                <span class="tier-badge tier-high"><i class="fas fa-fire" aria-hidden="true"></i> High (25k–39k)</span>
+                <span class="tier-badge tier-mid"><i class="fas fa-tachometer-alt" aria-hidden="true"></i> Mid (15k–24k)</span>
+                <span class="tier-badge tier-entry"><i class="fas fa-seedling" aria-hidden="true"></i> Entry (&lt;15k)</span>
             </div>
 
-            <div class="results-table-container">
+            <div class="results-table-container" role="region" aria-labelledby="results-heading" tabindex="0">
                 <table class="results-table">
+                    <caption class="visually-hidden">Requests per second, peak memory and image size by framework, runtime and concurrency mode, grouped by throughput tier</caption>
                     <thead>
                         <tr>
-                            <th>#</th>
-                            <th>Framework</th>
-                            <th>Runtime</th>
-                            <th>Mode</th>
-                            <th>RPS</th>
-                            <th>Peak Mem (MB)</th>
-                            <th>Image Size (MB)</th>
+                            <th scope="col">#</th>
+                            <th scope="col">Framework</th>
+                            <th scope="col">Runtime</th>
+                            <th scope="col">Mode</th>
+                            <th scope="col">RPS</th>
+                            <th scope="col">Peak Mem (MB)</th>
+                            <th scope="col">Image Size (MB)</th>
                         </tr>
                     </thead>
                     <!-- ── Elite Tier  (40k+) ── -->
                     <tbody class="tier-group tier-elite-group">
                         <tr class="tier-header-row tier-elite-header">
-                            <td colspan="7"><i class="fas fa-bolt"></i> Elite Tier — 40,000+ RPS</td>
+                            <th colspan="7" scope="rowgroup"><i class="fas fa-bolt" aria-hidden="true"></i> Elite Tier — 40,000+ RPS</th>
                         </tr>
                         <tr class="highlight tier-elite-row">
                             <td><span class="medal gold">🥇</span></td>
@@ -229,7 +215,7 @@ layout: null
                     <!-- ── High Tier  (25k–39k) ── -->
                     <tbody class="tier-group tier-high-group">
                         <tr class="tier-header-row tier-high-header">
-                            <td colspan="7"><i class="fas fa-fire"></i> High Tier — 25,000–39,000 RPS</td>
+                            <th colspan="7" scope="rowgroup"><i class="fas fa-fire" aria-hidden="true"></i> High Tier — 25,000–39,000 RPS</th>
                         </tr>
                         <tr class="tier-high-row">
                             <td>5</td>
@@ -334,7 +320,7 @@ layout: null
                     <!-- ── Mid Tier  (15k–24k) ── -->
                     <tbody class="tier-group tier-mid-group">
                         <tr class="tier-header-row tier-mid-header">
-                            <td colspan="7"><i class="fas fa-tachometer-alt"></i> Mid Tier — 15,000–24,000 RPS</td>
+                            <th colspan="7" scope="rowgroup"><i class="fas fa-tachometer-alt" aria-hidden="true"></i> Mid Tier — 15,000–24,000 RPS</th>
                         </tr>
                         <tr class="tier-mid-row">
                             <td>16</td>
@@ -439,7 +425,7 @@ layout: null
                     <!-- ── Entry Tier  (<15k) ── -->
                     <tbody class="tier-group tier-entry-group">
                         <tr class="tier-header-row tier-entry-header">
-                            <td colspan="7"><i class="fas fa-seedling"></i> Entry Tier — Below 15,000 RPS</td>
+                            <th colspan="7" scope="rowgroup"><i class="fas fa-seedling" aria-hidden="true"></i> Entry Tier — Below 15,000 RPS</th>
                         </tr>
                         <tr class="tier-entry-row">
                             <td>27</td>
@@ -541,37 +527,37 @@ layout: null
             <h2>Resources</h2>
             <div class="resources-grid">
                 <a class="resource-card" href="getting-started.html">
-                    <i class="fas fa-play"></i>
+                    <i class="fas fa-play" aria-hidden="true"></i>
                     <h3>Getting Started</h3>
                     <p>Set up Docker, start the stack, and run your first benchmark</p>
                 </a>
                 <a class="resource-card" href="architecture.html">
-                    <i class="fas fa-sitemap"></i>
+                    <i class="fas fa-sitemap" aria-hidden="true"></i>
                     <h3>Architecture</h3>
                     <p>Understand the end-to-end telemetry pipeline and system design</p>
                 </a>
                 <a class="resource-card" href="benchmarking.html">
-                    <i class="fas fa-stopwatch"></i>
+                    <i class="fas fa-stopwatch" aria-hidden="true"></i>
                     <h3>Benchmarking Methodology</h3>
                     <p>Reproducible benchmarking: warmup, measurement, and interpretation</p>
                 </a>
                 <a class="resource-card" href="tools-technologies.html">
-                    <i class="fas fa-toolbox"></i>
+                    <i class="fas fa-toolbox" aria-hidden="true"></i>
                     <h3>Tools &amp; Technologies</h3>
                     <p>Frameworks, observability components, and quality guards</p>
                 </a>
                 <a class="resource-card" href="quality/">
-                    <i class="fas fa-shield-halved"></i>
+                    <i class="fas fa-shield-halved" aria-hidden="true"></i>
                     <h3>Quality Reports</h3>
                     <p>Browse the latest hosted static-analysis reports (Qodana, golangci-lint, Oxlint, Oxfmt, and more)</p>
                 </a>
                 <a class="resource-card" href="control-plane.html">
-                    <i class="fas fa-sliders-h"></i>
+                    <i class="fas fa-sliders-h" aria-hidden="true"></i>
                     <h3>Control Plane</h3>
                     <p>Dashboard + orchestrator: reasoning, job/SSE model, and workflows</p>
                 </a>
                 <a class="resource-card" href="adding-a-service.html">
-                    <i class="fas fa-plug"></i>
+                    <i class="fas fa-plug" aria-hidden="true"></i>
                     <h3>Adding a New Service</h3>
                     <p>How to wire in a new benchmark target (compose + orchestrator + wrk2 + docs)</p>
                 </a>
@@ -579,14 +565,17 @@ layout: null
         </div>
     </section>
 
-    <footer class="footer">
-        <div class="container">
-            <p>
-                <strong>License note:</strong> This repository is Apache-2.0 licensed, but it may build/pull third-party container images and dependencies.
-                Native-image builds may use <code>container-registry-frankfurt.oracle.com/graalvm/native-image:{{JAVA_MAJOR_VERSION}}.{{JAVA_MINOR_PATCH_VERSION}}-ol9</code>; you are responsible for reviewing and complying with applicable Oracle license terms.
-            </p>
-        </div>
-    </footer>
+        <aside class="license-note" aria-label="License note">
+            <div class="container">
+                <p>
+                    <strong>License note:</strong> This repository is Apache-2.0 licensed, but it may build/pull third-party container images and dependencies.
+                    Native-image builds may use <code>container-registry-frankfurt.oracle.com/graalvm/native-image:{{JAVA_MAJOR_VERSION}}.{{JAVA_MINOR_PATCH_VERSION}}-ol9</code>; you are responsible for reviewing and complying with applicable Oracle license terms.
+                </p>
+            </div>
+        </aside>
+    </main>
+
+    {% include site-footer.html %}
 </body>
 </html>
 
