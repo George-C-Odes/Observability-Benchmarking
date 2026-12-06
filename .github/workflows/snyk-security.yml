@@ -152,6 +152,70 @@ jobs:
           go version
           node --version
 
+      # Snyk resolves native modules through mvnw, which downloads its launcher
+      # jar once per module with no retry and then fails with a missing class.
+      # Fetch the pinned jar once, with retries and a fallback mirror, instead.
+      - name: Read Maven wrapper pin
+        if: env.SNYK_ENABLED == 'true'
+        id: maven_wrapper
+        shell: bash
+        run: |
+          mapfile -t files < <(git ls-files 'services/java/**/.mvn/wrapper/maven-wrapper.properties')
+          (( ${#files[@]} > 0 )) || { echo '::error::No Maven wrapper properties found under services/java.'; exit 1; }
+          url=''
+          sha256=''
+          for file in "${files[@]}"; do
+            file_url="$(sed -n 's/^wrapperUrl=//p' "$file" | tr -d '\r')"
+            file_sha256="$(sed -n 's/^wrapperSha256Sum=//p' "$file" | tr -d '\r')"
+            if [[ ! "$file_url" =~ ^https://repo\.maven\.apache\.org/maven2/org/apache/maven/wrapper/maven-wrapper/([0-9]+\.[0-9]+\.[0-9]+)/maven-wrapper-([0-9]+\.[0-9]+\.[0-9]+)\.jar$ ]] \
+              || [[ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]] || [[ ! "$file_sha256" =~ ^[a-f0-9]{64}$ ]]; then
+              echo "::error file=${file}::Expected one Maven Central wrapperUrl and a lowercase wrapperSha256Sum."
+              exit 1
+            fi
+            if [[ -n "$url" && ( "$file_url" != "$url" || "$file_sha256" != "$sha256" ) ]]; then
+              echo "::error file=${file}::Every Maven wrapper must pin the same wrapperUrl and wrapperSha256Sum."
+              exit 1
+            fi
+            url="$file_url"
+            sha256="$file_sha256"
+          done
+          {
+            printf 'url=%s\n' "$url"
+            printf 'fallback_url=%s\n' "${url/#https:\/\/repo.maven.apache.org\//https://maven-central.storage-download.googleapis.com/}"
+            printf 'sha256=%s\n' "$sha256"
+          } >> "$GITHUB_OUTPUT"
+
+      # Cached bytes are re-verified against the pinned SHA-256 on every run.
+      - name: Download Maven wrapper jar
+        if: env.SNYK_ENABLED == 'true'
+        # Two sources, each with a bounded 60-second transfer and retry budget.
+        timeout-minutes: 6
+        uses: ./.github/actions/download-verified
+        with:
+          url: ${{ steps.maven_wrapper.outputs.url }}
+          fallback-url: ${{ steps.maven_wrapper.outputs.fallback_url }}
+          sha256: ${{ steps.maven_wrapper.outputs.sha256 }}
+          output: ${{ runner.temp }}/maven-wrapper/maven-wrapper.jar
+          max-time: '60'
+          cache-key: maven-wrapper-jar-${{ steps.maven_wrapper.outputs.sha256 }}
+
+      # mvnw verifies wrapperSha256Sum again before it loads the jar.
+      - name: Install Maven wrapper jar
+        if: env.SNYK_ENABLED == 'true'
+        shell: bash
+        env:
+          WRAPPER_JAR: ${{ runner.temp }}/maven-wrapper/maven-wrapper.jar
+        run: |
+          mapfile -t files < <(git ls-files 'services/java/**/.mvn/wrapper/maven-wrapper.properties')
+          for file in "${files[@]}"; do
+            dir="$(dirname "$file")"
+            if [[ -L "$dir" || -L "$(dirname "$dir")" || -L "${dir}/maven-wrapper.jar" ]]; then
+              echo "::error file=${file}::Refusing to write the wrapper jar through a symbolic link."
+              exit 1
+            fi
+            install -m 0644 "$WRAPPER_JAR" "${dir}/maven-wrapper.jar"
+          done
+
       # Snyk needs installed packages to resolve Python's transitive dependencies.
       - name: Install Python dependencies
         if: env.SNYK_ENABLED == 'true'

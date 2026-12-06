@@ -260,6 +260,13 @@
       "enabled": false
     },
     {
+      "description": "Wrapper jar updates must refresh the SHA-256 pin that mvnw and the Snyk workflow verify.",
+      "matchManagers": ["maven-wrapper"],
+      "matchFileNames": ["services/java/**/.mvn/wrapper/maven-wrapper.properties"],
+      "matchPackageNames": ["org.apache.maven.wrapper:maven-wrapper"],
+      "prBodyNotes": ["Set `wrapperSha256Sum` in every `maven-wrapper.properties` to the new maven-wrapper jar's SHA-256 (cross-check it against Maven Central's published `.sha1`), and keep each file ending with a newline. mvnw rejects a stale pin, and the Snyk Open Source job fails until it matches."]
+    },
+    {
       "description": "Maven builder tags follow compose/.env; retain digest refreshes.",
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["services/java/**/Dockerfile", "utils/orchestrator/Dockerfile"],

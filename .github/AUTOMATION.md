@@ -149,7 +149,8 @@ version PRs, including grouped CodeQL action pins. Dependabot's version PR limit
 zero for every configured ecosystem; its separate security-update channel remains
 available. Existing Renovate vulnerability alerts are also retained.
 
-Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) download
+Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) and the
+Maven wrapper jar that Snyk Open Source installs into each native Java module download
 through one composite, `.github/actions/download-verified`. It accepts only HTTPS
 URLs and a regular-file destination under `RUNNER_TEMP`. Before creating any
 directory it rejects a symbolic link at any path component between `RUNNER_TEMP`
