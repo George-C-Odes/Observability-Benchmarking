@@ -424,6 +424,34 @@ test('unfiltered validation enforces shell, security, request-boundary and Pages
   assert.match(readFileSync(join(root, 'qodana.yaml'), 'utf8'), /qodana-jvm-community:\S+@sha256:[a-f0-9]{64}/);
 });
 
+test('Snyk installs one verified Maven wrapper jar that every wrapper pins', () => {
+  const listing = spawnSync('git', ['ls-files', 'services/java/**/.mvn/wrapper/maven-wrapper.properties'], { cwd: root, encoding: 'utf8' });
+  assert.equal(listing.status, 0);
+  const files = listing.stdout.split('\n').filter(Boolean);
+  assert.ok(files.length > 0);
+  const pins = files.map((file) => {
+    const text = readFileSync(join(root, file), 'utf8');
+    // mvnw reads properties with `read`, which skips a final line without a newline.
+    assert.ok(text.endsWith('\n'), `${file} must end with a newline`);
+    const entries = text.split(/\r?\n/).filter((line) => !line.startsWith('#') && line.includes('=')).map((line) => line.split('='));
+    const [version, url, sha256] = ['wrapperVersion', 'wrapperUrl', 'wrapperSha256Sum'].map((key) => {
+      const values = entries.filter(([name]) => name === key).map(([, value]) => value);
+      assert.equal(values.length, 1, `${file} must declare ${key} once`);
+      return values[0];
+    });
+    assert.equal(url, `https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/${version}/maven-wrapper-${version}.jar`, file);
+    assert.match(sha256, /^[a-f0-9]{64}$/, file);
+    return `${url} ${sha256}`;
+  });
+  assert.equal(new Set(pins).size, 1, 'Every Maven wrapper must pin the same jar');
+  const snyk = workflow('snyk-security');
+  const steps = ['id: maven_wrapper', 'uses: ./.github/actions/download-verified', 'name: Install Maven wrapper jar', 'node scripts/scanners/snyk-scan.mjs test'];
+  const positions = steps.map((step) => snyk.indexOf(step));
+  assert.ok(positions.every((position) => position >= 0), 'Snyk must read, download and install the wrapper jar');
+  assert.deepEqual(positions, positions.toSorted((a, b) => a - b), 'The wrapper jar must be installed before Snyk resolves dependencies');
+  assert.match(snyk, /sha256: \$\{\{ steps\.maven_wrapper\.outputs\.sha256 }}/);
+});
+
 test('Renovate verifies the main revision before executing repository code', () => {
   const source = workflow('renovate_framework_sync');
   assert.match(source, /branches: \[main]/);
