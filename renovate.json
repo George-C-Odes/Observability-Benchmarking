@@ -9,6 +9,12 @@
   "ignoreScripts": true,
   "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
   "prConcurrentLimit": 5,
+  "npm": {
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": ["before 6am on monday"]
+    }
+  },
   "docker-compose": {
     "managerFilePatterns": ["/^compose\\/obs\\.yml$/"]
   },
@@ -473,6 +479,13 @@
       "matchManagers": ["pip_requirements", "pip-compile"],
       "matchFileNames": ["services/python/django/**", ".github/requirements/**"],
       "matchPackageNames": ["django", "gunicorn", "ruff"],
+      "enabled": false
+    },
+    {
+      "description": "Weekly npm lock file maintenance covers the script tooling only; the dashboard lock moves with its direct dependency updates.",
+      "matchManagers": ["npm"],
+      "matchFileNames": ["utils/nextjs-dash/package.json"],
+      "matchUpdateTypes": ["lockFileMaintenance"],
       "enabled": false
     },
     {
