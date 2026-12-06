@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { parse } from 'parse5';
@@ -142,9 +142,55 @@ test('landing and documentation apply the shared policy before resource loading'
   const landing = read('docs/index.template.html');
   assert.match(landing, /class="results-table-container" role="region" aria-labelledby="results-heading" data-scroll-region>/);
   assert.match(landing, /<script src="{{ '\/assets\/js\/scroll-regions\.js' \| relative_url }}" defer><\/script>/);
-  // GitHub renders these Markdown files without Liquid, so doc links must be plain URLs.
-  for (const path of ['docs/getting-started.md', 'docs/tools-technologies.template.md']) {
-    assert.doesNotMatch(read(path), /\]\({{/, path);
+});
+
+const stubLink = new RegExp(`(?:href="|\\]\\()(?:\\.?/)?(?:{{ ')?/?(?:${redirects.join('|')})\\.html\\b`);
+const interactiveTags = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary']);
+
+test('docs sources link to canonical pages and keep focus on interactive elements', () => {
+  const markdown = readdirSync(resolve(root, 'docs')).filter((name) => name.endsWith('.md'))
+    .map((name) => `docs/${name}`).filter((path) => read(path).startsWith('---\n'));
+  assert.ok(markdown.length >= 6, 'Expected the published Markdown pages');
+  for (const path of markdown) {
+    // GitHub renders these files too, and it shows Liquid as text.
+    assert.doesNotMatch(read(path), /\]\({{ '\/docs\//, path);
+    assert.doesNotMatch(read(path), stubLink, path);
+  }
+  const includes = readdirSync(resolve(root, 'docs/_includes')).map((name) => `docs/_includes/${name}`);
+  for (const path of ['docs/index.template.html', 'docs/_layouts/default.html', 'docs/404.html', ...includes]) {
+    const html = read(path);
+    assert.doesNotMatch(html, stubLink, `${path} links to a redirect stub`);
+    for (const node of elements(parse(html))) {
+      if (node.attrs.some(({ name }) => name === 'tabindex')) {
+        assert.ok(interactiveTags.has(node.tagName), `${path}: static tabindex on <${node.tagName}>; use data-scroll-region`);
+      }
+    }
+  }
+});
+
+function contrast(foreground, background) {
+  const luminance = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255)
+      .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test('text colours on the docs site meet WCAG AA contrast', () => {
+  const css = read('docs/style.css');
+  const token = (name) => css.split('\n').find((line) => line.trim().startsWith(`--${name}:`))
+    ?.split(':')[1].trim().replace(';', '');
+  const fills = [
+    ...['link-color', 'primary-strong', 'primary-stronger'].map((name) => [name, token(name)]),
+    ...[...css.matchAll(/^(\.tier-badge\.tier-\w+|\.tier-\w+-header th)\s+\{ background: (#[0-9a-f]{6});/gm)]
+      .map(([, selector, colour]) => [selector, colour]),
+  ];
+  assert.ok(fills.length >= 11, 'Expected link, button and tier colours');
+  for (const [name, colour] of fills) {
+    assert.match(colour ?? '', /^#[0-9a-f]{6}$/i, name);
+    assert.ok(contrast(colour, '#ffffff') >= 4.5, `${name} ${colour} against white is below 4.5:1`);
   }
 });
 
@@ -180,5 +226,31 @@ test('built HTML carries the policy and has no inline executable code or styles'
     const target = `/docs/${page === 'ADDING_A_SERVICE' ? 'adding-a-service' : page}`;
     assert.ok(readFileSync(resolve(site, `${page}.html`), 'utf8')
       .includes(`http-equiv="refresh" content="0; url=/Observability-Benchmarking${target}"`), page);
+  }
+});
+
+test('built pages link only to pages and assets that exist', {
+  skip: !process.env.DOCS_SITE_DIR && 'Set DOCS_SITE_DIR after building Jekyll to check rendered output',
+}, () => {
+  const site = resolve(process.env.DOCS_SITE_DIR);
+  const base = read('docs/_config.yml').match(/^baseurl: (\S+)$/m)[1];
+  const stubs = new Set(redirects.map((page) => `${base}/${page}.html`));
+  // Served paths resolve the way GitHub Pages does: file, file.html or directory index.
+  const served = (path) => [path, `${path}.html`, join(path, 'index.html')]
+    .some((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+  const pages = readdirSync(site, { recursive: true }).map((path) => path.split('\\').join('/'))
+    .filter((path) => path.endsWith('.html') && !/^(?:quality|stage)\//.test(path));
+  for (const page of pages) {
+    const isStub = stubs.has(`${base}/${page}`);
+    for (const node of elements(parse(readFileSync(resolve(site, page), 'utf8')))) {
+      const url = node.attrs.find(({ name }) => name === 'href' || name === 'src')?.value;
+      if (!url || /^(?:[a-z]+:|\/\/|#)/i.test(url)) continue;
+      // posix.resolve drops trailing slashes, so compare directory prefixes with one restored.
+      const target = posix.resolve(posix.dirname(`${base}/${page}`), url.split(/[?#]/)[0]);
+      assert.ok(`${target}/`.startsWith(`${base}/`), `${page}: ${url} leaves the site`);
+      if (`${target}/`.startsWith(`${base}/quality/`)) continue; // Assembled after the Jekyll build.
+      assert.ok(served(join(site, target.slice(base.length))), `${page}: ${url} does not resolve`);
+      if (!isStub) assert.ok(!stubs.has(target), `${page}: ${url} is a redirect stub; link to /docs/*`);
+    }
   }
 });

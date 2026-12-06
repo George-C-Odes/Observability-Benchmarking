@@ -33,6 +33,7 @@ const commandOwners = new Map([
   ['ruff format --check .', ['django-services']],
   ['manage.py test', ['django-services']],
   ['npm run check --prefix scripts/quality', ['scripts']],
+  ['DOCS_SITE_DIR=', ['docs-site']],
 ]);
 
 test('module validation commands live only in their owning instruction file', () => {

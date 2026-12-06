@@ -34,7 +34,7 @@ Review the proposed diff; do not modify files. Optimize for a few high-confidenc
 The rules a change must satisfy are owned elsewhere; review against them instead of a remembered summary:
 
 - `AGENTS.md` contracts apply to every change.
-- For each changed path, read the `.apm/instructions/*.instructions.md` files whose `applyTo` matches it (benchmark parity, Java, orchestrator, Go, Django, dashboard, containers, workflows, scripts). Agents that auto-load rules will already have them.
+- For each changed path, read the `.apm/instructions/*.instructions.md` files whose `applyTo` matches it (benchmark parity, Java, orchestrator, Go, Django, dashboard, docs site, containers, workflows, scripts). Agents that auto-load rules will already have them.
 - Workflows, scanner/report helpers, HTTP/API clients, pins, and locks: the `ci-report-safety` reference for the affected topic.
 
 Review-only additions:

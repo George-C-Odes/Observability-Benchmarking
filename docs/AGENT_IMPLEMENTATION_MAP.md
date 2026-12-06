@@ -54,7 +54,7 @@ Follow `docs/adding-a-service.md` (`docs/ADDING_A_SERVICE.md` is the legacy page
 
 Generated files are listed in `scripts/readmes/render-readmes.manifest.json`: the root, docs, integration-test, service, and selected service README templates. The editing rule is an `AGENTS.md` contract. Renderer changes also need `node --test scripts/readmes/render-readmes.test.mjs`.
 
-For Jekyll page-only docs, inspect `docs/_config.yml`, `docs/_layouts/default.html`, and the changed page. Do not commit `docs/_site`.
+For Jekyll page-only docs, inspect `docs/_config.yml`, `docs/_layouts/default.html`, and the changed page, and follow `.apm/instructions/docs-site.instructions.md`. Do not commit `docs/_site`.
 
 ### Work on CI or quality reports
 

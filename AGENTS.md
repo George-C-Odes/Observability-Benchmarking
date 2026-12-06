@@ -27,7 +27,7 @@ Each fact has one owner, named in the router. Path-specific instructions load au
 | Workflows and composite actions       | The changed workflow                                                                 | `.apm/instructions/workflows.instructions.md`, `ci-report-safety` skill      |
 | CI reports, scanners, HTTP/API helpers| Map recipe ("CI or quality reports", "HTTP/API helpers")                             | `ci-report-safety` skill and its references                                  |
 | Generated docs                        | `scripts/readmes/render-readmes.manifest.json`, the `*.template.md`                  | Contract below; map recipe "Work on docs"                                    |
-| Docs site                             | `docs/README.md`, `docs/STRUCTURE.md`                                                | The page plus `docs/_layouts/default.html` if layout changes                 |
+| Docs site                             | `docs/README.md`, `docs/STRUCTURE.md`                                                | `.apm/instructions/docs-site.instructions.md`                                |
 | Agent guidance or APM package         | `docs/AGENT_KIT.md`                                                                  | `docs/AGENT_KIT.md`; `node --test scripts/ci/agent-guidance.test.mjs`        |
 
 Skills: `change-review` for reviews, `focused-validation` to choose checks, `benchmark-integrity` for parity work, `dashboard-web-guidance` for browser behavior in the dashboard.
