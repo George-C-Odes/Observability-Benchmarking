@@ -135,7 +135,17 @@ test('landing and documentation apply the shared policy before resource loading'
     assert.match(html, /{% seo title=false %}/, path);
   }
   assert.match(read('docs/_includes/site-nav.html'), /class="skip-link" href="#main"/);
-  assert.doesNotMatch(read('docs/assets/js/navigation.js'), /\.style\b|setAttribute\(['"]style/);
+  for (const script of ['navigation.js', 'scroll-regions.js']) {
+    assert.doesNotMatch(read(`docs/assets/js/${script}`), /\.style\b|setAttribute\(['"]style/, script);
+  }
+  // The results table is keyboard-scrollable through script, not a static tabindex.
+  const landing = read('docs/index.template.html');
+  assert.match(landing, /class="results-table-container" role="region" aria-labelledby="results-heading" data-scroll-region>/);
+  assert.match(landing, /<script src="{{ '\/assets\/js\/scroll-regions\.js' \| relative_url }}" defer><\/script>/);
+  // GitHub renders these Markdown files without Liquid, so doc links must be plain URLs.
+  for (const path of ['docs/getting-started.md', 'docs/tools-technologies.template.md']) {
+    assert.doesNotMatch(read(path), /\]\({{/, path);
+  }
 });
 
 test('every legacy entrypoint keeps its destination without inline redirect code', () => {

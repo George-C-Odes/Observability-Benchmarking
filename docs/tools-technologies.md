@@ -1075,4 +1075,4 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 
 ---
 
-**Next**: [Getting Started]({{ '/docs/getting-started' | relative_url }}) | [Architecture]({{ '/docs/architecture' | relative_url }}) | [Benchmarking]({{ '/docs/benchmarking' | relative_url }}) | [Adding a Service]({{ '/docs/adding-a-service' | relative_url }})
+**Next**: [Getting Started](https://george-c-odes.github.io/Observability-Benchmarking/docs/getting-started) | [Architecture](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture) | [Benchmarking](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking) | [Adding a Service](https://george-c-odes.github.io/Observability-Benchmarking/docs/adding-a-service)
