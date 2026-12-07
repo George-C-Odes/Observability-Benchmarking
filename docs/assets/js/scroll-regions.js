@@ -19,7 +19,7 @@
     if (table.parentElement.closest('[data-scroll-region]')) continue;
     const wrapper = document.createElement('div');
     wrapper.className = 'table-scroll';
-    wrapper.setAttribute('data-scroll-region', '');
+    wrapper.dataset.scrollRegion = '';
     const heading = headingBefore(table);
     if (heading) {
       wrapper.setAttribute('role', 'region');

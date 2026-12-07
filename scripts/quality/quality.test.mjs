@@ -61,6 +61,8 @@ test('the quality gate rejects raw position-search ordering comparisons in tests
     '5 > a.indexOf(x)', 'a.indexOf(x) < -2 + 3', 'a.indexOf(x) <= 0', '0 >= a.indexOf(x)', 'a.indexOf(x) >= -1',
     "a['indexOf'](x) < 100", 'a?.indexOf(x) < end', "a?.['indexOf'](x) < end",
     'a.lastIndexOf(x) < 3', 'rules.findIndex(match) < end', 'rules.findLastIndex(match) < end',
+    // An offset moves the -1, so even a comparison with 0 can pass for a missing marker.
+    'a.indexOf(x) + 1 < a.indexOf(y) + 1', 'a.indexOf(x) - 1 < end', 'a.indexOf(x) + 1 >= 0',
   ];
   for (const expression of vacuous) {
     const [result] = await linter.lintText(`assert.ok(${expression})`, { filePath });

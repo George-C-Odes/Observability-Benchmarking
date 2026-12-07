@@ -128,7 +128,9 @@ test('every npm script named in authored guidance exists in its package', () => 
 function placeholderLines(markdown) {
   const lines = [];
   for (const [, body] of markdown.matchAll(/^```(?:bash|sh|shell|powershell|pwsh|console)\n([\s\S]*?)^```/gm)) {
-    lines.push(...body.split('\n').filter((line) => /<[A-Za-z][\w ./-]*>/.test(line)).map((line) => line.trim()));
+    // A space counts inside a placeholder only before another word character, so the
+    // separate redirection in `sort <in.txt > out.txt` is not read as `<in.txt >`.
+    lines.push(...body.split('\n').filter((line) => /<[A-Za-z](?:[\w./-]| (?=[\w./-]))*>/.test(line)).map((line) => line.trim()));
   }
   return lines;
 }
@@ -139,7 +141,7 @@ test('the placeholder check covers every placeholder form and spares real redire
     'semgrep --config r/<rule-id>', 'apm install skill#<commit>', 'cat <docs/_site/index.html>']) {
     assert.deepEqual(placeholderLines(block(line)), [line], line);
   }
-  for (const line of ['cmd 2>/dev/null', "cat <<'EOF'", 'sort < input.txt > output.txt', 'echo "$a" >> log']) {
+  for (const line of ['cmd 2>/dev/null', "cat <<'EOF'", 'sort < input.txt > output.txt', 'sort <data/input.txt > data/output.txt', 'echo "$a" >> log']) {
     assert.deepEqual(placeholderLines(block(line)), [], line);
   }
   assert.deepEqual(placeholderLines('Prose may say `<built site>`.\n'), [], 'Only fenced shell blocks are copied');

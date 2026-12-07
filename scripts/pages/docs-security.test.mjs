@@ -17,15 +17,16 @@ const base = siteConfig.match(/^baseurl: (\S+)$/m)[1];
 const excludes = /^exclude:\n((?: {2}- .+\n)+)/m.exec(siteConfig)[1].split('\n').filter(Boolean)
   .map((line) => line.replace(/^ {2}- "?/, '').replace(/"$/, ''));
 
-// Jekyll copies a file without front matter to the same path unless _config.yml excludes it
-// or its name starts with _ or .; Markdown and front-matter pages appear only at their permalink.
+// Jekyll copies a file without front matter, Markdown included, to the same path unless
+// _config.yml excludes it or its name starts with _ or .; a page with front matter is
+// rendered and appears only at its permalink.
 function isPublishedStaticFile(path) {
   const excluded = excludes.some((pattern) => (pattern.startsWith('*')
     ? path.endsWith(pattern.slice(1)) : path === pattern || path.startsWith(`${pattern}/`)));
-  if (!path || excluded || /(?:^|\/)[_.]/.test(path) || /\.(?:md|markdown)$/.test(path)) return false;
+  if (!path || excluded || /(?:^|\/)[_.]/.test(path)) return false;
   const file = resolve(root, 'docs', path);
   if (!existsSync(file) || !statSync(file).isFile()) return false;
-  return !path.endsWith('.html') || !read(`docs/${path}`).startsWith('---\n');
+  return !/\.(?:html|md|markdown)$/.test(path) || !read(`docs/${path}`).startsWith('---\n');
 }
 
 function* elements(node) {
@@ -204,7 +205,7 @@ test('absolute Pages links in docs sources name published pages', () => {
   for (const path of ['/README.md', '/STRUCTURE.md', '/getting-started.md', '/index.template.html', '/_config.yml', '/_layouts/default.html']) {
     assert.equal(published(path), false, path);
   }
-  for (const path of ['/', '/docs/architecture', '/style.css', '/favicon.ico', '/assets/js/navigation.js', '/quality/codeql/']) {
+  for (const path of ['/', '/docs/architecture', '/AGENT_KIT.md', '/style.css', '/favicon.ico', '/assets/js/navigation.js', '/quality/codeql/']) {
     assert.equal(published(path), true, path);
   }
   const problems = [];

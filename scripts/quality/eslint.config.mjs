@@ -15,9 +15,14 @@ const presenceChecks = [
 ];
 const positionSearch = /^(indexOf|lastIndexOf|findIndex|findLastIndex)$/.source;
 const orderingComparison = `BinaryExpression[operator=/^[<>]=?$/]:not(${presenceChecks.join(', ')})`;
-// Dotted and bracketed calls (a.indexOf, a['indexOf']), plain or optional (a?.indexOf).
-const positionCalls = ['name', 'value'].flatMap((key) => ['', 'ChainExpression > ']
-  .map((chain) => `${orderingComparison} > ${chain}CallExpression[callee.property.${key}=/${positionSearch}/]`));
+// Dotted and bracketed calls (a.indexOf, a['indexOf']), plain or optional (a?.indexOf),
+// compared directly or after a + or - offset (indexOf(x) + 1 < indexOf(y) + 1). An offset
+// shifts the -1, so no presence check is exempt there. Positions held in variables or
+// computed further are not linted; the scripts instructions name assertInOrder for those.
+const positionCalls = ['name', 'value'].flatMap((key) => ['', 'ChainExpression > '].flatMap((chain) => {
+  const call = `${chain}CallExpression[callee.property.${key}=/${positionSearch}/]`;
+  return [`${orderingComparison} > ${call}`, `BinaryExpression[operator=/^[<>]=?$/] > BinaryExpression[operator=/^[-+]$/] > ${call}`];
+}));
 
 export default [
   {
