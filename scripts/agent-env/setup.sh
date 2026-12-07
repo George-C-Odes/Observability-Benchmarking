@@ -47,7 +47,7 @@ if ! command -v mvn >/dev/null 2>&1; then
 fi
 
 if toolchain "Node.js" "$node_major" "$(node --version 2>/dev/null | sed 's/^v//')" "dashboard and script checks"; then
-  for package in utils/nextjs-dash scripts/quality scripts/pages; do
+  for package in utils/nextjs-dash scripts/quality scripts/pages scripts/ci; do
     if npm ci --prefix "$package" --ignore-scripts --no-audit --no-fund; then
       ready+=("npm dependencies: $package")
     else

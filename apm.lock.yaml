@@ -152,7 +152,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:fd95a985dd2d6ba0cc03692a76e65a639568665dd6d348bd0e51d506519a8b49
+  content_hash: sha256:9e3e1e700804960b8b366aaf31a29938bf245eae10a43a541f18f347b3daeae3
 - kind: project-relative
   target: antigravity
   value: .agents/skills/benchmark-integrity
@@ -188,7 +188,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:8167c0c35635356729f5a1267662a2b9762f55531fcfffa1ca4a8feea77761f2
+  content_hash: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
 - kind: project-relative
   target: antigravity
   value: .agents/skills/ci-report-safety
@@ -539,7 +539,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:5df3c3675c7be74443173290dc0a42645dd2c67f66c9fffc83219f5b83f5fbfb
+  content_hash: sha256:c04d42dd4e03524f03798f9ed4184a1db8f9e2feed2437544534fe4a2c57cea2
 - kind: project-relative
   target: claude
   value: .claude/skills/benchmark-integrity
@@ -575,7 +575,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:8167c0c35635356729f5a1267662a2b9762f55531fcfffa1ca4a8feea77761f2
+  content_hash: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
 - kind: project-relative
   target: claude
   value: .claude/skills/ci-report-safety
@@ -917,7 +917,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:3632861c9b01b69354a1ca4f97bda94665459f39af33a11fda98d29dbe929d1d
+  content_hash: sha256:4686fccae722ff2d3b88a19f6e2cd7d00451caca95c0e08f8cb09905878b2995
 - kind: project-relative
   target: copilot
   value: .github/prompts/review-change.prompt.md
@@ -1061,7 +1061,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:7f602aa37eddc7a774aa18d83d6b27d79c58be40ee452e84bbebb2cb892242f6
+  content_hash: sha256:16852714dd02c716d970eb4d02d2cbda46c8d4b505bb52c85b9612431587e7cd
 local_deployed_files:
 - .agents/rules/benchmark-services.md
 - .agents/rules/containers.md
@@ -1170,9 +1170,9 @@ local_deployed_file_hashes:
   .agents/rules/nextjs-dash.md: sha256:6b3b9114572774caff703b8c33c20c200343fe65242fdcd71395d3b108c35e61
   .agents/rules/orchestrator.md: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
   .agents/rules/scripts.md: sha256:a876e4c80ade4545603c4264ea44f7cb4ab2c92ee2fd6157aa46b4d90a182b9d
-  .agents/rules/workflows.md: sha256:fd95a985dd2d6ba0cc03692a76e65a639568665dd6d348bd0e51d506519a8b49
+  .agents/rules/workflows.md: sha256:9e3e1e700804960b8b366aaf31a29938bf245eae10a43a541f18f347b3daeae3
   .agents/skills/benchmark-integrity/SKILL.md: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
-  .agents/skills/change-review/SKILL.md: sha256:8167c0c35635356729f5a1267662a2b9762f55531fcfffa1ca4a8feea77761f2
+  .agents/skills/change-review/SKILL.md: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
   .agents/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .agents/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5
   .agents/skills/ci-report-safety/references/02-command-and-path-safety.md: sha256:c4998cf46f05d242e201b9e1e0a148ffb8ea03bcb00fbdbf4e2b96d2de5d3e91
@@ -1200,9 +1200,9 @@ local_deployed_file_hashes:
   .claude/rules/nextjs-dash.md: sha256:c66bafc45a7c6dfa9de7d5055d91322424cb03aec0a643d0dc84201f3ded5ebe
   .claude/rules/orchestrator.md: sha256:1626ff07874fb2891b2926a9664a56276c536e739b3b9bcedb71f340caebdfb2
   .claude/rules/scripts.md: sha256:7b2b4f4f56c906d8d5649e563d89679b550e7c3b8857efc1e060d02985e25aeb
-  .claude/rules/workflows.md: sha256:5df3c3675c7be74443173290dc0a42645dd2c67f66c9fffc83219f5b83f5fbfb
+  .claude/rules/workflows.md: sha256:c04d42dd4e03524f03798f9ed4184a1db8f9e2feed2437544534fe4a2c57cea2
   .claude/skills/benchmark-integrity/SKILL.md: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
-  .claude/skills/change-review/SKILL.md: sha256:8167c0c35635356729f5a1267662a2b9762f55531fcfffa1ca4a8feea77761f2
+  .claude/skills/change-review/SKILL.md: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
   .claude/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .claude/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5
   .claude/skills/ci-report-safety/references/02-command-and-path-safety.md: sha256:c4998cf46f05d242e201b9e1e0a148ffb8ea03bcb00fbdbf4e2b96d2de5d3e91
@@ -1231,7 +1231,7 @@ local_deployed_file_hashes:
   .cursor/rules/nextjs-dash.mdc: sha256:bc1a5cd5acf0897b952fabd1baa8b1bfb0eaf23971525179173adad72d900f10
   .cursor/rules/orchestrator.mdc: sha256:0c53dc70c8d01ab60e85323b399e0f2f5b5c83e44033772182dc4f03ee0d5f56
   .cursor/rules/scripts.mdc: sha256:8c1177ae0d822aec89723f531be85eed032f4e9b2b1069d1a02858b19557abdb
-  .cursor/rules/workflows.mdc: sha256:7f602aa37eddc7a774aa18d83d6b27d79c58be40ee452e84bbebb2cb892242f6
+  .cursor/rules/workflows.mdc: sha256:16852714dd02c716d970eb4d02d2cbda46c8d4b505bb52c85b9612431587e7cd
   .github/agents/repository-reviewer.agent.md: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
   .github/instructions/benchmark-services.instructions.md: sha256:eecfe34cdaab4766412b5a8358cd0293cac72d42b7c206428334f095f419d6f5
   .github/instructions/containers.instructions.md: sha256:247a7a8e15cddf19530da702d83bffe65256aee18643e7cbbdbf06cdaa2cd554
@@ -1243,6 +1243,6 @@ local_deployed_file_hashes:
   .github/instructions/nextjs-dash.instructions.md: sha256:d4e9d754fb5c596334c3f5bccb26324f784415cbe46646c308303a51077a240e
   .github/instructions/orchestrator.instructions.md: sha256:ea7431cd84442985477461622b7b20cb560fc2f73698f84161a585d0249433ff
   .github/instructions/scripts.instructions.md: sha256:c6681ffb76f9bc40cbfaf84c15331271eee43101bfb867fd21406f7012a0554e
-  .github/instructions/workflows.instructions.md: sha256:3632861c9b01b69354a1ca4f97bda94665459f39af33a11fda98d29dbe929d1d
+  .github/instructions/workflows.instructions.md: sha256:4686fccae722ff2d3b88a19f6e2cd7d00451caca95c0e08f8cb09905878b2995
   .github/prompts/review-change.prompt.md: sha256:3cf45b6626bbf9e53ae00281deef6bd790840c411220bbc7e6796696571786c2
   .github/prompts/validate-change.prompt.md: sha256:057bfb7cf15608a921e29ccc99ee5f12615e8305da40168e730aee22a6ffbba4

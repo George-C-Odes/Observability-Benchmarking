@@ -1,0 +1,11 @@
+{
+  "name": "obbench-ci-tests",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "npm": ">=11.10.0"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
+  }
+}

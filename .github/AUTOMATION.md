@@ -256,25 +256,64 @@ never on push or synchronize, and is not a required check. It authenticates with
 the `CLAUDE_CODE_OAUTH_TOKEN` secret and the installed Claude GitHub App, so its
 usage counts against that Claude subscription.
 
-- Request a review by adding the `claude-review` label to a same-repository PR,
-  including Renovate and Dependabot PRs. Claude posts inline `[P0-P3]` findings
-  and a progress-tracked summary comment, then the job removes the label. Add it
-  again for a fresh review.
+- Request a review by adding the `claude-review` label to a same-repository PR
+  into `main`, including Renovate and Dependabot PRs. Claude posts inline
+  `[P0-P3]` findings and a progress-tracked summary comment, then the workflow
+  removes the label. Add it again for a fresh review; re-labelling cancels a
+  review still in progress, and the cancelled run leaves the new label to the run
+  it started. A manually cancelled run still removes the label. If removal fails,
+  or a cancelled run cannot tell whether a newer request exists, the run shows a
+  warning; remove the label by hand before requesting another review.
 - The workflow triggers only on `labeled`. Comment and review triggers were removed:
   GitHub cannot filter those events by author or text, so every bot comment
   registered a skipped run. Other labels still register a skipped run, which costs
   no runner time.
-- The review applies `.apm/skills/change-review/SKILL.md` as staged from `main`,
-  so a PR cannot rewrite the rubric it is reviewed against.
+- The review applies `.apm/skills/change-review/SKILL.md` and the rule files it
+  routes to (`.apm/instructions/`, `.apm/skills/`,
+  `docs/AGENT_IMPLEMENTATION_MAP.md`), staged read-only from `main`, so a PR
+  cannot weaken the rules it is reviewed against. Its changes to them are reviewed
+  as ordinary files.
+- The action restores `.claude/`, `.mcp.json`, `.claude.json`, `.gitmodules`,
+  `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.husky/` from the
+  PR's base branch and exposes the PR's copies under `.claude-pr/`. The
+  `branches: [main]` filter makes that base branch `main`; a PR into a feature
+  branch would otherwise run with that branch's unmerged agent configuration and
+  hooks. The restore covers root paths only, so `claudeMdExcludes` stops every
+  `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.claude/rules/` file loading as
+  instructions; the prompt names the trusted root `AGENTS.md` and the staged rules
+  for Claude to read instead.
 - Fork PRs are skipped, and the action checks that the labeller has write access.
-- The job is read-only. The app token is requested with `contents: read` plus
-  `actions: read` and `checks: read` for CI status, the session uses
-  `--permission-mode default` with an explicit allowlist (read tools, inline
-  comments, `gh pr diff/view/checks`), and edit and git write tools are denied.
-  `git diff/log/show` stay off the allowlist because their `--output` option can
-  write files that later steps execute. The prompt directs Claude to `gh pr diff`,
-  because the action's built-in instructions suggest `git diff`.
-  `workflow-policy.test.mjs` enforces these settings.
+- The review checkout does not persist its credential. The action fetches the PR
+  head with the checkout credential before it installs its own, and this
+  repository is public, so the fetch needs none. If the repository becomes
+  private, the fetch fails with `could not read Username`: set
+  `persist-credentials: true` on that one checkout (the job's `GITHUB_TOKEN` only
+  reads contents and pull requests, and the action removes it from the git config
+  before Claude starts), and update the policy test, which requires every
+  checkout to drop its credential.
+- Repository contents are read-only. The action merges its requested app-token
+  scopes over write-capable defaults, so the workflow lists every scope:
+  `contents: read`, `pull_requests: write` for the tracking and inline comments,
+  `issues: read`, and `actions: read` and `checks: read` for CI status.
+- The session uses `--permission-mode default` with an explicit allowlist (inline
+  comments and `gh pr diff/view/checks`) and denies edit, git write and
+  environment-dump commands. Read, Grep and Glob need no allow rule inside the
+  workspace and the staged rules; a bare allow rule would extend them to the whole
+  runner, including `/proc/self/environ`, which holds the tokens. The action's
+  `settings` input, written to the user settings layer, sets
+  `blockReadsOutsideWorkingDirectories` and denies reads of `.git`, where the
+  action stores its app token in the `origin` URL. `git diff/log/show` stay off
+  the allowlist because their `--output` option can write files that later steps
+  execute. The prompt directs Claude to `gh pr diff`, because the action's
+  built-in instructions suggest `git diff`.
+- The label cleanup job runs inline with no checkout: a default checkout is the
+  PR merge commit, which must not run with its `pull-requests: write` token. It
+  also reads `actions` (this run's start time) and `issues` (the latest label
+  event). Only HTTP 404 counts as the label already being gone.
+- `workflow-policy.test.mjs` parses the workflow with the pinned `yaml` package in
+  `scripts/ci` and requires the exact trigger, job permissions, action inputs,
+  arguments, settings, app-token scopes and restored-path routing, and the label
+  cleanup guards. Only the OAuth token input may name the secrets context.
 - Each run logs expected warnings. The action reports each `gh` Bash rule,
   because it cannot verify custom rules, and on bot-authored PRs it notes that
   commands that run checkout code are denied. Keep `restrict_untrusted_prs` at its
