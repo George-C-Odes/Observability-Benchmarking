@@ -86,6 +86,8 @@ jobs:
           requirements: .github/requirements/coverage.in
       - name: Install pinned script quality dependencies
         run: npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
+      - name: Install pinned workflow policy test dependencies
+        run: npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund
       - name: Measure JavaScript tooling coverage
         id: javascript_tooling_coverage
         run: |

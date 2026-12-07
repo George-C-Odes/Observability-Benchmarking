@@ -535,6 +535,26 @@ test('unfiltered validation enforces shell, security, request-boundary and Pages
   assert.match(readFileSync(join(root, 'qodana.yaml'), 'utf8'), /qodana-jvm-community:\S+@sha256:[a-f0-9]{64}/);
 });
 
+test('every job that runs the scripts/ci tests installs their pinned dependencies first', () => {
+  // workflow-policy.test.mjs imports yaml from scripts/ci, so a job that runs it, by name
+  // or through a glob over scripts/ci, fails with ERR_MODULE_NOT_FOUND without the install.
+  const install = 'npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund';
+  const runsCiTests = (run) => /\bnode --test\b/.test(run)
+    && /scripts\/(?:ci\/(?:workflow-policy|\*)\.test\.mjs|\{[^}\s]*\bci\b[^}\s]*\}\/\*\.test\.mjs)/.test(run);
+  let callers = 0;
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    for (const [id, job] of Object.entries(parseYaml(workflow(basename(file, '.yml'))).jobs)) {
+      const runs = (job.steps ?? []).map((step) => step.run ?? '');
+      const first = runs.findIndex(runsCiTests);
+      if (first < 0) continue;
+      callers += 1;
+      assert.ok(runs.slice(0, first).some((run) => run.split('\n').some((line) => line.trim() === install)),
+        `${file}/${id} must run \`${install}\` before the scripts/ci tests`);
+    }
+  }
+  assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the scripts/ci tests');
+});
+
 // Replaces Semgrep's excluded npm-missing-minimum-release-age rule with the Renovate npm age.
 test('every npm config enforces the Renovate release age with a capable npm', () => {
   const { packageRules } = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));
