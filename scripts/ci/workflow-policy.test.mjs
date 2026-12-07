@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { parse as parseYaml } from 'yaml';
 import { modules } from '../coverage/java-modules.mjs';
 import { catalog, collectionPlan } from '../pages/github-reports.mjs';
 import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
@@ -200,45 +201,228 @@ test('cloud agent environments share one read-only, lockfile-only setup script',
   assert.match(script, /golangci-lint-lock\.json/);
 });
 
-test('Claude review stays label-only, read-only and limited to same-repository PRs', () => {
+test('Claude review stays label-only, read-only and limited to same-repository PRs into main', () => {
   const source = workflow('claude_review');
-  assert.match(source, /^permissions: \{}$/m);
-  // Comment and review events cannot be filtered by author or text, so every
-  // bot comment would register a skipped run.
-  assert.match(source, /^on:\n {2}pull_request:\n {4}types: \[labeled]\n\n/m);
-  assert.doesNotMatch(source, /issue_comment:|pull_request_review|pull_request_target:|workflow_run:|zizmor: ignore/);
-  assert.doesNotMatch(source, /allow_fork_prs|allowed_bots|allowed_non_write_users|restrict_untrusted_prs|bypassPermissions|github_token:|trigger_phrase:/);
-  const review = source.split(/^ {2}review:\s*$/m)[1].split(/^ {2}release-label:\s*$/m)[0];
-  assert.match(review, /github\.event\.label\.name == 'claude-review' &&\n +github\.event\.pull_request\.head\.repo\.full_name == github\.repository\n/);
+  assert.doesNotMatch(source, /zizmor: ignore/);
+  const claude = parseYaml(source);
+  // Exact shapes throughout: the action accumulates repeated --allowedTools, uses the last
+  // --permission-mode, and takes unlisted inputs such as settings or plugins, so a
+  // substring check would accept appended grants.
+  assert.deepEqual(Object.keys(claude), ['name', 'on', 'permissions', 'jobs']);
+  assert.deepEqual(claude.permissions, {});
+  // Comment and review events cannot be filtered by author or text, so every bot comment
+  // would register a skipped run. The action restores agent configuration from the PR's
+  // base branch, so only PRs into main are reviewed.
+  assert.deepEqual(claude.on, { pull_request: { types: ['labeled'], branches: ['main'] } });
+  assert.deepEqual(Object.keys(claude.jobs), ['review', 'release-label']);
+
+  const review = claude.jobs.review;
   // Workflow-level concurrency would let any other label's skipped run cancel a review.
-  assert.doesNotMatch(source, /^concurrency:/m);
-  assert.match(review, /^ {4}concurrency:\n {6}group: claude-review-pr-\$\{\{ github\.event\.pull_request\.number }}\n/m);
-  assert.match(review, /^ {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {6}id-token: write\n {4}\S/m);
-  assert.deepEqual([...review.matchAll(/^ +ref: (.+)$/gm)].map((match) => match[1]), ['refs/heads/main']);
-  assertInOrder(review, ['Stage trusted review contract', 'uses: anthropics/claude-code-action@'], 'Claude review contract');
-  assert.match(review, /uses: anthropics\/claude-code-action@[a-f0-9]{40} # v\d+\.\d+\.\d+\n/);
-  assert.match(review, /claude_code_oauth_token: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN }}/);
-  // The app token stays read-only for contents; actions and checks are read-only CI status.
-  assert.match(review, /additional_permissions: \|\n +contents: read\n +actions: read\n +checks: read\n +prompt:/);
-  assert.match(review, /--model claude-opus-5-5\n +--permission-mode default\n/);
-  assert.match(review, /--add-dir \$\{\{ runner\.temp }}\/claude-review\n/);
-  // git diff/log/show accept --output, which writes arbitrary runner files.
-  assert.match(review, /--allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash\(gh pr diff:\*\),Bash\(gh pr view:\*\),Bash\(gh pr checks:\*\)"\n/);
+  assert.deepEqual(Object.keys(review),
+    ['name', 'if', 'concurrency', 'runs-on', 'timeout-minutes', 'permissions', 'steps']);
+  assert.equal(review.if, "github.event.label.name == 'claude-review' && "
+    + 'github.event.pull_request.head.repo.full_name == github.repository');
+  assert.deepEqual(review.concurrency, {
+    group: 'claude-review-pr-${{ github.event.pull_request.number }}',
+    'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+  });
+  assert.deepEqual(review.permissions, { contents: 'read', 'pull-requests': 'read', 'id-token': 'write' });
+  assert.equal(review.steps.length, 3);
+  const [checkout, stage, action] = review.steps;
+  // Trusted main only; the action fetches the PR head itself. This repository is public, so
+  // that fetch needs no checkout credential (AUTOMATION.md covers a change of visibility).
+  assert.match(checkout.uses, /^actions\/checkout@[a-f0-9]{40}$/);
+  assert.deepEqual(checkout.with, { ref: 'refs/heads/main', 'persist-credentials': false });
+  // The contract and every rule file it routes to come from main, read-only.
+  assert.equal(stage.run, [
+    "git ls-files -z -- .apm/instructions .apm/skills docs/AGENT_IMPLEMENTATION_MAP.md |",
+    "  while IFS= read -r -d '' file; do",
+    '    install -D -m 0444 -- "$file" "$RUNNER_TEMP/claude-review/$file"',
+    '  done',
+    'test -f "$RUNNER_TEMP/claude-review/.apm/skills/change-review/SKILL.md"',
+    '',
+  ].join('\n'));
+  assert.deepEqual(Object.keys(action), ['name', 'uses', 'with']);
+  assert.match(action.uses, /^anthropics\/claude-code-action@[a-f0-9]{40}$/);
+  assert.match(source, /uses: anthropics\/claude-code-action@[a-f0-9]{40} # v\d+\.\d+\.\d+\n/);
+
+  const inputs = action.with;
+  assert.deepEqual(Object.keys(inputs).toSorted((a, b) => a.localeCompare(b)), [
+    'additional_permissions', 'claude_args', 'claude_code_oauth_token', 'label_trigger', 'prompt', 'settings',
+    'track_progress',
+  ]);
+  assert.equal(inputs.label_trigger, 'claude-review');
+  assert.equal(inputs.track_progress, 'true');
+  // The secrets context is case-insensitive and reachable as secrets['X'] or toJSON(secrets):
+  // any key or string naming it, outside the OAuth token input, fails.
+  const secretUses = [];
+  (function walk(value, path) {
+    if (typeof value === 'string') {
+      if (/\bsecrets\b/i.test(value)) secretUses.push([path.join('.'), value]);
+    } else if (value && typeof value === 'object') {
+      for (const [key, child] of Object.entries(value)) {
+        if (/\bsecrets\b/i.test(key)) secretUses.push([[...path, key].join('.'), key]);
+        walk(child, [...path, key]);
+      }
+    }
+  })(claude, []);
+  assert.deepEqual(secretUses,
+    [['jobs.review.steps.2.with.claude_code_oauth_token', '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}']]);
+  // The action merges these over defaults of contents, pull_requests and issues: write, so
+  // every default is listed. Repository contents stay read-only; pull-request write is for
+  // the tracking and inline comments, the only writes the tool allowlist permits.
+  assert.deepEqual(inputs.additional_permissions.trimEnd().split('\n'),
+    ['contents: read', 'pull_requests: write', 'issues: read', 'actions: read', 'checks: read']);
+  // Written to the user settings layer. The action stores its app token in the origin URL in
+  // .git/config, and the tokens are in /proc/self/environ: reads stay in the working
+  // directories and out of .git. Only root agent files are restored from main, so nested
+  // instruction files from the PR head (and its copies under .claude-pr/) must not load.
+  // track_progress selects tag mode, which adds bare Glob, Grep, LS and Read allow rules;
+  // blockReadsOutsideWorkingDirectories is what keeps those reads inside the working
+  // directories (checked with the Claude Code version the action installs).
+  assert.deepEqual(JSON.parse(inputs.settings), {
+    permissions: {
+      blockReadsOutsideWorkingDirectories: true,
+      deny: ['Read(/${{ github.workspace }}/.git/**)'],
+    },
+    claudeMdExcludes: ['**/CLAUDE.md', '**/CLAUDE.local.md', '**/AGENTS.md', '**/.claude/rules/**'],
+  });
+  // Inside the working directories Read, Grep and Glob need no allow rule; tag mode adds
+  // bare ones regardless. git diff/log/show accept --output, which writes runner files.
+  assert.equal(inputs.claude_args, [
+    '--model claude-opus-5-5',
+    '--permission-mode default',
+    '--add-dir ${{ runner.temp }}/claude-review',
+    '--allowedTools "mcp__github_inline_comment__create_inline_comment,'
+      + 'Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*)"',
+    '--disallowedTools "Edit,MultiEdit,Write,NotebookEdit,'
+      + 'Bash(git add:*),Bash(git rm:*),Bash(git commit:*),Bash(git push:*),Bash(env:*),Bash(printenv:*)"',
+  ].join(' '));
+
+  const prompt = inputs.prompt.replaceAll(/\s+/g, ' ');
+  // The contract and the rules it routes to are read from the copies staged from main.
+  assert.ok(prompt.includes('Follow the review contract at ${{ runner.temp }}/claude-review/.apm/skills/change-review/SKILL.md.'));
+  assert.ok(prompt.includes('the rule files it routes to: `.apm/instructions/`, `.apm/skills/` and '
+    + '`docs/AGENT_IMPLEMENTATION_MAP.md`. Read those rules only from the staged copies.'));
+  // claudeMdExcludes also stops the trusted root files loading, so the prompt names them.
+  assert.ok(prompt.includes('Read `AGENTS.md` in the working directory first'));
   // gh pr checks --watch would hold the job until its timeout.
-  assert.match(review, /CI results with `gh pr checks \$\{\{ github\.event\.pull_request\.number }}`\n +\(without `--watch`\)/);
-  // The action checks out the PR head; full files let the reviewer trace callers beyond the diff.
-  assert.match(review, /Use Read, Grep and Glob to read each\n +changed file in full, from `\.claude-pr\/` for those paths/);
-  // The action restores AGENTS.md and .claude/ from main and keeps the PR's copies under .claude-pr/.
-  assert.match(review, /keeps the pull\n +request's versions under `\.claude-pr\/<original path>`/);
-  assert.match(review, /--disallowedTools "Edit,MultiEdit,Write,NotebookEdit,Bash\(git add:\*\),Bash\(git rm:\*\),Bash\(git commit:\*\),Bash\(git push:\*\)"/);
+  assert.ok(prompt.includes('CI results with `gh pr checks ${{ github.event.pull_request.number }}` (without `--watch`)'));
   // The action's built-in prompt suggests git diff; steer Claude to the allowed command.
-  assert.match(review, /Get the diff with `gh pr diff /);
-  assert.equal((source.match(/secrets\./g) || []).length, 1, 'The OAuth token is passed only to the action');
-  const release = source.split(/^ {2}release-label:\s*$/m)[1];
-  assert.match(release, /^ {4}needs: review\n {4}if: always\(\) && needs\.review\.result != 'skipped'\n/m);
-  assert.match(release, /^ {4}permissions:\n {6}pull-requests: write\n {4}\S/m);
-  assert.doesNotMatch(release, /uses:|secrets\./);
+  assert.ok(prompt.includes('Get the diff with `gh pr diff '));
+  // Every path the action restores from main is routed to the PR's copy under .claude-pr/.
+  const routing = /except that the action restores (.+?) from main and keeps the pull request's versions under `\.claude-pr\/<original path>`/.exec(prompt);
+  assert.ok(routing, 'The prompt must route restored paths to .claude-pr/');
+  assert.deepEqual([...routing[1].matchAll(/`([^`]+)`/g)].map((match) => match[1]), [
+    '.claude/', '.mcp.json', '.claude.json', '.gitmodules', '.ripgreprc', 'CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.husky/',
+  ]);
+
+  const release = claude.jobs['release-label'];
+  assert.deepEqual(Object.keys(release), ['name', 'needs', 'if', 'runs-on', 'timeout-minutes', 'permissions', 'steps']);
+  assert.equal(release.needs, 'review');
+  assert.equal(release.if, "always() && needs.review.result != 'skipped'");
+  assert.deepEqual(release.permissions, { actions: 'read', issues: 'read', 'pull-requests': 'write' });
+  // Inline and without checkout: a default checkout is the PR merge commit, which must not
+  // run with this write token.
+  assert.equal(release.steps.length, 1);
+  const [cleanup] = release.steps;
+  assert.deepEqual(Object.keys(cleanup), ['name', 'shell', 'env', 'run']);
+  assert.equal(cleanup.shell, 'bash');
+  assert.deepEqual(cleanup.env, {
+    GH_TOKEN: '${{ github.token }}',
+    LABEL: 'claude-review',
+    PR_NUMBER: '${{ github.event.pull_request.number }}',
+    REPOSITORY: '${{ github.repository }}',
+    RUN_ID: '${{ github.run_id }}',
+  });
+  // The fake gh in the cleanup tests below prints what these queries return, so pin them.
+  const joined = cleanup.run.replaceAll(/ *\\\n */g, ' ');
+  for (const query of [
+    'gh api "repos/$REPOSITORY/actions/runs/$RUN_ID" --jq .run_started_at',
+    'gh api --paginate "repos/$REPOSITORY/issues/$PR_NUMBER/events" '
+      + '--jq ".[] | select(.event == \\"labeled\\" and .label.name == \\"$LABEL\\") | .created_at" | sort | tail -n 1',
+  ]) assert.ok(joined.includes(query), `Label cleanup must query: ${query}`);
+  assert.doesNotMatch(cleanup.run, /\|\| *(?:echo|true)\b/, 'Label removal failures must not be swallowed');
 });
+
+// Runs the label cleanup as GitHub does for `shell: bash`, with a fake gh on PATH. The fake
+// prints what the real jq filters would (event times one per line, unsorted), fails a lookup
+// on request after any partial output, and records each label removal.
+const fakeGh = String.raw`#!/usr/bin/env bash
+case "$*" in
+  *actions/runs/*)
+    [[ $FAKE_LOOKUP == runs-fail ]] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
+    printf '%s\n' "$FAKE_STARTED" ;;
+  *issues/*/events*)
+    for time in $FAKE_EVENTS; do printf '%s\n' "$time"; done
+    [[ $FAKE_LOOKUP == events-fail ]] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
+    exit 0 ;;
+  *'--method DELETE'*)
+    echo delete >> "$FAKE_GH_LOG"
+    case $FAKE_DELETE in
+      404) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
+      500) echo 'gh: Server Error (HTTP 500)' >&2; exit 1 ;;
+    esac ;;
+  *) echo "unexpected gh call: $*" >&2; exit 2 ;;
+esac
+`;
+const noBash = spawnSync('bash', ['--version'], { encoding: 'utf8' }).error?.code === 'ENOENT'
+  ? 'Bash is required to run the label cleanup' : false;
+
+function runLabelCleanup(t, env) {
+  const [cleanup] = parseYaml(workflow('claude_review')).jobs['release-label'].steps;
+  const posix = (value) => value.replaceAll('\\', '/');
+  const directory = temporaryDirectory(t, 'claude-label-cleanup-');
+  const bin = join(directory, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), fakeGh);
+  chmodSync(join(bin, 'gh'), 0o755);
+  const script = join(directory, 'cleanup.sh');
+  writeFileSync(script, cleanup.run);
+  const log = join(directory, 'gh.log');
+  writeFileSync(log, '');
+  const command = 'bin="$FAKE_BIN"; command -v cygpath >/dev/null && bin="$(cygpath -u "$FAKE_BIN")"\n'
+    + 'export PATH="$bin:$PATH"\nbash --noprofile --norc -eo pipefail "$CLEANUP_SCRIPT"';
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-c', command], {
+    encoding: 'utf8',
+    timeout: 30_000,
+    env: {
+      ...process.env, FAKE_BIN: posix(bin), CLEANUP_SCRIPT: posix(script), FAKE_GH_LOG: posix(log),
+      GH_TOKEN: 'unused', LABEL: cleanup.env.LABEL, PR_NUMBER: '657', REPOSITORY: 'owner/repo', RUN_ID: '42',
+      FAKE_STARTED: '2026-12-07T21:45:40Z', FAKE_EVENTS: '', FAKE_LOOKUP: '', FAKE_DELETE: 'ok', ...env,
+    },
+  });
+  return { ...result, deleted: readFileSync(log, 'utf8').includes('delete') };
+}
+
+// A re-label after the run started is a newer request, whatever this run's result: its label
+// stays for that review. When the check cannot decide, the label stays with a warning. Only
+// a 404 means the label is already gone; other removal failures are reported.
+for (const [name, env, deleted, message] of [
+  ['removes the label when every request predates the run',
+    { FAKE_EVENTS: '2026-12-07T21:45:31Z 2026-12-06T10:00:00Z' }, true, 'Removed the claude-review label'],
+  ['removes the label when no request event is found', {}, true, 'Removed the claude-review label'],
+  ['leaves a newer request its label', { FAKE_EVENTS: '2026-12-07T21:47:02Z 2026-12-07T21:45:31Z' }, false,
+    '::notice::A newer review request supersedes this run'],
+  ['keeps the label when a request ties with the run start', { FAKE_EVENTS: '2026-12-07T21:45:40Z' }, false,
+    '::warning::A review request has the same time as this run\'s start'],
+  ['keeps the label when the run lookup fails', { FAKE_LOOKUP: 'runs-fail' }, false,
+    '::warning::Could not check for a newer review request'],
+  ['keeps the label when the event lookup fails after partial output',
+    { FAKE_LOOKUP: 'events-fail', FAKE_EVENTS: '2026-12-07T21:45:31Z' }, false, '::warning::Could not check for a newer review request'],
+  ['keeps the label when the run start is not a timestamp', { FAKE_STARTED: 'null' }, false,
+    '::warning::Could not check for a newer review request'],
+  ['reports a label that is already gone', { FAKE_DELETE: '404' }, true, '::notice::The claude-review label was already removed'],
+  ['reports other removal failures', { FAKE_DELETE: '500' }, true, '::warning::Could not remove the claude-review label'],
+]) {
+  test(`Claude review label cleanup ${name}`, { skip: noBash }, (t) => {
+    const result = runLabelCleanup(t, env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.deleted, deleted, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes(message), result.stdout + result.stderr);
+    if (env.FAKE_DELETE === '500') assert.match(result.stderr, /HTTP 500/);
+  });
+}
 
 test('Codex Security scans only labeled, trusted PR snapshots with a step-scoped API key', () => {
   const source = workflow('codex-security');
@@ -429,6 +613,26 @@ test('unfiltered validation enforces shell, security, request-boundary and Pages
   assert.match(readFileSync(join(root, 'qodana.yaml'), 'utf8'), /qodana-jvm-community:\S+@sha256:[a-f0-9]{64}/);
 });
 
+test('every job that runs the scripts/ci tests installs their pinned dependencies first', () => {
+  // workflow-policy.test.mjs imports yaml from scripts/ci, so a job that runs it, by name
+  // or through a glob over scripts/ci, fails with ERR_MODULE_NOT_FOUND without the install.
+  const install = 'npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund';
+  const runsCiTests = (run) => /\bnode --test\b/.test(run)
+    && /scripts\/(?:ci\/(?:workflow-policy|\*)\.test\.mjs|\{[^}\s]*\bci\b[^}\s]*\}\/\*\.test\.mjs)/.test(run);
+  let callers = 0;
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    for (const [id, job] of Object.entries(parseYaml(workflow(basename(file, '.yml'))).jobs)) {
+      const runs = (job.steps ?? []).map((step) => step.run ?? '');
+      const first = runs.findIndex(runsCiTests);
+      if (first < 0) continue;
+      callers += 1;
+      assert.ok(runs.slice(0, first).some((run) => run.split('\n').some((line) => line.trim() === install)),
+        `${file}/${id} must run \`${install}\` before the scripts/ci tests`);
+    }
+  }
+  assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the scripts/ci tests');
+});
+
 // Replaces Semgrep's excluded npm-missing-minimum-release-age rule with the Renovate npm age.
 test('every npm config enforces the Renovate release age with a capable npm', () => {
   const { packageRules } = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));
@@ -438,7 +642,7 @@ test('every npm config enforces the Renovate release age with a capable npm', ()
   const listing = spawnSync('git', ['ls-files', '*.npmrc'], { cwd: root, encoding: 'utf8' });
   assert.equal(listing.status, 0);
   const files = listing.stdout.split('\n').filter(Boolean);
-  assert.deepEqual(files.toSorted((a, b) => a.localeCompare(b)), ['scripts/pages/.npmrc', 'scripts/quality/.npmrc']);
+  assert.deepEqual(files.toSorted((a, b) => a.localeCompare(b)), ['scripts/ci/.npmrc', 'scripts/pages/.npmrc', 'scripts/quality/.npmrc']);
   for (const file of files) {
     const settings = readFileSync(join(root, file), 'utf8').split(/\r?\n/)
       .filter((line) => line.trim() && !line.startsWith('#') && !line.startsWith(';'))
@@ -642,9 +846,10 @@ test('workflows with both trigger path lists keep them identical and in the same
 
 test('actions: read is granted only where a job reads Actions data in this public repository', () => {
   // upload-sarif needs it only in private repositories. Pages reads other runs'
-  // artifacts; CodeQL analysis reads workflow metadata. Re-add elsewhere only if
-  // the repository becomes private.
-  const allowed = new Set(['pages.yml', 'codeql.yml']);
+  // artifacts; CodeQL analysis reads workflow metadata; Claude review's label
+  // cleanup reads when its own run started. Re-add elsewhere only if the
+  // repository becomes private.
+  const allowed = new Set(['pages.yml', 'codeql.yml', 'claude_review.yml']);
   for (const file of readdirSync(join(root, '.github/workflows'))) {
     const grants = (workflow(basename(file, '.yml')).match(/^ {4,6}actions: read\b/gm) || []).length;
     if (allowed.has(file)) assert.equal(grants, 1, file);

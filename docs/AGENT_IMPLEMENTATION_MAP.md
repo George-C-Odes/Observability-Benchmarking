@@ -66,7 +66,7 @@ Focused suites, from the repository root:
 
 | Change | Run |
 |--------|-----|
-| Workflow, Pages, or capture wiring | `node --test scripts/pages/*.test.mjs scripts/capture-check.test.mjs scripts/ci/workflow-policy.test.mjs` |
+| Workflow, Pages, or capture wiring | `npm ci --prefix scripts/pages --ignore-scripts --no-audit --no-fund`, `npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund`, then `node --test scripts/pages/*.test.mjs scripts/capture-check.test.mjs scripts/ci/workflow-policy.test.mjs` |
 | Workflow action version extraction | `node --test scripts/readmes/render-readmes.test.mjs` and `node scripts/readmes/render-readmes.mjs --check docs/LINTING_AND_CODE_QUALITY.template.md` |
 | Qodana Maven project helper | `node --test scripts/scanners/qodana-project.test.mjs scripts/scanners/qodana-scopes.test.mjs` (keep order-independent inventory equality and rejection of missing, stale, or duplicate entries) |
 | Release-tool pins and locks | The suites in `ci-report-safety` reference 09 |

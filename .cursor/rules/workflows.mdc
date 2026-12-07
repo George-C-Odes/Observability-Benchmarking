@@ -13,4 +13,4 @@ Apply the `ci-report-safety` skill (and `github-actions-hardening` for a securit
 
 ## Validate
 
-Run the actionlint version pinned in `scripts/ci/install-workflow-tools.sh` on each changed workflow; a YAML parse does not validate expression contexts. Run `node --test scripts/ci/workflow-policy.test.mjs` and extend it when wiring changes.
+Run the actionlint version pinned in `scripts/ci/install-workflow-tools.sh` on each changed workflow; a YAML parse does not validate expression contexts. Run `node --test scripts/ci/workflow-policy.test.mjs` (after `npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund`, for its pinned YAML parser) and extend it when wiring changes.
