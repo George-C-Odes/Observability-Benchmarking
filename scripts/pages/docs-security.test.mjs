@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, posix, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { parse } from 'parse5';
+import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(resolve(root, path), 'utf8').replaceAll('\r\n', '\n');
 const policyHead = read('docs/_includes/security-head.html');
 const redirects = ['ADDING_A_SERVICE', 'adding-a-service', 'architecture', 'benchmarking',
   'control-plane', 'getting-started', 'tools-technologies'];
+const siteConfig = read('docs/_config.yml');
+const origin = siteConfig.match(/^url: (\S+)$/m)[1];
+const base = siteConfig.match(/^baseurl: (\S+)$/m)[1];
 
 function* elements(node) {
   if (node.tagName) yield node;
@@ -118,13 +122,16 @@ test('document policy restricts resources without unsupported meta directives', 
 test('landing and documentation apply the shared policy before resource loading', () => {
   for (const path of ['docs/index.template.html', 'docs/_layouts/default.html']) {
     const html = read(path);
-    const policy = html.indexOf('{% include security-head.html %}');
-    assert.ok(policy > html.indexOf('<meta charset='), path);
-    assert.ok(policy < html.indexOf('<link '), path);
+    assertInOrder(html, ['<meta charset=', '{% include security-head.html %}', '<link '], path);
     assertNoInlineCode(html, path);
     assert.match(html, /integrity="sha512-[^"]+" crossorigin="anonymous" referrerpolicy="no-referrer"/, path);
-    assert.match(html, /<script src=".*navigation\.js.*" defer><\/script>/, path);
-    assert.ok(html.indexOf('{% include site-nav.html %}') < html.indexOf('<main id="main"'), path);
+    // The layout and the landing page load the same enhancement scripts.
+    for (const script of ['navigation.js', 'scroll-regions.js']) {
+      const tags = [`'/assets/js/${script}'`, `"/assets/js/${script}"`]
+        .map((source) => `<script src="{{ ${source} | relative_url }}" defer></script>`);
+      assert.ok(tags.some((tag) => html.includes(tag)), `${path} must load ${script}`);
+    }
+    assertInOrder(html, ['{% include site-nav.html %}', '<main id="main"'], path);
   }
   assert.match(read('docs/index.template.html'), /^---\nlayout: null\n(?:[a-z_]+: [^\n]+\n)*---\n/);
   assert.match(read('docs/_config.yml'), /- "\*\.template\.html"/);
@@ -141,7 +148,6 @@ test('landing and documentation apply the shared policy before resource loading'
   // The results table is keyboard-scrollable through script, not a static tabindex.
   const landing = read('docs/index.template.html');
   assert.match(landing, /class="results-table-container" role="region" aria-labelledby="results-heading" data-scroll-region>/);
-  assert.match(landing, /<script src="{{ '\/assets\/js\/scroll-regions\.js' \| relative_url }}" defer><\/script>/);
 });
 
 const stubLink = new RegExp(`(?:href="|\\]\\()(?:\\.?/)?(?:{{ ')?/?(?:${redirects.join('|')})\\.html\\b`);
@@ -168,6 +174,34 @@ test('docs sources link to canonical pages and keep focus on interactive element
   }
 });
 
+// Markdown links to the site with absolute Pages URLs (docs-site instructions), so check
+// that each one names a published page. This runs in CI, where Jekyll is not built.
+test('absolute Pages links in docs sources name published pages', () => {
+  const sitePrefix = `${origin}${base}`;
+  const sources = [
+    ...readdirSync(resolve(root, 'docs')).filter((name) => /\.(?:md|html)$/.test(name)).map((name) => `docs/${name}`),
+    ...['_includes', '_layouts'].flatMap((folder) =>
+      readdirSync(resolve(root, 'docs', folder)).map((name) => `docs/${folder}/${name}`)),
+  ];
+  const permalinks = new Set(sources.map((path) => /^permalink: (\S+)$/m.exec(read(path))?.[1]).filter(Boolean));
+  const stubs = new Set(redirects.map((page) => `/${page}.html`));
+  const published = (path) => path === '' || path === '/' || /^\/(?:quality|stage)\//.test(path)
+    || permalinks.has(path) || existsSync(resolve(root, 'docs', `.${path}`));
+  const problems = [];
+  let checked = 0;
+  for (const path of sources) {
+    for (const [url] of read(path).matchAll(/https:\/\/[\w.-]+\.github\.io\/[^\s)"'<>\]]*/g)) {
+      if (!`${url}/`.startsWith(`${sitePrefix}/`)) continue;
+      checked += 1;
+      const target = url.slice(sitePrefix.length).split(/[?#]/)[0];
+      if (stubs.has(target)) problems.push(`${path}: ${url} is a redirect stub; link to /docs/*`);
+      else if (!published(target)) problems.push(`${path}: ${url} is not a published page`);
+    }
+  }
+  assert.ok(checked >= 10, 'Expected absolute Pages links in the docs');
+  assert.deepEqual(problems, []);
+});
+
 function contrast(foreground, background) {
   const luminance = (hex) => {
     const [r, g, b] = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255)
@@ -178,20 +212,33 @@ function contrast(foreground, background) {
   return (light + 0.05) / (dark + 0.05);
 }
 
-test('text colours on the docs site meet WCAG AA contrast', () => {
+test('docs colours meet WCAG AA contrast on the surfaces they sit on', () => {
   const css = read('docs/style.css');
   const token = (name) => css.split('\n').find((line) => line.trim().startsWith(`--${name}:`))
     ?.split(':')[1].trim().replace(';', '');
-  const fills = [
-    ...['link-color', 'primary-strong', 'primary-stronger'].map((name) => [name, token(name)]),
-    ...[...css.matchAll(/^(\.tier-badge\.tier-\w+|\.tier-\w+-header th)\s+\{ background: (#[0-9a-f]{6});/gm)]
-      .map(([, selector, colour]) => [selector, colour]),
+  const pairs = (names, surfaces, minimum) =>
+    names.flatMap((name) => surfaces.map((surface) => [name, token(name), surface, minimum]));
+  const lightSurfaces = ['#ffffff', token('light-bg')];
+  const tierFills = [...css.matchAll(/^(\.tier-badge\.tier-\w+|\.tier-\w+-header th)\s+\{ background: (#[0-9a-f]{6});/gm)]
+    .map(([, selector, colour]) => [selector, colour, '#ffffff', 4.5]);
+  assert.ok(tierFills.length >= 8, 'Expected tier badge and row colours');
+  const checks = [
+    // Link and accent text on white and light-grey sections; fills behind white text.
+    ...pairs(['link-color', 'primary-strong', 'primary-stronger'], lightSurfaces, 4.5),
+    ...tierFills,
+    // Focus rings need 3:1 against the surface around them (WCAG 1.4.11).
+    ...pairs(['focus-ring-on-light'], lightSurfaces, 3),
+    ...pairs(['focus-ring-on-dark'], ['secondary-color', 'header-end', 'hero-bg', 'dark-bg'].map(token), 3),
   ];
-  assert.ok(fills.length >= 11, 'Expected link, button and tier colours');
-  for (const [name, colour] of fills) {
+  for (const [name, colour, surface, minimum] of checks) {
     assert.match(colour ?? '', /^#[0-9a-f]{6}$/i, name);
-    assert.ok(contrast(colour, '#ffffff') >= 4.5, `${name} ${colour} against white is below 4.5:1`);
+    assert.match(surface ?? '', /^#[0-9a-f]{6}$/i, `surface for ${name}`);
+    assert.ok(contrast(colour, surface) >= minimum, `${name} ${colour} on ${surface} is below ${minimum}:1`);
   }
+  // The light ring is the default; only the dark surfaces switch to the orange one.
+  assert.match(css, /^:root \{[^}]*\n\s+--focus-ring: var\(--focus-ring-on-light\);/m);
+  assert.match(css, /^\.header,\n\.hero,\n\.footer \{\n\s+--focus-ring: var\(--focus-ring-on-dark\);/m);
+  assert.match(css, /^\.nav-more \.dropdown-menu \{\n\s+--focus-ring: var\(--focus-ring-on-light\);/m);
 });
 
 test('every legacy entrypoint keeps its destination without inline redirect code', () => {
@@ -217,7 +264,7 @@ test('built HTML carries the policy and has no inline executable code or styles'
   for (const path of files) {
     const html = readFileSync(resolve(site, path), 'utf8');
     assert.ok(html.includes(policyHead.trim()), path);
-    assert.ok(html.indexOf('http-equiv="Content-Security-Policy"') < html.indexOf('<link '), path);
+    assertInOrder(html, ['http-equiv="Content-Security-Policy"', '<link '], path);
     assertNoInlineCode(html, path);
     assert.doesNotMatch(html, /{%|{{/, path);
     assert.equal(html.match(/<title>/g)?.length, 1, path);
@@ -229,28 +276,85 @@ test('built HTML carries the policy and has no inline executable code or styles'
   }
 });
 
+// Reports every same-origin href and src in a built site that does not resolve, leaves
+// the base path, or lands on a redirect stub. URLs resolve as a browser would, so absolute
+// Pages URLs are checked too; paths map to files as GitHub Pages serves them (file,
+// file.html, directory index), case-sensitively on every platform.
+function siteLinkProblems(site, { stubFiles }) {
+  const files = new Set(readdirSync(site, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(site, join(entry.parentPath, entry.name)).split(sep).join('/')));
+  const backingFile = (path) => {
+    const stem = path.replace(/\/$/, '');
+    const candidates = path === '' || path.endsWith('/')
+      ? [stem ? `${stem}/index.html` : 'index.html']
+      : [stem, `${stem}.html`, `${stem}/index.html`];
+    return candidates.find((candidate) => files.has(candidate));
+  };
+  const problems = [];
+  for (const page of [...files].filter((path) => path.endsWith('.html') && !/^(?:quality|stage)\//.test(path))) {
+    const pageUrl = new URL(`${base}/${page}`, origin);
+    for (const node of elements(parse(readFileSync(join(site, page), 'utf8')))) {
+      for (const { name, value } of node.attrs) {
+        if (name !== 'href' && name !== 'src') continue;
+        const target = new URL(value, pageUrl);
+        if (target.origin !== pageUrl.origin) continue; // Other sites, mailto: and data: URLs.
+        const path = decodeURIComponent(target.pathname);
+        if (!`${path}/`.startsWith(`${base}/`)) {
+          problems.push(`${page}: ${value} leaves ${base}`);
+          continue;
+        }
+        const servedPath = path.slice(base.length + 1);
+        if (/^(?:quality|stage)\//.test(servedPath)) continue; // Assembled after the Jekyll build.
+        const file = backingFile(servedPath);
+        if (!file) problems.push(`${page}: ${value} does not resolve`);
+        else if (stubFiles.has(file) && !stubFiles.has(page)) problems.push(`${page}: ${value} is a redirect stub; link to /docs/*`);
+      }
+    }
+  }
+  return problems;
+}
+
+const stubFiles = new Set(redirects.map((page) => `${page}.html`));
+
+test('the site link check covers every link form the docs use', (t) => {
+  const site = temporaryDirectory(t, 'docs-links-');
+  const put = (path, html = '') => {
+    mkdirSync(dirname(join(site, path)), { recursive: true });
+    writeFileSync(join(site, path), html);
+  };
+  const absolute = (path) => `${origin}${base}${path}`;
+  for (const path of ['index.html', 'style.css', 'docs/architecture.html', 'docs/adding-a-service.html', 'ADDING_A_SERVICE.html']) put(path);
+  // A stub may link to anything, including itself.
+  put('architecture.html', `<link rel="canonical" href="${absolute('/architecture.html')}">`);
+  put('docs/page.html', [
+    `<link rel="stylesheet" href="${base}/style.css">`,
+    '<a href="architecture">relative</a>',
+    '<a href="../">root</a>',
+    `<a href="${absolute('/docs/adding-a-service')}">absolute</a>`,
+    '<a href="#top">fragment</a>',
+    '<a href="https://example.com/x">other site</a>',
+    '<a href="mailto:someone@example.com">mail</a>',
+    `<a href="${base}/quality/codeql/">assembled later</a>`,
+    '<a href="missing">missing</a>',
+    `<a href="${absolute('/docs/archtecture')}">absolute typo</a>`,
+    `<a href="${absolute('/architecture.html')}">absolute stub</a>`,
+    `<a href="${base}/ADDING_A_SERVICE">extensionless stub</a>`,
+    '<a href="Architecture">case mismatch</a>',
+    '<a href="/elsewhere/">outside the base path</a>',
+  ].join('\n'));
+  assert.deepEqual(siteLinkProblems(site, { stubFiles }), [
+    'docs/page.html: missing does not resolve',
+    `docs/page.html: ${absolute('/docs/archtecture')} does not resolve`,
+    `docs/page.html: ${absolute('/architecture.html')} is a redirect stub; link to /docs/*`,
+    `docs/page.html: ${base}/ADDING_A_SERVICE is a redirect stub; link to /docs/*`,
+    'docs/page.html: Architecture does not resolve',
+    `docs/page.html: /elsewhere/ leaves ${base}`,
+  ]);
+});
+
 test('built pages link only to pages and assets that exist', {
   skip: !process.env.DOCS_SITE_DIR && 'Set DOCS_SITE_DIR after building Jekyll to check rendered output',
 }, () => {
-  const site = resolve(process.env.DOCS_SITE_DIR);
-  const base = read('docs/_config.yml').match(/^baseurl: (\S+)$/m)[1];
-  const stubs = new Set(redirects.map((page) => `${base}/${page}.html`));
-  // Served paths resolve the way GitHub Pages does: file, file.html or directory index.
-  const served = (path) => [path, `${path}.html`, join(path, 'index.html')]
-    .some((candidate) => existsSync(candidate) && statSync(candidate).isFile());
-  const pages = readdirSync(site, { recursive: true }).map((path) => path.split('\\').join('/'))
-    .filter((path) => path.endsWith('.html') && !/^(?:quality|stage)\//.test(path));
-  for (const page of pages) {
-    const isStub = stubs.has(`${base}/${page}`);
-    for (const node of elements(parse(readFileSync(resolve(site, page), 'utf8')))) {
-      const url = node.attrs.find(({ name }) => name === 'href' || name === 'src')?.value;
-      if (!url || /^(?:[a-z]+:|\/\/|#)/i.test(url)) continue;
-      // posix.resolve drops trailing slashes, so compare directory prefixes with one restored.
-      const target = posix.resolve(posix.dirname(`${base}/${page}`), url.split(/[?#]/)[0]);
-      assert.ok(`${target}/`.startsWith(`${base}/`), `${page}: ${url} leaves the site`);
-      if (`${target}/`.startsWith(`${base}/quality/`)) continue; // Assembled after the Jekyll build.
-      assert.ok(served(join(site, target.slice(base.length))), `${page}: ${url} does not resolve`);
-      if (!isStub) assert.ok(!stubs.has(target), `${page}: ${url} is a redirect stub; link to /docs/*`);
-    }
-  }
+  assert.deepEqual(siteLinkProblems(resolve(process.env.DOCS_SITE_DIR), { stubFiles }), []);
 });

@@ -122,6 +122,21 @@ test('every npm script named in authored guidance exists in its package', () => 
   assert.deepEqual(missing, []);
 });
 
+// Agents and readers paste these blocks into a shell, where `<name>` is a redirection:
+// bash reads or creates a file, and PowerShell rejects the line. Use a shell variable
+// set in a comment above, or a real path.
+test('copyable shell blocks in authored guidance contain no <placeholder> tokens', () => {
+  const placeholders = [];
+  for (const file of authored) {
+    for (const [, body] of read(file).matchAll(/^```(?:bash|sh|shell|powershell|pwsh|console)\n([\s\S]*?)^```/gm)) {
+      for (const line of body.split('\n')) {
+        if (/<[A-Za-z][\w .-]*>/.test(line)) placeholders.push(`${file}: ${line.trim()}`);
+      }
+    }
+  }
+  assert.deepEqual(placeholders, []);
+});
+
 test('the Copilot entry point stays within its review budget', () => {
   const copilot = read('.github/copilot-instructions.md');
   assert.ok(copilot.length <= 4000, `.github/copilot-instructions.md is ${copilot.length} characters`);

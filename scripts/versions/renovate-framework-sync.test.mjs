@@ -9,7 +9,7 @@ import { formatReleaseLock, releaseLockPaths, releaseToolsPath } from '../ci/rel
 import { api, assertRenovatePullRequest, buildGitHubRequest, dockerCliDocuments, gitBlobSha, observabilityDocuments, pmdDocuments, prepare, publish, regenerateNextjsLock, selectGeneratedUpdates, validateFrameworkTree, validateNextjsChange, validateVersionChange, selectSyncRoute, syncRoutes } from './renovate-framework-sync.mjs';
 import { frameworkVersionKeys, generatedFrameworkPaths, generatedNextjsPaths } from './sync-framework-versions.mjs';
 import { pythonLockVersionKeys, ruffInputs } from './sync-django-versions.mjs';
-import { temporaryDirectory } from '../test-helpers.mjs';
+import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 import { dashboardPackageVersions } from './image-tags.mjs';
 import { documentedActionPaths } from '../ci/workflow-action-versions.mjs';
 import { dockerCliDockerfile, readDockerCliVersion } from './docker-cli-version.mjs';
@@ -1650,8 +1650,8 @@ test('Renovate labels only runtime lock pin bumps for the trusted Python lock re
   assert.deepEqual(rules[0].matchManagers, ['pip_requirements']);
   assert.deepEqual(rules[0].matchFileNames.toSorted(byName), pythonRuntimeLocks.toSorted(byName));
   assert.equal(rules[0].rebaseWhen, 'behind-base-branch');
-  const envManaged = config.packageRules.findIndex((rule) => rule.enabled === false && rule.matchPackageNames?.includes('gunicorn'));
-  assert.ok(config.packageRules.indexOf(rules[0]) < envManaged, 'env-managed packages must stay disabled after the label rule');
+  const envManaged = config.packageRules.find((rule) => rule.enabled === false && rule.matchPackageNames?.includes('gunicorn'));
+  assertInOrder(config.packageRules, [rules[0], envManaged], 'env-managed packages must stay disabled after the label rule');
   const projections = config.packageRules.find((rule) => rule.enabled === false
     && rule.matchFileNames?.includes('services/python/django/gunicorn/build-requirements.txt'));
   assert.ok(projections.matchFileNames.includes('services/python/django/gunicorn/pip-requirements.txt'));
@@ -1705,7 +1705,7 @@ test('the workflow gates every route step on the single selected route', () => {
   assert.match(routeStep, /id: route\n +run: node scripts\/versions\/renovate-framework-sync\.mjs route\n?$/);
   const synchronize = workflow.split('\n  synchronize:\n')[1].split('\n  generate-apm:\n')[0];
   const steps = synchronize.split('    steps:\n')[1];
-  assert.ok(steps.indexOf('id: route') < steps.indexOf("steps.route.outputs.name"), 'Route is selected before use');
+  assertInOrder(steps, ['id: route', 'steps.route.outputs.name'], 'Route is selected before use');
   assert.doesNotMatch(steps, /contains\(github\.event\.pull_request\.labels/, 'Steps use the route, not label chains');
   // The job-level trigger lists exactly the routed labels.
   const jobIf = synchronize.split('    steps:\n')[0];

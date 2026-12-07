@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { parseColonEnv } from '../readmes/render-readmes.mjs';
 import { modules } from '../coverage/java-modules.mjs';
+import { assertInOrder } from '../test-helpers.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const workflow = readFileSync(join(root, '.github/workflows/codeql.yml'), 'utf8').replaceAll('\r\n', '\n');
@@ -72,12 +73,12 @@ test('Go setup precedes CodeQL initialization so manual builds use its tracing w
   assert.match(setup, /uses: \.\/\.github\/actions\/setup-go/);
   assert.match(setup, /go-version-file: services\/go\/enhanced\/go.mod/);
   assert.match(setup, /cache-dependency-path: services\/go\/\*\*\/go.sum/);
-  const init = workflow.indexOf('      - name: Initialize CodeQL\n');
-  const build = workflow.indexOf('      - name: Build Go modules\n');
-  const analyze = workflow.indexOf('      - name: Perform CodeQL Analysis\n');
-  assert.ok(workflow.indexOf('      - name: Set up Go\n') < init, 'setup-go must not replace the tracing wrapper after init');
-  assert.ok(init < build && build < analyze, 'Manual Go builds must run inside the initialized tracing session');
-  assert.doesNotMatch(workflow.slice(init, analyze), /uses: .*actions\/setup-go/);
+  const [setupGo, init, build, analyze] = ['Set up Go', 'Initialize CodeQL', 'Build Go modules', 'Perform CodeQL Analysis']
+    .map((name) => `      - name: ${name}\n`);
+  // setup-go must not replace the tracing wrapper after init, and manual Go builds
+  // must run inside the initialized tracing session.
+  assertInOrder(workflow, [setupGo, init, build, analyze], 'Go CodeQL tracing');
+  assert.doesNotMatch(workflow.slice(workflow.indexOf(init), workflow.indexOf(analyze)), /uses: .*actions\/setup-go/);
   assert.equal((workflow.match(/uses: \.\/\.github\/actions\/setup-go/g) || []).length, 1);
 });
 
@@ -136,9 +137,8 @@ test('optional build warnings use a zero-match-safe pattern and retain the repor
 });
 
 test('Java quality failures remain blocking only after analysis and artifact uploads', () => {
-  const gate = workflow.indexOf('      - name: Fail on Java quality violations\n');
   for (const name of ['Perform CodeQL Analysis', 'Upload SARIF artifact', 'Upload build warnings']) {
-    assert.ok(gate > workflow.indexOf(`      - name: ${name}\n`));
+    assertInOrder(workflow, [`      - name: ${name}\n`, '      - name: Fail on Java quality violations\n'], name);
   }
   assert.match(step('Fail on Java quality violations'), /steps\.build-java\.outputs\.java_quality_failed == '1'/);
   assert.match(step('Fail on Java quality violations'), /exit 1/);

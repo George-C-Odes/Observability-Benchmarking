@@ -3,9 +3,9 @@ import sonarjs from 'eslint-plugin-sonarjs';
 import { localPlugin } from './non-literal-regexp.mjs';
 
 export default [
-  { ignores: ['scripts/**/*.test.mjs'] },
   {
     files: ['scripts/**/*.mjs'],
+    ignores: ['scripts/**/*.test.mjs'],
     plugins: { regexp, local: localPlugin },
     linterOptions: { noInlineConfig: true },
     rules: {
@@ -41,6 +41,18 @@ export default [
       'no-restricted-syntax': ['error', {
         selector: 'CallExpression[arguments.length=0] > MemberExpression.callee[property.name=/^(sort|toSorted)$/], CallExpression[arguments.length=0] > MemberExpression.callee[property.value=/^(sort|toSorted)$/]',
         message: 'Provide an explicit comparator for sort/toSorted (Sonar S2871).',
+      }],
+    },
+  },
+  {
+    // Tests: an ordering check written as indexOf(a) < indexOf(b) passes when a marker
+    // is missing (-1). Comparisons against a literal, such as indexOf(x) >= 0, remain allowed.
+    files: ['scripts/**/*.test.mjs'],
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'BinaryExpression[operator=/^[<>]=?$/]:not([left.type="Literal"], [right.type="Literal"], [left.type="UnaryExpression"], [right.type="UnaryExpression"]) > CallExpression[callee.property.name="indexOf"]',
+        message: 'Compare positions with assertInOrder from scripts/test-helpers.mjs; a missing marker (-1) passes a raw comparison.',
       }],
     },
   },

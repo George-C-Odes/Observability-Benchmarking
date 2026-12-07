@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import path from 'node:path';
 import test from 'node:test';
 import { inventory, normalizeGo, normalizeLcov, prepare, stage, workspacePath } from './sonar-coverage.mjs';
-import { temporaryDirectory } from '../test-helpers.mjs';
+import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 
 const sha = 'a'.repeat(40);
 function fixture(t) {
@@ -137,9 +137,8 @@ test('coordinator owns all triggers, passes only Codecov to tests and reserves S
   assert.equal((coordinator.match(/secrets.SONAR_TOKEN/g) ?? []).length, 1);
   assert.match(coordinator, /fetch-depth: 0/);
   assert.match(coordinator, /head.repo.full_name == github.repository/);
-  const preparation = coordinator.indexOf('node scripts/coverage/sonar-coverage.mjs prepare');
   for (const generator of ['--test-reporter=lcov --test-reporter-destination=.sonar/ci-tooling.lcov.info', 'coverage xml -o .sonar/ci-tooling.cobertura.xml']) {
-    assert.ok(coordinator.includes(generator) && coordinator.indexOf(generator) < preparation);
+    assertInOrder(coordinator, [generator, 'node scripts/coverage/sonar-coverage.mjs prepare'], 'Tooling coverage is generated before preparation');
   }
   const coverageConfig = readFileSync(new URL('../../.github/ci-tooling.coveragerc', import.meta.url), 'utf8');
   assert.match(coverageConfig, /^patch = subprocess\r?$/m);

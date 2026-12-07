@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { modules } from '../coverage/java-modules.mjs';
 import { catalog, collectionPlan } from '../pages/github-reports.mjs';
-import { temporaryDirectory } from '../test-helpers.mjs';
+import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const workflow = (name) => readFileSync(join(root, '.github/workflows', `${name}.yml`), 'utf8').replaceAll('\r\n', '\n');
@@ -49,7 +49,7 @@ test('Checkov scans source configuration without secrets and preserves failure e
   assert.match(source, /framework: github_actions\n +directory: \.github\/workflows/);
   assert.match(source, /framework: dockerfile\n +directory: \./);
   assert.match(source, /run: install -d -m 0777 checkov-results/);
-  assert.ok(source.indexOf('run: install -d -m 0777 checkov-results') < source.indexOf('uses: ./.github/actions/checkov'));
+  assertInOrder(source, ['run: install -d -m 0777 checkov-results', 'uses: ./.github/actions/checkov'], 'Checkov results directory');
   for (const event of ['pull_request', 'merge_group', 'push', 'workflow_dispatch', 'schedule']) {
     assert.match(source, new RegExp(`^ {2}${event}:`, 'm'));
   }
@@ -103,7 +103,7 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
   // never world-writable modes or ownership changes.
   const prepare = source.split('      - name: Prepare Semgrep workspace\n')[1].split('      - name: Semgrep scan\n')[0];
   assert.ok(prepare.includes("sed -nE 's/^USER ([0-9]+):[0-9]+$/\\1/p' .github/actions/semgrep/Dockerfile"));
-  assert.ok(prepare.indexOf('install -d -m 0755 semgrep-results\n') < prepare.indexOf('setfacl'));
+  assertInOrder(prepare, ['install -d -m 0755 semgrep-results\n', 'setfacl'], 'Semgrep workspace');
   assert.match(prepare, /setfacl -R -m "u:\$\{scanner_uid}:rwX" \.\n/);
   assert.doesNotMatch(prepare, /chmod|0777|a\+w|o\+w|chown|sudo/);
   const action = readFileSync(join(root, '.github/actions/semgrep/action.yml'), 'utf8');
@@ -215,7 +215,7 @@ test('Claude review stays label-only, read-only and limited to same-repository P
   assert.match(review, /^ {4}concurrency:\n {6}group: claude-review-pr-\$\{\{ github\.event\.pull_request\.number }}\n/m);
   assert.match(review, /^ {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {6}id-token: write\n {4}\S/m);
   assert.deepEqual([...review.matchAll(/^ +ref: (.+)$/gm)].map((match) => match[1]), ['refs/heads/main']);
-  assert.ok(review.indexOf('Stage trusted review contract') < review.indexOf('uses: anthropics/claude-code-action@'));
+  assertInOrder(review, ['Stage trusted review contract', 'uses: anthropics/claude-code-action@'], 'Claude review contract');
   assert.match(review, /uses: anthropics\/claude-code-action@[a-f0-9]{40} # v\d+\.\d+\.\d+\n/);
   assert.match(review, /claude_code_oauth_token: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN }}/);
   // The app token stays read-only for contents; actions and checks are read-only CI status.
@@ -475,9 +475,7 @@ test('Snyk installs one verified Maven wrapper jar that every wrapper pins', () 
   assert.equal(new Set(pins).size, 1, 'Every Maven wrapper must pin the same jar');
   const snyk = workflow('snyk-security');
   const steps = ['id: maven_wrapper', 'uses: ./.github/actions/download-verified', 'name: Install Maven wrapper jar', 'node scripts/scanners/snyk-scan.mjs test'];
-  const positions = steps.map((step) => snyk.indexOf(step));
-  assert.ok(positions.every((position) => position >= 0), 'Snyk must read, download and install the wrapper jar');
-  assert.deepEqual(positions, positions.toSorted((a, b) => a - b), 'The wrapper jar must be installed before Snyk resolves dependencies');
+  assertInOrder(snyk, steps, 'The wrapper jar must be read, downloaded and installed before Snyk resolves dependencies');
   assert.match(snyk, /sha256: \$\{\{ steps\.maven_wrapper\.outputs\.sha256 }}/);
 });
 
@@ -580,7 +578,7 @@ test('PMD downloads through the shared verifier with its version and digest cach
   assert.match(download, /cache-key: pmd-\$\{\{ runner\.os }}-\$\{\{ runner\.arch }}-\$\{\{ steps\.pmd_pin\.outputs\.version }}-\$\{\{ steps\.pmd_pin\.outputs\.sha256 }}\n/);
   const install = pmd.split('      - name: Install PMD\n')[1].split('      - name: Run PMD\n')[0];
   assert.doesNotMatch(install, /curl|sha256|uses:/, 'Installation only extracts the verified archive');
-  assert.ok(pmd.indexOf('      - name: Read PMD archive pin\n') < pmd.indexOf('      - name: Download PMD\n'));
+  assertInOrder(pmd, ['      - name: Read PMD archive pin\n', '      - name: Download PMD\n'], 'PMD pin');
 });
 
 test('every pinned release download uses the shared verifier, never an inline installer', () => {

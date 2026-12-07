@@ -5,7 +5,13 @@
     --primary-strong: #c2410c;
     --primary-stronger: #9a3412;
     --link-color: #1d6fa5;
-    --focus-ring: #f46800;
+    /* Focus rings need 3:1 against the surface around them (WCAG 1.4.11). */
+    --focus-ring-on-light: #c2410c;
+    --focus-ring-on-dark: #f46800;
+    --focus-ring: var(--focus-ring-on-light);
+    /* Dark surfaces, named so the contrast test can read them. */
+    --header-end: #34495e;
+    --hero-bg: #1f2d3a;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
     --secondary-color: #2c3e50;
     --accent-color: #3498db;
@@ -44,10 +50,15 @@ body {
     background: #fff;
 }
 
-/* Anchor offset for sticky header */
-section[id],
-.doc-content [id] {
-    scroll-margin-top: 5rem;
+/* Dark surfaces keep the orange ring; the white "More" menu inside the header does not. */
+.header,
+.hero,
+.footer {
+    --focus-ring: var(--focus-ring-on-dark);
+}
+
+.nav-more .dropdown-menu {
+    --focus-ring: var(--focus-ring-on-light);
 }
 
 /* Keyboard focus: a visible ring on every interactive element (WCAG 2.4.7). */
@@ -87,13 +98,38 @@ section[id],
 
 /* Header and Navigation */
 .header {
-    background: linear-gradient(135deg, var(--secondary-color) 0%, #34495e 100%);
+    background: linear-gradient(135deg, var(--secondary-color) 0%, var(--header-end) 100%);
     color: white;
     padding: 1rem 0;
-    position: sticky;
-    top: 0;
+    position: relative;
     z-index: 1000;
     box-shadow: var(--shadow);
+}
+
+/* The header sticks only where it stays a small single row: phones get a two-row header,
+   and short or zoomed windows would lose most of the screen to it. The em height
+   scales with the reader's default text size. Scroll padding keeps fragment targets
+   (including #main from the skip link) and focused elements clear of it. */
+@media (min-width: 769px) and (min-height: 40em) {
+    .header {
+        position: sticky;
+        top: 0;
+    }
+
+    html {
+        scroll-padding-top: 5.5rem;
+    }
+
+    .nav-more .dropdown-menu {
+        max-height: calc(100dvh - 6rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* The scrolling menu clips anything outside it, so draw its links' focus ring inside. */
+    .nav-more .dropdown-menu a:focus-visible {
+        outline-offset: -3px;
+    }
 }
 
 .nav {
@@ -178,7 +214,7 @@ section[id],
 /* Hero Section */
 /* Hero: a dashboard-panel grid on the header slate, tied to the orange accent. */
 .hero {
-    background-color: #1f2d3a;
+    background-color: var(--hero-bg);
     background-image:
         linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
         linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
@@ -390,8 +426,13 @@ section[id],
 }
 
 /* Results Table */
-.results-table-container {
+/* Scroll regions clip only once scroll-regions.js can give them a Tab stop. Without
+   script, a wide table overflows into the page, which every browser scrolls by keyboard. */
+[data-scroll-region].is-scroll-region {
     overflow-x: auto;
+}
+
+.results-table-container {
     max-width: 100%;
     background: white;
     padding: 2rem;
@@ -969,6 +1010,17 @@ section[id],
     box-shadow: var(--shadow);
 }
 
+/* scroll-regions.js wraps Markdown tables so a wide one scrolls inside the column. */
+.doc-content .table-scroll {
+    margin: 1rem 0;
+    box-shadow: var(--shadow);
+}
+
+.doc-content .table-scroll > table {
+    margin: 0;
+    box-shadow: none;
+}
+
 .doc-content table th {
     background: var(--secondary-color);
     color: white;
@@ -999,7 +1051,7 @@ section[id],
     text-decoration-thickness: 2px;
 }
 
-/* Keep prose to a readable measure; wide tables scroll inside the column. */
+/* Keep prose to a readable measure. */
 .doc-content > .container {
     max-width: 64rem;
 }
