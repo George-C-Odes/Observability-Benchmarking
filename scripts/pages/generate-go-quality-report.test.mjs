@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { temporaryDirectory } from '../test-helpers.mjs';
+import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 import { buildGoQualityReport, generateGoQualityReport, parseLintReport } from './generate-go-quality-report.mjs';
 
 const issue = (overrides = {}) => ({
@@ -57,7 +57,7 @@ test('counts severities case-insensitively and groups issues by linter and file'
   assert.deepEqual(summary.byLinter, { gosec: 2, unknown: 1 });
   assert.match(html, /1 errors, 1 warnings, 1 other/);
   assert.match(html, /3 total issues across 2 files/);
-  assert.ok(html.indexOf('<code>gosec</code>') < html.indexOf('<code>unknown</code>'), 'Most frequent linter first');
+  assertInOrder(html, ['<code>gosec</code>', '<code>unknown</code>'], 'Most frequent linter first');
   assert.match(html, /<td class="cell-loc">0:0<\/td>/, 'Missing positions render as 0:0');
 });
 

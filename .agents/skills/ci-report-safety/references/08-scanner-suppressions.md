@@ -11,8 +11,10 @@
 
 ```bash
 # PowerShell/Git Bash on Windows needs MSYS_NO_PATHCONV=1 and $(pwd -W) for the mount.
+# Set rule to the registry rule ID and files to an array of the changed paths first,
+# for example: files=(scripts/one.mjs "docs/two words.md")
 image=$(sed -n 's/^FROM //p' .github/actions/semgrep/Dockerfile)
-docker run --rm -v "$PWD:/src" -w /src "$image" semgrep scan --metrics=off --disable-version-check   --config r/<rule-id> --json <changed files>                  # expect no results
+docker run --rm -v "$PWD:/src" -w /src "$image" semgrep scan --metrics=off --disable-version-check --config "r/$rule" --json "${files[@]}"  # expect no results
 # Repeat with --disable-nosem: the finding must reappear, proving the pragma is what hides it.
 ```
 

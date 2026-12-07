@@ -2,10 +2,32 @@ import regexp from 'eslint-plugin-regexp';
 import sonarjs from 'eslint-plugin-sonarjs';
 import { localPlugin } from './non-literal-regexp.mjs';
 
+// Tests: an ordering comparison with a position search that returns -1 when nothing is
+// found passes vacuously for a missing marker: indexOf(a) < indexOf(b), indexOf(x) < 100,
+// even indexOf(x) <= 0. Only the four exact presence and absence checks stay allowed, in
+// either operand order: >= 0 and > -1 (found), < 0 and <= -1 (not found).
+const minusOne = (side) => `[${side}.operator="-"][${side}.argument.value=1]`;
+const presenceChecks = [
+  '[operator=">="][right.value=0]', `[operator=">"]${minusOne('right')}`,
+  '[operator="<"][right.value=0]', `[operator="<="]${minusOne('right')}`,
+  '[operator="<="][left.value=0]', `[operator="<"]${minusOne('left')}`,
+  '[operator=">"][left.value=0]', `[operator=">="]${minusOne('left')}`,
+];
+const positionSearch = /^(indexOf|lastIndexOf|findIndex|findLastIndex)$/.source;
+const orderingComparison = `BinaryExpression[operator=/^[<>]=?$/]:not(${presenceChecks.join(', ')})`;
+// Dotted and bracketed calls (a.indexOf, a['indexOf']), plain or optional (a?.indexOf),
+// compared directly or after a + or - offset (indexOf(x) + 1 < indexOf(y) + 1). An offset
+// shifts the -1, so no presence check is exempt there. Positions held in variables or
+// computed further are not linted; the scripts instructions name assertInOrder for those.
+const positionCalls = ['name', 'value'].flatMap((key) => ['', 'ChainExpression > '].flatMap((chain) => {
+  const call = `${chain}CallExpression[callee.property.${key}=/${positionSearch}/]`;
+  return [`${orderingComparison} > ${call}`, `BinaryExpression[operator=/^[<>]=?$/] > BinaryExpression[operator=/^[-+]$/] > ${call}`];
+}));
+
 export default [
-  { ignores: ['scripts/**/*.test.mjs'] },
   {
     files: ['scripts/**/*.mjs'],
+    ignores: ['scripts/**/*.test.mjs'],
     plugins: { regexp, local: localPlugin },
     linterOptions: { noInlineConfig: true },
     rules: {
@@ -41,6 +63,17 @@ export default [
       'no-restricted-syntax': ['error', {
         selector: 'CallExpression[arguments.length=0] > MemberExpression.callee[property.name=/^(sort|toSorted)$/], CallExpression[arguments.length=0] > MemberExpression.callee[property.value=/^(sort|toSorted)$/]',
         message: 'Provide an explicit comparator for sort/toSorted (Sonar S2871).',
+      }],
+    },
+  },
+  {
+    // Ordering comparisons with position searches; see positionCalls above.
+    files: ['scripts/**/*.test.mjs'],
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: positionCalls.join(', '),
+        message: 'Compare positions with assertInOrder from scripts/test-helpers.mjs; a missing marker (-1) passes a raw comparison. Only >= 0, > -1, < 0 and <= -1 presence checks are allowed.',
       }],
     },
   },

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { temporaryDirectory } from '../test-helpers.mjs';
+import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 
 const githubDir = fileURLToPath(new URL('../../.github/', import.meta.url));
 const actions = [
@@ -273,7 +273,7 @@ test('dashboard quality collects coverage once and preserves the required covera
   assert.match(quality, /coverage_gate: \$\{\{ steps.coverage_gate.outcome }}/);
   assert.match(quality, /id: coverage_gate\n +if: always\(\) && !cancelled\(\)\n +run: python3 "\$GITHUB_WORKSPACE\/scripts\/coverage\/coverage_gate.py" nextjs-dash/);
   assert.match(quality, /run: npm run build:compile\n/);
-  assert.ok(quality.indexOf('run: npm run build:compile') > quality.indexOf('id: coverage_gate'));
+  assertInOrder(quality, ['id: coverage_gate', 'run: npm run build:compile'], 'The coverage gate runs before the build');
   assert.match(coverage, /name: Dashboard Coverage\n +needs: quality\n +if: always\(\) && !cancelled\(\)/);
   for (const [variable, output] of [['NODE', 'node'], ['DOM', 'dom'], ['GATE', 'gate']]) {
     assert.ok(coverage.includes(`${variable}_OUTCOME: \${{ needs.quality.outputs.coverage_${output} }}`));

@@ -151,8 +151,9 @@ ignore:
   # Shared with sonar.coverage.exclusions in sonar-project.properties.
   # Generated landing page. Its authored template remains in scope.
   - "docs/index.html"
-  # Docs navigation uses browser layout for responsive overflow.
+  # Docs navigation and scroll regions use browser layout to detect overflow.
   - "docs/assets/js/navigation.js"
+  - "docs/assets/js/scroll-regions.js"
   # Platform bootstrap, isolated checker fixtures, and compatibility launcher.
   - ".github/requirements/python-ci.ps1"
   - "scripts/capture-check.mjs"

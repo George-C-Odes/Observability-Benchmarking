@@ -20,6 +20,7 @@ Use this skill after code, configuration, documentation, workflow, or agent-pack
 - When a test compares output with a fixture, rerun it after changing shared helpers such as escaping, even if the change looks additive.
 - When tests read or assert version pins or generated locks, run the simulated-bump check in `ci-report-safety` reference 09.
 - Run mutation checks for new guards: disable the guard briefly and confirm that a test fails, then restore the file. A test that still passes is not proving the guard.
+- Plant one failing input for every form the rule covers, starting with the forms the guidance itself prescribes. A link check, for example, needs a relative, a root-relative, an absolute same-origin and an extensionless case. When the real input is not built in CI (the Jekyll site, for example), keep those planted cases as fixture tests rather than one-off runs.
 
 ## CI and helper changes
 

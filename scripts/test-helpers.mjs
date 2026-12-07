@@ -10,6 +10,19 @@ export function assertReleaseMetadataRequest(options) {
   assert.ok(options.signal instanceof AbortSignal);
 }
 
+// Comparing raw indexOf results passes vacuously when a marker is missing (-1),
+// so ordering checks assert presence first. The script quality gate enforces this.
+// The sequence is a string (markers are substrings) or an array (markers are items).
+export function assertInOrder(sequence, markers, message = 'markers out of order') {
+  const positions = markers.map((marker) => sequence.indexOf(marker));
+  const missing = markers.filter((_, index) => positions[index] < 0);
+  assert.deepEqual(missing, [], `${message}: missing ${JSON.stringify(missing)}`);
+  for (let index = 1; index < positions.length; index += 1) {
+    assert.ok(positions[index - 1] < positions[index],
+      `${message}: ${JSON.stringify(markers[index - 1])} must precede ${JSON.stringify(markers[index])}`);
+  }
+}
+
 export function temporaryDirectory(t, prefix) {
   const directory = mkdtempSync(path.join(os.tmpdir(), prefix));
   t.after(() => {

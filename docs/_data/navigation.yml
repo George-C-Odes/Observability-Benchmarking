@@ -1,0 +1,15 @@
+# Primary navigation shared by the landing page and the documentation layout.
+- title: Home
+  url: /
+- title: Get Started
+  url: /docs/getting-started
+- title: Architecture
+  url: /docs/architecture
+- title: Benchmarking
+  url: /docs/benchmarking
+- title: Tools
+  url: /docs/tools-technologies
+- title: Control
+  url: /docs/control-plane
+- title: Add Service
+  url: /docs/adding-a-service

@@ -33,6 +33,7 @@ const commandOwners = new Map([
   ['ruff format --check .', ['django-services']],
   ['manage.py test', ['django-services']],
   ['npm run check --prefix scripts/quality', ['scripts']],
+  ['DOCS_SITE_DIR=', ['docs-site']],
 ]);
 
 test('module validation commands live only in their owning instruction file', () => {
@@ -119,6 +120,36 @@ test('every npm script named in authored guidance exists in its package', () => 
     }
   }
   assert.deepEqual(missing, []);
+});
+
+// Agents and readers paste these blocks into a shell, where `<name>` is a redirection:
+// bash reads or creates a file, and PowerShell rejects the line. Use a shell variable
+// set in a comment above, or a real path.
+function placeholderLines(markdown) {
+  const lines = [];
+  for (const [, body] of markdown.matchAll(/^```(?:bash|sh|shell|powershell|pwsh|console)\n([\s\S]*?)^```/gm)) {
+    // A space counts inside a placeholder only before another word character, so the
+    // separate redirection in `sort <in.txt > out.txt` is not read as `<in.txt >`.
+    lines.push(...body.split('\n').filter((line) => /<[A-Za-z](?:[\w./-]| (?=[\w./-]))*>/.test(line)).map((line) => line.trim()));
+  }
+  return lines;
+}
+
+test('the placeholder check covers every placeholder form and spares real redirections', () => {
+  const block = (line) => `\`\`\`bash\n${line}\n\`\`\`\n`;
+  for (const line of ['DOCS_SITE_DIR=<built site> node --test x.mjs', 'DOCS_SITE_DIR=<path/to/site> node --test x.mjs',
+    'semgrep --config r/<rule-id>', 'apm install skill#<commit>', 'cat <docs/_site/index.html>']) {
+    assert.deepEqual(placeholderLines(block(line)), [line], line);
+  }
+  for (const line of ['cmd 2>/dev/null', "cat <<'EOF'", 'sort < input.txt > output.txt', 'sort <data/input.txt > data/output.txt', 'echo "$a" >> log']) {
+    assert.deepEqual(placeholderLines(block(line)), [], line);
+  }
+  assert.deepEqual(placeholderLines('Prose may say `<built site>`.\n'), [], 'Only fenced shell blocks are copied');
+});
+
+test('copyable shell blocks in authored guidance contain no <placeholder> tokens', () => {
+  const placeholders = authored.flatMap((file) => placeholderLines(read(file)).map((line) => `${file}: ${line}`));
+  assert.deepEqual(placeholders, []);
 });
 
 test('the Copilot entry point stays within its review budget', () => {

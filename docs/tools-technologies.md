@@ -1075,4 +1075,4 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 
 ---
 
-**Next**: [Getting Started](getting-started.html) | [Architecture](architecture.html) | [Benchmarking](benchmarking.html) | [Adding a Service](adding-a-service.html)
+**Next**: [Getting Started](https://george-c-odes.github.io/Observability-Benchmarking/docs/getting-started) | [Architecture](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture) | [Benchmarking](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking) | [Adding a Service](https://george-c-odes.github.io/Observability-Benchmarking/docs/adding-a-service)

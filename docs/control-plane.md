@@ -150,20 +150,20 @@ Treat it as privileged and do not expose it publicly.
 
 ### Dashboard hub
 
-![Next.js dashboard: hub]({{ '/images/screenshots/nextjs-dash/project_hub.png' | relative_url }})
+![Next.js dashboard: hub]({{ '/images/screenshots/nextjs-dash/project_hub.png' | relative_url }}){: width="1407" height="1849" loading="lazy" decoding="async"}
 
 ### Environment configuration editor
 
-![Next.js dashboard: environment configuration]({{ '/images/screenshots/nextjs-dash/environment_config.png' | relative_url }})
+![Next.js dashboard: environment configuration]({{ '/images/screenshots/nextjs-dash/environment_config.png' | relative_url }}){: width="1631" height="1233" loading="lazy" decoding="async"}
 
 ### Running scripts and following output
 
-![Next.js dashboard: script runner (1)]({{ '/images/screenshots/nextjs-dash/script_runner_1.png' | relative_url }})
+![Next.js dashboard: script runner (1)]({{ '/images/screenshots/nextjs-dash/script_runner_1.png' | relative_url }}){: width="1647" height="1247" loading="lazy" decoding="async"}
 
-![Next.js dashboard: script runner (2)]({{ '/images/screenshots/nextjs-dash/script_runner_2.png' | relative_url }})
+![Next.js dashboard: script runner (2)]({{ '/images/screenshots/nextjs-dash/script_runner_2.png' | relative_url }}){: width="1673" height="1264" loading="lazy" decoding="async"}
 
 ### Service health overview
 
-![Next.js dashboard: service health (1)]({{ '/images/screenshots/nextjs-dash/service_health_1.png' | relative_url }})
+![Next.js dashboard: service health (1)]({{ '/images/screenshots/nextjs-dash/service_health_1.png' | relative_url }}){: width="1420" height="3227" loading="lazy" decoding="async"}
 
-![Next.js dashboard: service health (2)]({{ '/images/screenshots/nextjs-dash/service_health_2.png' | relative_url }})
+![Next.js dashboard: service health (2)]({{ '/images/screenshots/nextjs-dash/service_health_2.png' | relative_url }}){: width="1678" height="1368" loading="lazy" decoding="async"}
