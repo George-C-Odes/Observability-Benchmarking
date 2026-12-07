@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -14,6 +14,19 @@ const redirects = ['ADDING_A_SERVICE', 'adding-a-service', 'architecture', 'benc
 const siteConfig = read('docs/_config.yml');
 const origin = siteConfig.match(/^url: (\S+)$/m)[1];
 const base = siteConfig.match(/^baseurl: (\S+)$/m)[1];
+const excludes = /^exclude:\n((?: {2}- .+\n)+)/m.exec(siteConfig)[1].split('\n').filter(Boolean)
+  .map((line) => line.replace(/^ {2}- "?/, '').replace(/"$/, ''));
+
+// Jekyll copies a file without front matter to the same path unless _config.yml excludes it
+// or its name starts with _ or .; Markdown and front-matter pages appear only at their permalink.
+function isPublishedStaticFile(path) {
+  const excluded = excludes.some((pattern) => (pattern.startsWith('*')
+    ? path.endsWith(pattern.slice(1)) : path === pattern || path.startsWith(`${pattern}/`)));
+  if (!path || excluded || /(?:^|\/)[_.]/.test(path) || /\.(?:md|markdown)$/.test(path)) return false;
+  const file = resolve(root, 'docs', path);
+  if (!existsSync(file) || !statSync(file).isFile()) return false;
+  return !path.endsWith('.html') || !read(`docs/${path}`).startsWith('---\n');
+}
 
 function* elements(node) {
   if (node.tagName) yield node;
@@ -186,7 +199,14 @@ test('absolute Pages links in docs sources name published pages', () => {
   const permalinks = new Set(sources.map((path) => /^permalink: (\S+)$/m.exec(read(path))?.[1]).filter(Boolean));
   const stubs = new Set(redirects.map((page) => `/${page}.html`));
   const published = (path) => path === '' || path === '/' || /^\/(?:quality|stage)\//.test(path)
-    || permalinks.has(path) || existsSync(resolve(root, 'docs', `.${path}`));
+    || permalinks.has(path) || isPublishedStaticFile(path.slice(1));
+  // Source files that exist but are not served at their source path must not count.
+  for (const path of ['/README.md', '/STRUCTURE.md', '/getting-started.md', '/index.template.html', '/_config.yml', '/_layouts/default.html']) {
+    assert.equal(published(path), false, path);
+  }
+  for (const path of ['/', '/docs/architecture', '/style.css', '/favicon.ico', '/assets/js/navigation.js', '/quality/codeql/']) {
+    assert.equal(published(path), true, path);
+  }
   const problems = [];
   let checked = 0;
   for (const path of sources) {

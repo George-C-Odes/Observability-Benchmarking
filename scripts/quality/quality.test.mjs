@@ -55,11 +55,13 @@ test('the quality gate requires explicit sort comparators without type services'
 test('the quality gate rejects raw indexOf ordering comparisons in tests', async () => {
   const linter = scriptLinter();
   const filePath = 'scripts/ci/new-policy.test.mjs';
-  for (const expression of ['assert.ok(a.indexOf(x) < a.indexOf(y))', 'assert.ok(gate > a.indexOf(name))', 'assert.ok(a.indexOf(x) <= end)']) {
+  // Each passes when x is missing (-1), whatever the other operand.
+  for (const expression of ['assert.ok(a.indexOf(x) < a.indexOf(y))', 'assert.ok(gate > a.indexOf(name))', 'assert.ok(a.indexOf(x) <= end)',
+    'assert.ok(a.indexOf(x) < 100)', 'assert.ok(5 > a.indexOf(x))', 'assert.ok(a.indexOf(x) < -2 + 3)']) {
     const [result] = await linter.lintText(expression, { filePath });
     assert.ok(result.messages.some((message) => message.ruleId === 'no-restricted-syntax'), expression);
   }
-  for (const expression of ['assert.ok(a.indexOf(x) >= 0)', 'assert.ok(a.indexOf(x) > -1)', 'assertInOrder(a, [x, y])']) {
+  for (const expression of ['assert.ok(a.indexOf(x) >= 0)', 'assert.ok(a.indexOf(x) > -1)', 'assert.ok(a.indexOf(x) < 0)', 'assert.ok(0 <= a.indexOf(x))', 'assertInOrder(a, [x, y])']) {
     const [result] = await linter.lintText(expression, { filePath });
     assert.equal(result.errorCount, 0, expression);
   }

@@ -152,7 +152,9 @@ To evaluate an upstream skill update, inspect the available refs and use `apm in
 
 ```powershell
 apm view github/awesome-copilot versions
-# Set $commit to the full SHA chosen from that list.
+# The list shows 8-character SHAs. Set $ref to the chosen tag, branch or short SHA,
+# then resolve it to the full SHA that the pin requires.
+$commit = gh api "repos/github/awesome-copilot/commits/$ref" --jq .sha
 apm install "github/awesome-copilot/skills/github-actions-hardening#$commit" --dry-run
 ```
 

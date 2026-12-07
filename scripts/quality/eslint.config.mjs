@@ -45,13 +45,14 @@ export default [
     },
   },
   {
-    // Tests: an ordering check written as indexOf(a) < indexOf(b) passes when a marker
-    // is missing (-1). Comparisons against a literal, such as indexOf(x) >= 0, remain allowed.
+    // Tests: any ordering comparison with an indexOf result, such as indexOf(a) < indexOf(b)
+    // or indexOf(x) < 100, passes when a marker is missing (-1). Only presence and absence
+    // checks against 0 or -1 (indexOf(x) >= 0, indexOf(x) > -1, indexOf(x) < 0) remain allowed.
     files: ['scripts/**/*.test.mjs'],
     linterOptions: { noInlineConfig: true },
     rules: {
       'no-restricted-syntax': ['error', {
-        selector: 'BinaryExpression[operator=/^[<>]=?$/]:not([left.type="Literal"], [right.type="Literal"], [left.type="UnaryExpression"], [right.type="UnaryExpression"]) > CallExpression[callee.property.name="indexOf"]',
+        selector: 'BinaryExpression[operator=/^[<>]=?$/]:not([left.value=0], [right.value=0], [left.operator="-"][left.argument.value=1], [right.operator="-"][right.argument.value=1]) > CallExpression[callee.property.name="indexOf"]',
         message: 'Compare positions with assertInOrder from scripts/test-helpers.mjs; a missing marker (-1) passes a raw comparison.',
       }],
     },
