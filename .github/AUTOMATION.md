@@ -260,10 +260,12 @@ usage counts against that Claude subscription.
   into `main`, including Renovate and Dependabot PRs. Claude posts inline
   `[P0-P3]` findings and a progress-tracked summary comment, then the workflow
   removes the label. Add it again for a fresh review; re-labelling cancels a
-  review still in progress, and the cancelled run leaves the new label to the run
-  it started. A manually cancelled run still removes the label. If removal fails,
-  or a cancelled run cannot tell whether a newer request exists, the run shows a
-  warning; remove the label by hand before requesting another review.
+  review still in progress. Whatever its result, a run leaves the label in place
+  when the label was added again after the run started, so the newer request
+  keeps it. A manually cancelled run still removes the label. If removal fails,
+  or a run cannot tell whether a newer request exists (including a request
+  timestamped in the same second as the run started), the run shows a warning;
+  remove the label by hand before requesting another review.
 - The workflow triggers only on `labeled`. Comment and review triggers were removed:
   GitHub cannot filter those events by author or text, so every bot comment
   registered a skipped run. Other labels still register a skipped run, which costs
@@ -294,14 +296,19 @@ usage counts against that Claude subscription.
 - Repository contents are read-only. The action merges its requested app-token
   scopes over write-capable defaults, so the workflow lists every scope:
   `contents: read`, `pull_requests: write` for the tracking and inline comments,
-  `issues: read`, and `actions: read` and `checks: read` for CI status.
+  `issues: read`, and `actions: read` and `checks: read` for CI status. The token
+  itself could also submit reviews or edit the PR; the session's tool allowlist
+  is what limits its writes to the comments.
 - The session uses `--permission-mode default` with an explicit allowlist (inline
   comments and `gh pr diff/view/checks`) and denies edit, git write and
   environment-dump commands. Read, Grep and Glob need no allow rule inside the
-  workspace and the staged rules; a bare allow rule would extend them to the whole
-  runner, including `/proc/self/environ`, which holds the tokens. The action's
-  `settings` input, written to the user settings layer, sets
-  `blockReadsOutsideWorkingDirectories` and denies reads of `.git`, where the
+  workspace and the staged rules. `track_progress` selects tag mode, which adds
+  bare `Glob`, `Grep`, `LS` and `Read` allow rules anyway; on their own those
+  reach the whole runner, including `/proc/self/environ`, which holds the tokens.
+  The action's `settings` input, written to the user settings layer, sets
+  `blockReadsOutsideWorkingDirectories`, which overrides those allow rules
+  (checked with Claude Code 2.1.337, the version the pinned action installs;
+  recheck when the action pin changes), and denies reads of `.git`, where the
   action stores its app token in the `origin` URL. `git diff/log/show` stay off
   the allowlist because their `--output` option can write files that later steps
   execute. The prompt directs Claude to `gh pr diff`, because the action's
@@ -309,7 +316,8 @@ usage counts against that Claude subscription.
 - The label cleanup job runs inline with no checkout: a default checkout is the
   PR merge commit, which must not run with its `pull-requests: write` token. It
   also reads `actions` (this run's start time) and `issues` (the latest label
-  event). Only HTTP 404 counts as the label already being gone.
+  event). Only HTTP 404 counts as the label already being gone. The policy test
+  runs the cleanup script with a fake `gh` for each of these outcomes.
 - `workflow-policy.test.mjs` parses the workflow with the pinned `yaml` package in
   `scripts/ci` and requires the exact trigger, job permissions, action inputs,
   arguments, settings, app-token scopes and restored-path routing, and the label

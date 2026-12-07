@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -269,13 +269,17 @@ test('Claude review stays label-only, read-only and limited to same-repository P
   assert.deepEqual(secretUses,
     [['jobs.review.steps.2.with.claude_code_oauth_token', '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}']]);
   // The action merges these over defaults of contents, pull_requests and issues: write, so
-  // every default is listed. Repository contents stay read-only; PR write covers comments.
+  // every default is listed. Repository contents stay read-only; pull-request write is for
+  // the tracking and inline comments, the only writes the tool allowlist permits.
   assert.deepEqual(inputs.additional_permissions.trimEnd().split('\n'),
     ['contents: read', 'pull_requests: write', 'issues: read', 'actions: read', 'checks: read']);
   // Written to the user settings layer. The action stores its app token in the origin URL in
   // .git/config, and the tokens are in /proc/self/environ: reads stay in the working
   // directories and out of .git. Only root agent files are restored from main, so nested
   // instruction files from the PR head (and its copies under .claude-pr/) must not load.
+  // track_progress selects tag mode, which adds bare Glob, Grep, LS and Read allow rules;
+  // blockReadsOutsideWorkingDirectories is what keeps those reads inside the working
+  // directories (checked with the Claude Code version the action installs).
   assert.deepEqual(JSON.parse(inputs.settings), {
     permissions: {
       blockReadsOutsideWorkingDirectories: true,
@@ -283,8 +287,8 @@ test('Claude review stays label-only, read-only and limited to same-repository P
     },
     claudeMdExcludes: ['**/CLAUDE.md', '**/CLAUDE.local.md', '**/AGENTS.md', '**/.claude/rules/**'],
   });
-  // A bare Read, Grep or Glob allow rule would reach the whole runner; inside the working
-  // directories they need none. git diff/log/show accept --output, which writes runner files.
+  // Inside the working directories Read, Grep and Glob need no allow rule; tag mode adds
+  // bare ones regardless. git diff/log/show accept --output, which writes runner files.
   assert.equal(inputs.claude_args, [
     '--model claude-opus-5-5',
     '--permission-mode default',
@@ -329,22 +333,96 @@ test('Claude review stays label-only, read-only and limited to same-repository P
     LABEL: 'claude-review',
     PR_NUMBER: '${{ github.event.pull_request.number }}',
     REPOSITORY: '${{ github.repository }}',
-    REVIEW_RESULT: '${{ needs.review.result }}',
     RUN_ID: '${{ github.run_id }}',
   });
-  // A re-label cancels the review; the cancelled run must leave the new label to the run it
-  // started. Only a 404 means the label is already gone; other failures are reported.
-  for (const guard of [
-    'if [[ "$REVIEW_RESULT" == cancelled ]]; then',
+  // The fake gh in the cleanup tests below prints what these queries return, so pin them.
+  const joined = cleanup.run.replaceAll(/ *\\\n */g, ' ');
+  for (const query of [
     'gh api "repos/$REPOSITORY/actions/runs/$RUN_ID" --jq .run_started_at',
-    'gh api --paginate "repos/$REPOSITORY/issues/$PR_NUMBER/events"',
-    'if [[ "$latest" > "$started" ]]; then',
-    'elif [[ "$output" == *"HTTP 404"* ]]; then',
-    'echo "::warning::Could not remove the $LABEL label. Remove it by hand before requesting another review."',
-  ]) assert.ok(cleanup.run.includes(guard), `Label cleanup must keep: ${guard}`);
+    'gh api --paginate "repos/$REPOSITORY/issues/$PR_NUMBER/events" '
+      + '--jq ".[] | select(.event == \\"labeled\\" and .label.name == \\"$LABEL\\") | .created_at" | sort | tail -n 1',
+  ]) assert.ok(joined.includes(query), `Label cleanup must query: ${query}`);
   assert.doesNotMatch(cleanup.run, /\|\| *(?:echo|true)\b/, 'Label removal failures must not be swallowed');
-  assertInOrder(cleanup.run, ['if [[ "$latest" > "$started" ]]; then', '--method DELETE'], 'Supersede check before removal');
 });
+
+// Runs the label cleanup as GitHub does for `shell: bash`, with a fake gh on PATH. The fake
+// prints what the real jq filters would (event times one per line, unsorted), fails a lookup
+// on request after any partial output, and records each label removal.
+const fakeGh = String.raw`#!/usr/bin/env bash
+case "$*" in
+  *actions/runs/*)
+    [[ $FAKE_LOOKUP == runs-fail ]] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
+    printf '%s\n' "$FAKE_STARTED" ;;
+  *issues/*/events*)
+    for time in $FAKE_EVENTS; do printf '%s\n' "$time"; done
+    [[ $FAKE_LOOKUP == events-fail ]] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
+    exit 0 ;;
+  *'--method DELETE'*)
+    echo delete >> "$FAKE_GH_LOG"
+    case $FAKE_DELETE in
+      404) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
+      500) echo 'gh: Server Error (HTTP 500)' >&2; exit 1 ;;
+    esac ;;
+  *) echo "unexpected gh call: $*" >&2; exit 2 ;;
+esac
+`;
+const noBash = spawnSync('bash', ['--version'], { encoding: 'utf8' }).error?.code === 'ENOENT'
+  ? 'Bash is required to run the label cleanup' : false;
+
+function runLabelCleanup(t, env) {
+  const [cleanup] = parseYaml(workflow('claude_review')).jobs['release-label'].steps;
+  const posix = (value) => value.replaceAll('\\', '/');
+  const directory = temporaryDirectory(t, 'claude-label-cleanup-');
+  const bin = join(directory, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), fakeGh);
+  chmodSync(join(bin, 'gh'), 0o755);
+  const script = join(directory, 'cleanup.sh');
+  writeFileSync(script, cleanup.run);
+  const log = join(directory, 'gh.log');
+  writeFileSync(log, '');
+  const command = 'bin="$FAKE_BIN"; command -v cygpath >/dev/null && bin="$(cygpath -u "$FAKE_BIN")"\n'
+    + 'export PATH="$bin:$PATH"\nbash --noprofile --norc -eo pipefail "$CLEANUP_SCRIPT"';
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-c', command], {
+    encoding: 'utf8',
+    timeout: 30_000,
+    env: {
+      ...process.env, FAKE_BIN: posix(bin), CLEANUP_SCRIPT: posix(script), FAKE_GH_LOG: posix(log),
+      GH_TOKEN: 'unused', LABEL: cleanup.env.LABEL, PR_NUMBER: '657', REPOSITORY: 'owner/repo', RUN_ID: '42',
+      FAKE_STARTED: '2026-12-07T21:45:40Z', FAKE_EVENTS: '', FAKE_LOOKUP: '', FAKE_DELETE: 'ok', ...env,
+    },
+  });
+  return { ...result, deleted: readFileSync(log, 'utf8').includes('delete') };
+}
+
+// A re-label after the run started is a newer request, whatever this run's result: its label
+// stays for that review. When the check cannot decide, the label stays with a warning. Only
+// a 404 means the label is already gone; other removal failures are reported.
+for (const [name, env, deleted, message] of [
+  ['removes the label when every request predates the run',
+    { FAKE_EVENTS: '2026-12-07T21:45:31Z 2026-12-06T10:00:00Z' }, true, 'Removed the claude-review label'],
+  ['removes the label when no request event is found', {}, true, 'Removed the claude-review label'],
+  ['leaves a newer request its label', { FAKE_EVENTS: '2026-12-07T21:47:02Z 2026-12-07T21:45:31Z' }, false,
+    '::notice::A newer review request supersedes this run'],
+  ['keeps the label when a request ties with the run start', { FAKE_EVENTS: '2026-12-07T21:45:40Z' }, false,
+    '::warning::A review request has the same time as this run\'s start'],
+  ['keeps the label when the run lookup fails', { FAKE_LOOKUP: 'runs-fail' }, false,
+    '::warning::Could not check for a newer review request'],
+  ['keeps the label when the event lookup fails after partial output',
+    { FAKE_LOOKUP: 'events-fail', FAKE_EVENTS: '2026-12-07T21:45:31Z' }, false, '::warning::Could not check for a newer review request'],
+  ['keeps the label when the run start is not a timestamp', { FAKE_STARTED: 'null' }, false,
+    '::warning::Could not check for a newer review request'],
+  ['reports a label that is already gone', { FAKE_DELETE: '404' }, true, '::notice::The claude-review label was already removed'],
+  ['reports other removal failures', { FAKE_DELETE: '500' }, true, '::warning::Could not remove the claude-review label'],
+]) {
+  test(`Claude review label cleanup ${name}`, { skip: noBash }, (t) => {
+    const result = runLabelCleanup(t, env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.deleted, deleted, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes(message), result.stdout + result.stderr);
+    if (env.FAKE_DELETE === '500') assert.match(result.stderr, /HTTP 500/);
+  });
+}
 
 test('Codex Security scans only labeled, trusted PR snapshots with a step-scoped API key', () => {
   const source = workflow('codex-security');
