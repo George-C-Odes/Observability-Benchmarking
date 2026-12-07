@@ -2,6 +2,23 @@ import regexp from 'eslint-plugin-regexp';
 import sonarjs from 'eslint-plugin-sonarjs';
 import { localPlugin } from './non-literal-regexp.mjs';
 
+// Tests: an ordering comparison with a position search that returns -1 when nothing is
+// found passes vacuously for a missing marker: indexOf(a) < indexOf(b), indexOf(x) < 100,
+// even indexOf(x) <= 0. Only the four exact presence and absence checks stay allowed, in
+// either operand order: >= 0 and > -1 (found), < 0 and <= -1 (not found).
+const minusOne = (side) => `[${side}.operator="-"][${side}.argument.value=1]`;
+const presenceChecks = [
+  '[operator=">="][right.value=0]', `[operator=">"]${minusOne('right')}`,
+  '[operator="<"][right.value=0]', `[operator="<="]${minusOne('right')}`,
+  '[operator="<="][left.value=0]', `[operator="<"]${minusOne('left')}`,
+  '[operator=">"][left.value=0]', `[operator=">="]${minusOne('left')}`,
+];
+const positionSearch = /^(indexOf|lastIndexOf|findIndex|findLastIndex)$/.source;
+const orderingComparison = `BinaryExpression[operator=/^[<>]=?$/]:not(${presenceChecks.join(', ')})`;
+// Dotted and bracketed calls (a.indexOf, a['indexOf']), plain or optional (a?.indexOf).
+const positionCalls = ['name', 'value'].flatMap((key) => ['', 'ChainExpression > ']
+  .map((chain) => `${orderingComparison} > ${chain}CallExpression[callee.property.${key}=/${positionSearch}/]`));
+
 export default [
   {
     files: ['scripts/**/*.mjs'],
@@ -45,15 +62,13 @@ export default [
     },
   },
   {
-    // Tests: any ordering comparison with an indexOf result, such as indexOf(a) < indexOf(b)
-    // or indexOf(x) < 100, passes when a marker is missing (-1). Only presence and absence
-    // checks against 0 or -1 (indexOf(x) >= 0, indexOf(x) > -1, indexOf(x) < 0) remain allowed.
+    // Ordering comparisons with position searches; see positionCalls above.
     files: ['scripts/**/*.test.mjs'],
     linterOptions: { noInlineConfig: true },
     rules: {
       'no-restricted-syntax': ['error', {
-        selector: 'BinaryExpression[operator=/^[<>]=?$/]:not([left.value=0], [right.value=0], [left.operator="-"][left.argument.value=1], [right.operator="-"][right.argument.value=1]) > CallExpression[callee.property.name="indexOf"]',
-        message: 'Compare positions with assertInOrder from scripts/test-helpers.mjs; a missing marker (-1) passes a raw comparison.',
+        selector: positionCalls.join(', '),
+        message: 'Compare positions with assertInOrder from scripts/test-helpers.mjs; a missing marker (-1) passes a raw comparison. Only >= 0, > -1, < 0 and <= -1 presence checks are allowed.',
       }],
     },
   },
