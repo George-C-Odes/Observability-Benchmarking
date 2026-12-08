@@ -165,7 +165,7 @@ Some environments terminate long-lived HTTP connections.
 
 ## Technology Stack
 
-- **Next.js**: v16.5.0
+- **Next.js**: v16.5.1
 - **React**: v19.3.1
 - **Material-UI (MUI)**: v9.6.0
 - **TypeScript**: v7.0.2
@@ -324,7 +324,7 @@ Access the dashboard at [http://localhost:3001](http://localhost:3001)
 ### Option 2: Build the Docker image manually:
 
 ```bash
-docker buildx build --load -t nextjs-dash:16.5.0-node26 -f utils/nextjs-dash/Dockerfile utils\nextjs-dash
+docker buildx build --load -t nextjs-dash:16.5.1-node26 -f utils/nextjs-dash/Dockerfile utils\nextjs-dash
 ```
 
 ### Option 3: Run the container:
@@ -335,7 +335,7 @@ macOS/Linux (bash):
 docker run -p 3001:3001 \
   -v $(pwd)/../compose/.env:/app/compose/.env \
   -v $(pwd)/../.run:/app/.run \
-  nextjs-dash:16.5.0-node26
+  nextjs-dash:16.5.1-node26
 ```
 
 Windows (PowerShell):
@@ -344,7 +344,7 @@ Windows (PowerShell):
 docker run -p 3001:3001 `
   -v "${PWD}\..\compose\.env:/app/compose/.env" `
   -v "${PWD}\..\.run:/app/.run" `
-  nextjs-dash:16.5.0-node26
+  nextjs-dash:16.5.1-node26
 ```
 
 ## Testing
