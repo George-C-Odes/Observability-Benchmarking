@@ -1013,7 +1013,7 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 | **Backend**       | Framework          | Vert.x                     | 5.2.3      | Reactive, event-driven applications on the JVM (Netty)               |
 | **Backend**       | Framework          | Pekko                      | 1.4.2      | Reactive HTTP toolkit on the Pekko actor system (Apache)             |
 | **Backend**       | Framework          | Django                     | 6.1.4      | Python web framework (WSGI platform + ASGI reactive)                 |
-| **Frontend**      | Framework          | Next.js                    | 16.5.0     | SSR frontend and control dashboard                                   |
+| **Frontend**      | Framework          | Next.js                    | 16.5.1     | SSR frontend and control dashboard                                   |
 | **Frontend**      | Library            | React                      | 19.3.1     | UI rendering layer                                                   |
 | **Frontend**      | Language           | TypeScript                 | 7.0.2      | Native checker and type-safe dashboard development                   |
 | **Frontend**      | UI Library         | Material UI (MUI)          | 9.6.0      | Component library and theming                                        |
