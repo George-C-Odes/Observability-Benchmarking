@@ -1,0 +1,28 @@
+# Hadolint policy for every tracked Dockerfile. CI runs it in
+# .github/workflows/hadolint.yml; editors and local runs find it at the root.
+# scripts/ci/dockerfile-policy.test.mjs pins this file: change both together.
+
+# Any finding fails, style included. Fix it, or add a scoped inline pragma
+# whose comment line above says why: `# hadolint ignore=<rule>`.
+failure-threshold: style
+
+# Repository-wide exclusions. Each needs a reason that holds for every image.
+ignored:
+  # Base images are pinned by digest and every downloaded artifact is checked
+  # against a reviewed SHA-256. Alpine and Oracle Linux repositories drop old
+  # package builds, so exact OS package versions would break rebuilds without
+  # making them more reproducible than the pinned base already does.
+  - DL3018 # apk add without versions
+  - DL3041 # dnf/microdnf install without versions
+  # Runtime users are named accounts that the image itself defines with a
+  # fixed UID (distroless nonroot 65532, or a useradd/adduser in the same
+  # Dockerfile). Java images pass the same names through build arguments,
+  # which Hadolint cannot see, so this rule would apply unevenly.
+  - DL3066 # non-numeric USER
+
+# DL3026: FROM may name only these registries. Hadolint skips images held in
+# build arguments; the policy test resolves those defaults and checks them too.
+trustedRegistries:
+  - docker.io
+  - gcr.io
+  - container-registry-frankfurt.oracle.com

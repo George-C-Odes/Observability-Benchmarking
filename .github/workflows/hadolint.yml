@@ -1,0 +1,82 @@
+name: Hadolint
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  hadolint:
+    name: Hadolint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # for actions/checkout to fetch code
+      security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Lint every tracked Dockerfile, so a new image is covered without a
+      # workflow change. The linter's fixed non-root UID differs from the hosted
+      # runner UID: grant that one UID write access to the report directory
+      # through an ACL instead of making it world-writable.
+      - name: Prepare Hadolint inputs
+        run: |
+          linter_uid="$(sed -nE 's/^USER ([0-9]+):[0-9]+$/\1/p' .github/actions/hadolint/Dockerfile)"
+          if [[ ! "$linter_uid" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error file=.github/actions/hadolint/Dockerfile::Expected a numeric non-root USER uid:gid.'
+            exit 1
+          fi
+          install -d -m 0755 hadolint-results
+          setfacl -m "u:${linter_uid}:rwx" hadolint-results
+          git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' > hadolint-results/dockerfiles.list
+          count="$(tr -cd '\0' < hadolint-results/dockerfiles.list | wc -c)"
+          if (( count == 0 )); then
+            echo '::error::No tracked Dockerfiles found.'
+            exit 1
+          fi
+          echo "Hadolint lints $count tracked Dockerfiles." >> "$GITHUB_STEP_SUMMARY"
+
+      # Any finding at or above the configured threshold fails this step, as do
+      # parse errors, a missing report and invalid paths in the list.
+      - name: Hadolint
+        uses: ./.github/actions/hadolint
+        with:
+          config: .hadolint.yaml
+          dockerfiles: hadolint-results/dockerfiles.list
+          sarif-output: hadolint-results/hadolint.sarif
+
+      # Keep evidence after findings or linter errors without masking failure.
+      - name: Retain Hadolint report
+        if: always() && !cancelled()
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: hadolint-results
+          path: hadolint-results/
+          if-no-files-found: error
+          retention-days: 14
+
+      # Fork and Dependabot PR tokens cannot write security events. Their scans
+      # and artifact retention still run, and findings still fail the check.
+      - name: Upload Hadolint to Code Scanning
+        if: >-
+          always() && !cancelled() &&
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          hashFiles('hadolint-results/hadolint.sarif') != ''
+        uses: ./.github/actions/codeql-action
+        with:
+          phase: upload-sarif
+          sarif_file: hadolint-results/hadolint.sarif
+          category: hadolint

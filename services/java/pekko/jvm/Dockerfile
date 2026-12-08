@@ -25,7 +25,7 @@ ARG BUILD_GID=1000
 
 RUN set -eux; \
     if ! getent group "${BUILD_GID}" >/dev/null; then groupadd -g "${BUILD_GID}" maven; fi; \
-    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
+    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -l -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
     mkdir -p /home/maven /workspace; \
     chown -R "${BUILD_UID}:${BUILD_GID}" /home/maven /workspace
 
@@ -81,6 +81,8 @@ RUN set -eux; \
 
 # ------------ OTEL/PROFILING DEPS STAGE -----------------------
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS otel_deps
+# Fail a RUN pipeline when any command in it fails, not only the last one.
+SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
 ARG OTEL_PYROSCOPE_VERSION=2.1.4
 ARG OTEL_JAVA_AGENT_VERSION=2.34.0

@@ -32,7 +32,7 @@ RUN set -eux; \
     # On Ubuntu noble, GID 1000 commonly already exists; reuse it instead of failing \
     if ! getent group "${BUILD_GID}" >/dev/null; then groupadd -g "${BUILD_GID}" maven; fi; \
     # Create passwd entry for UID if missing (some tools expect it) \
-    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
+    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -l -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
     mkdir -p /home/maven /workspace; \
     chown -R "${BUILD_UID}:${BUILD_GID}" /home/maven /workspace
 
@@ -70,6 +70,8 @@ RUN --mount=type=cache,id=maven-m2-${JAVA_RELEASE},target=/home/maven/.m2,uid=${
 # java.net.http  – OTel OTLP exporter resolves HTTP sender via SPI (invisible to jdeps)
 # java.management – Micrometer JVM metrics + MBeans
 # jdk.zipfs       – Quarkus 4 SmallRye Config reads application.yml via the jar: FileSystemProvider (SPI, invisible to jdeps)
+# APP_JARS is a newline-separated list of space-free jar paths; split it into jdeps arguments.
+# hadolint ignore=SC2086
 RUN set -eux; \
     CLASSPATH=$(find /workspace/target/quarkus-app/lib -name '*.jar' -printf '%p:' 2>/dev/null) && \
     APP_JARS="$(find /workspace/target/quarkus-app/app /workspace/target/quarkus-app/quarkus -maxdepth 1 -type f -name '*.jar' 2>/dev/null)" && \

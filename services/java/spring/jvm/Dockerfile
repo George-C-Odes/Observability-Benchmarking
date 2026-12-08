@@ -33,7 +33,7 @@ RUN set -eux; \
     # On Ubuntu noble, GID 1000 commonly already exists; reuse it instead of failing \
     if ! getent group "${BUILD_GID}" >/dev/null; then groupadd -g "${BUILD_GID}" maven; fi; \
     # Create passwd entry for UID if missing (some tools expect it) \
-    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
+    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -l -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
     mkdir -p /home/maven /workspace; \
     chown -R "${BUILD_UID}:${BUILD_GID}" /home/maven /workspace
 
@@ -60,13 +60,13 @@ COPY --link --chown=${BUILD_UID}:${BUILD_GID} spring/jvm/netty/src ./netty/src
 RUN if [ "$PROFILE" = "netty" ]; then \
         echo "Preparing NETTY sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./netty/pom.xml pom.xml; \
-        cp -r ./netty/src ./src; \
+        cp -R ./netty/src ./src; \
         rm -f ./tomcat/pom.xml; \
         rm -rf ./tomcat/src; \
     else \
         echo "Preparing TOMCAT sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./tomcat/pom.xml pom.xml; \
-        cp -r ./tomcat/src ./src; \
+        cp -R ./tomcat/src ./src; \
         rm -f ./netty/pom.xml; \
         rm -rf ./netty/src; \
     fi
@@ -79,8 +79,14 @@ RUN --mount=type=cache,id=maven-m2-spring-jvm-${JAVA_RELEASE},target=/home/maven
       -Dcheckstyle.suppressions.location=checkstyle-suppressions.xml \
       package && \
     mkdir -p /workspace/out && \
-    JAR="$(ls -1 target/*.jar | grep -vE '(^|/)original-|(-sources|-javadoc)\.jar$' | head -n1)" && \
-    test -n "$JAR" && cp "$JAR" /workspace/out/app.jar
+    JAR="" && \
+    for candidate in target/*.jar; do \
+      case "$candidate" in \
+        target/original-*|*-sources.jar|*-javadoc.jar) ;; \
+        *) JAR="$candidate"; break ;; \
+      esac; \
+    done && \
+    test -f "$JAR" && cp "$JAR" /workspace/out/app.jar
 #    -DskipTests
 
 # ── jlink: create a stripped-down custom JRE ──
@@ -112,6 +118,8 @@ RUN set -eux; \
 
 # ------------ OTEL/PROFILING DEPS STAGE -----------------------
 FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS otel_deps
+# Fail a RUN pipeline when any command in it fails, not only the last one.
+SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
 ARG OTEL_PYROSCOPE_VERSION=2.1.4
 ARG OTEL_JAVA_AGENT_VERSION=2.34.0

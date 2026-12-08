@@ -102,6 +102,6 @@ RUN mkdir -p /app/.next/cache /tmp && chown nodejs:nodejs /app /app/.next /app/.
 USER nodejs
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=5 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
 CMD ["node", "server.js"]

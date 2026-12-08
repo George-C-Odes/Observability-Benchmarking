@@ -64,16 +64,16 @@ COPY --link --chown=1000:1000 spring/native/netty/src ./netty-native/src
 RUN if [ "$PROFILE" = "netty" ]; then \
         echo "Preparing NETTY sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./netty/pom.xml pom.xml; \
-        cp -r ./netty/src ./src; \
-        cp -r ./netty-native/src/. ./src/; \
+        cp -R ./netty/src ./src; \
+        cp -R ./netty-native/src/. ./src/; \
         rm -f ./tomcat/pom.xml; \
         rm -rf ./tomcat/src; \
         rm -rf ./tomcat-native ./netty-native; \
     else \
         echo "Preparing TOMCAT sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./tomcat/pom.xml pom.xml; \
-        cp -r ./tomcat/src ./src; \
-        cp -r ./tomcat-native/src/. ./src/; \
+        cp -R ./tomcat/src ./src; \
+        cp -R ./tomcat-native/src/. ./src/; \
         rm -f ./netty/pom.xml; \
         rm -rf ./netty/src; \
         rm -rf ./tomcat-native ./netty-native; \
@@ -81,9 +81,8 @@ RUN if [ "$PROFILE" = "netty" ]; then \
 
 COPY --link --chown=1000:1000 spring/native/logback.xml ./src/main/resources/logback.xml
 
-RUN echo "VIRTUAL_ENABLED=$VIRTUAL_ENABLED"
-
-RUN yq -i '.spring.threads.virtual.enabled = (env(VIRTUAL_ENABLED) == "true")' \
+RUN echo "VIRTUAL_ENABLED=$VIRTUAL_ENABLED" && \
+    yq -i '.spring.threads.virtual.enabled = (env(VIRTUAL_ENABLED) == "true")' \
        src/main/resources/application.yml
 
 RUN --mount=type=cache,id=maven-m2-${JAVA_RELEASE},target=/home/maven/.m2,uid=1000,gid=1000,mode=0775,sharing=locked \
@@ -107,7 +106,8 @@ RUN set -eux; \
       install -m 0555 "${BIN}" "${OUT}/${APP_NAME}"; \
       ln -sf "${APP_NAME}" "${OUT}/app"; \
     else \
-      if [ "${VIRTUAL_ENABLED}" = "true" ]; then SUFFIX="virtual"; else SUFFIX="platform"; fi; \
+      SUFFIX="platform"; \
+      if [ "${VIRTUAL_ENABLED}" = "true" ]; then SUFFIX="virtual"; fi; \
       VARIANT="${APP_NAME}-${SUFFIX}"; \
       mv "${BIN}" "/workspace/target/${VARIANT}"; \
       install -m 0555 "/workspace/target/${VARIANT}" "${OUT}/${VARIANT}"; \

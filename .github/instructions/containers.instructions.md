@@ -13,3 +13,5 @@ applyTo: "**/Dockerfile, **/Dockerfile.*, **/*.Dockerfile"
 ## Validate
 
 `node --test scripts/ci/dockerfile-policy.test.mjs` enforces parts of this contract; extend it when the contract changes.
+
+Hadolint (`.hadolint.yaml`, `.github/workflows/hadolint.yml`) lints every tracked Dockerfile and fails on any finding. Fix findings rather than suppressing them; a deliberate exception is a `# hadolint ignore=<rule>` pragma directly above one instruction, under a comment line giving the reason. Run it locally with the commands in `docs/SECURITY.md` (Hadolint Dockerfile Linting); base images must come from its `trustedRegistries`.

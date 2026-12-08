@@ -80,6 +80,8 @@ ARG NATIVE_IMAGE_INIT_RUN_TIME=""
 # Raw extra native-image args (space-separated). Use for quick experimentation.
 ARG NATIVE_IMAGE_EXTRA_ARGS=""
 
+# EXTRA_OPTS holds zero or more -D options; split it into separate Maven arguments.
+# hadolint ignore=SC2086
 RUN --mount=type=cache,id=maven-m2-helidon-mp-native-${JAVA_RELEASE},target=/home/maven/.m2,uid=1000,gid=1000,mode=0775,sharing=locked \
     --mount=type=cache,id=native-target-${JAVA_RELEASE},target=/workspace/target,uid=1000,gid=1000,mode=0775,sharing=locked \
     rm -rf target/classes target/generated-sources target/generated-test-sources target/maven-status \

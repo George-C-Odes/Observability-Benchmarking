@@ -196,6 +196,8 @@ vitest-*.json
 /.codeql-java-reactor/
 # Local Checkov reports
 checkov-results/
+# Local Hadolint reports
+hadolint-results/
 
 # APM: dependency cache and pack output. Deployed agent files (.claude/, .agents/,
 # .cursor/, .github/instructions/ ...) are committed so cloud agents can load them.

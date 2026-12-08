@@ -20,7 +20,7 @@ ENV MAVEN_OPTS="-Duser.home=${HOME} -Dmaven.repo.local=${MAVEN_REPO} -Dmaven.art
 # Create/ensure user (reuses existing GID if noble already has 1000)
 RUN set -eux; \
     if ! getent group "${BUILD_GID}" >/dev/null; then groupadd -g "${BUILD_GID}" maven; fi; \
-    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
+    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -l -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
     mkdir -p /workspace "${MAVEN_REPO}"; \
     chown -R "${BUILD_UID}:${BUILD_GID}" /home/maven /workspace
 
@@ -48,6 +48,8 @@ RUN --mount=type=cache,id=maven-repo,target=/home/maven/.m2/repository,uid=${BUI
 # java.management – Micrometer JVM metrics + MBeans
 # jdk.zipfs      – Quarkus/SmallRye Config reads application.yml from classpath jar: URLs;
 #                   the ZIP filesystem provider is service-loaded and not detected by jdeps
+# APP_JARS is a newline-separated list of space-free jar paths; split it into jdeps arguments.
+# hadolint ignore=SC2086
 RUN set -eux; \
     CLASSPATH=$(find /workspace/target/quarkus-app/lib -name '*.jar' -printf '%p:' 2>/dev/null) && \
     APP_JARS="$(find /workspace/target/quarkus-app/app /workspace/target/quarkus-app/quarkus -maxdepth 1 -type f -name '*.jar' 2>/dev/null)" && \

@@ -305,6 +305,45 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
 Review findings in the scan log, artifacts, or Security tab. A passing workflow requires completion of
 both framework jobs; configure both checks as required in branch protection if they should block merges.
 
+### Hadolint Dockerfile Linting
+
+The workflow (`.github/workflows/hadolint.yml`) lints every tracked Dockerfile (`Dockerfile`, `Dockerfile.*`
+and `*.Dockerfile`, found with `git ls-files`) on pull requests, merge queues, pushes to `main`, and manual
+dispatch. Hadolint checks Dockerfile instructions and, through its embedded ShellCheck, the shell in `RUN`
+instructions; Checkov covers container security policy. The workflow has no path filter, so a new image is
+linted without a workflow change.
+
+- A local Docker action pins the `hadolint/hadolint` Debian image by digest; Renovate updates the version and
+  digest together. It runs as UID/GID 65532 with a temporary home. The job grants that UID write access to
+  the report directory alone through an ACL; source files keep their checkout permissions.
+- The entrypoint (`.github/actions/hadolint/lint.sh`) rejects absolute, parent-relative, option-like, missing
+  and linked paths, and an empty or truncated file list, before the linter runs. It lints all files in one run
+  that writes SARIF, then prints the same findings readably for the log.
+- `.hadolint.yaml` at the repository root sets `failure-threshold: style`: every finding fails the check, as do
+  parse errors and a missing report. Editors and local Hadolint runs read the same file.
+- The configuration has three user-approved repository-wide exclusions: `DL3018` and `DL3041` (OS package
+  versions in `apk` and `dnf`; base images are digest-pinned and downloads are SHA-256 verified, while Alpine
+  and Oracle Linux repositories drop old package builds) and `DL3066` (named runtime users, which each image
+  defines with a fixed UID).
+- Any other exception is an inline `# hadolint ignore=<rule>` pragma on the line above one instruction, with a
+  comment line above it that gives the reason. `scripts/ci/dockerfile-policy.test.mjs` rejects unexplained,
+  file-wide or centrally duplicated pragmas and pins the configuration keys, threshold and exclusions.
+- `trustedRegistries` in `.hadolint.yaml` is the registry allowlist for base images. Hadolint's `DL3026` skips
+  images held in build arguments, so the policy test resolves those defaults and checks them against the same list.
+- The SARIF report is retained in the `hadolint-results` artifact for 14 days, including after a failure, and
+  uploads to GitHub Code Scanning under the `hadolint` category. Fork and Dependabot PRs still lint and retain
+  the artifact, but skip that upload because their tokens cannot write security events.
+
+Run the same check locally from the repository root:
+
+```bash
+docker build -t obbench-hadolint .github/actions/hadolint
+mkdir -p hadolint-results
+git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' > hadolint-results/dockerfiles.list
+docker run --rm -v "$PWD:/github/workspace" -w /github/workspace obbench-hadolint \
+  .hadolint.yaml hadolint-results/dockerfiles.list hadolint-results/hadolint.sarif
+```
+
 ### Semgrep Static Analysis
 
 The workflow (`.github/workflows/semgrep.yml`) runs `semgrep ci` on pull requests, merge queues, pushes to

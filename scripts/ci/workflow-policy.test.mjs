@@ -137,6 +137,63 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
   assert.match(scan, /id: scan\n/);
 });
 
+test('Hadolint lints every tracked Dockerfile with a pinned non-root linter and fails closed', () => {
+  const source = workflow('hadolint');
+  for (const event of ['pull_request', 'merge_group', 'push', 'workflow_dispatch']) {
+    assert.match(source, new RegExp(`^ {2}${event}:`, 'm'));
+  }
+  // Unfiltered, so a Dockerfile anywhere in the repository is linted on change.
+  assert.doesNotMatch(source, /^ +paths(?:-ignore)?:/m);
+  assert.match(source, /^permissions: \{}$/m);
+  assert.match(source, /permissions:\n +contents: read #[^\n]*\n +security-events: write #/);
+  assert.doesNotMatch(source, /continue-on-error:|secrets\.|pull_request_target:|workflow_run:|zizmor: ignore|--no-fail|failure-threshold/);
+  // The linter's UID comes from its Dockerfile and gains access to the report
+  // directory alone; never world-writable modes or ownership changes.
+  const prepare = source.split('      - name: Prepare Hadolint inputs\n')[1].split('      - name: Hadolint\n')[0];
+  assert.ok(prepare.includes("sed -nE 's/^USER ([0-9]+):[0-9]+$/\\1/p' .github/actions/hadolint/Dockerfile"));
+  assertInOrder(prepare, ['install -d -m 0755 hadolint-results\n', 'setfacl -m "u:${linter_uid}:rwx" hadolint-results\n',
+    "git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' > hadolint-results/dockerfiles.list\n",
+    'if (( count == 0 )); then'], 'Hadolint inputs');
+  assert.doesNotMatch(prepare, /chmod|0777|a\+w|o\+w|chown|sudo|setfacl -R/);
+  const scan = source.split('      - name: Hadolint\n')[1].split('      - name: Retain Hadolint report\n')[0];
+  assert.match(scan, /uses: \.\/\.github\/actions\/hadolint\n/);
+  assert.match(scan, /config: \.hadolint\.yaml\n +dockerfiles: hadolint-results\/dockerfiles\.list\n +sarif-output: hadolint-results\/hadolint\.sarif\n/);
+  assert.doesNotMatch(scan, /^ +if:/m);
+
+  const action = readFileSync(join(root, '.github/actions/hadolint/action.yml'), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(action, /image: Dockerfile\n +args:\n +- \$\{\{ inputs\.config }}\n +- \$\{\{ inputs\.dockerfiles }}\n +- \$\{\{ inputs\.sarif-output }}\n$/);
+  assert.doesNotMatch(action, /GITHUB_ENV|GITHUB_OUTPUT|entrypoint:|--no-fail|--ignore|failure-threshold/);
+  const dockerfile = readFileSync(join(root, '.github/actions/hadolint/Dockerfile'), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(dockerfile, /^FROM hadolint\/hadolint:v\d+\.\d+\.\d+-debian@sha256:[a-f0-9]{64}$/m);
+  assert.match(dockerfile, /^USER [1-9]\d*:[1-9]\d*$/m);
+  assert.match(dockerfile, /^ENTRYPOINT \["\/usr\/bin\/env", "HOME=\/tmp", "\/bin\/bash", "\/usr\/local\/lib\/hadolint-action\/lint\.sh"]$/m);
+  const lint = readFileSync(join(root, '.github/actions/hadolint/lint.sh'), 'utf8');
+  assert.match(lint, /^set -euo pipefail$/m);
+  // Only the readable log run may ignore findings; the SARIF run decides the result.
+  const runs = lint.match(/^hadolint --config[^\r\n]*/gm) ?? [];
+  assert.deepEqual(runs, [
+    'hadolint --config "$config" --format sarif --output "$sarif" -- "${dockerfiles[@]}" || status=$?',
+    'hadolint --config "$config" --no-color --no-fail -- "${dockerfiles[@]}" || log_status=$?',
+  ]);
+  assertInOrder(lint, [runs[0], 'if [[ ! -s $sarif ]]; then', runs[1], 'exit "$status"'], 'Hadolint runs');
+  assert.ok(readFileSync(join(root, '.hadolint.yaml'), 'utf8').includes('.github/workflows/hadolint.yml'));
+
+  const retention = source.split('      - name: Retain Hadolint report\n')[1].split('      - name: Upload Hadolint')[0];
+  assert.match(retention, /if: always\(\) && !cancelled\(\)\n/);
+  assert.match(retention, /name: hadolint-results\n +path: hadolint-results\/\n +if-no-files-found: error\n/);
+  const upload = source.split('      - name: Upload Hadolint to Code Scanning\n')[1];
+  assert.match(upload, /always\(\) && !cancelled\(\)/);
+  assert.match(upload, /github\.actor != 'dependabot\[bot]'/);
+  assert.match(upload, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+  assert.match(upload, /hashFiles\('hadolint-results\/hadolint\.sarif'\) != ''/);
+  assert.match(upload, /sarif_file: hadolint-results\/hadolint\.sarif\n +category: hadolint\n$/);
+
+  // The entrypoint runs in CI's shellcheck pass and its own behavior suite.
+  const quality = workflow('workflow_quality');
+  assert.match(quality, /run: shellcheck [^\n]*\.github\/actions\/hadolint\/lint\.sh/);
+  assert.match(quality, /node --test [^\n]*scripts\/ci\/hadolint-action\.test\.mjs/);
+});
+
 test('PR workflows cancel stale work and support merge queues', () => {
   for (const file of readdirSync(join(root, '.github/workflows'))) {
     const source = workflow(basename(file, '.yml'));

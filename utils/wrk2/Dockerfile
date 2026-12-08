@@ -26,6 +26,8 @@ WORKDIR /wrk2
 
 # Build bytecode.o using system luajit, then compile/link against system LuaJIT.
 # Cache the obj directory between builds.
+# CFLAGS, INCLUDES and LIBS are flag lists; split them into separate compiler arguments.
+# hadolint ignore=SC2086
 RUN --mount=type=cache,target=/wrk2/obj \
     set -eux; \
     CFLAGS="-std=c99 -Wall -O2 -D_REENTRANT -D_POSIX_C_SOURCE=200809L -D_BSD_SOURCE"; \
@@ -50,7 +52,7 @@ RUN --mount=type=cache,target=/wrk2/obj \
     strip wrk
 
 # --- Stage 2: Minimal runtime -------------------------------------------------
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc as runtime
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
 
 RUN --mount=type=cache,target=/var/cache/apk \
     apk add --no-cache \
@@ -90,7 +92,7 @@ COPY script /script
 
 # Normalize Windows CRLF -> LF and ensure executability
 RUN set -eux; \
-    find /script -type f -name '*.sh' -print0 | xargs -0 sed -i 's/\r$//'; \
+    find /script -type f -name '*.sh' -exec sed -i 's/\r$//' {} +; \
     chmod -R 0755 /script
 
 # Script working directory (contains only the benchmark/ready scripts)

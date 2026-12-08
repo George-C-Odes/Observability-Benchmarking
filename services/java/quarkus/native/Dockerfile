@@ -91,10 +91,12 @@ RUN --mount=type=cache,id=maven-m2-${JAVA_RELEASE},target=/home/maven/.m2,uid=10
 # Build the native-image builder agent (JDK-only, java.lang.classfile). It never enters the runtime image.
 COPY --link --chown=1000:1000 quarkus/native/graalvm-bootstrap-agent/src /workspace/graalvm-bootstrap-agent/src
 RUN set -eux; \
-    cd /workspace/graalvm-bootstrap-agent; \
-    javac --release ${JAVA_RELEASE} -d classes $(find src -name '*.java'); \
-    printf 'Premain-Class: io.github.georgecodes.benchmarking.quarkus.nativebuild.BootstrapIncludeListAgent\n' > MANIFEST.MF; \
-    jar --create --file /workspace/graalvm-bootstrap-agent.jar --manifest MANIFEST.MF -C classes .
+    AGENT=/workspace/graalvm-bootstrap-agent; \
+    find "$AGENT/src" -name '*.java' > "$AGENT/sources.txt"; \
+    test -s "$AGENT/sources.txt"; \
+    javac --release "${JAVA_RELEASE}" -d "$AGENT/classes" "@$AGENT/sources.txt"; \
+    printf 'Premain-Class: io.github.georgecodes.benchmarking.quarkus.nativebuild.BootstrapIncludeListAgent\n' > "$AGENT/MANIFEST.MF"; \
+    jar --create --file /workspace/graalvm-bootstrap-agent.jar --manifest "$AGENT/MANIFEST.MF" -C "$AGENT/classes" .
 
 COPY --link --chown=1000:1000 quarkus/jvm/src ./src
 
@@ -108,8 +110,9 @@ RUN --mount=type=cache,id=maven-m2-${JAVA_RELEASE},target=/home/maven/.m2,uid=10
 
 # Make the output deterministic: copy the produced runner to a fixed path
 RUN set -eux; \
-    RUNNER="$(ls -1 target/*-runner | head -n 1)"; \
-    test -n "$RUNNER"; \
+    set -- target/*-runner; \
+    RUNNER="$1"; \
+    test -f "$RUNNER"; \
     cp "$RUNNER" /workspace/quarkus-native; \
     chmod 0555 /workspace/quarkus-native
 

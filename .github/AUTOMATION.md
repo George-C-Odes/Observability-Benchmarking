@@ -139,7 +139,7 @@ Framework Version Sync selects one route per Renovate PR, by label priority, wit
 `pull_request` and `push` path lists are duplicated deliberately rather than
 anchored (zizmor's YAML-anchor support is beta); a policy test keeps them identical.
 
-Snyk CLI is explicitly version-pinned; the Checkov and Semgrep scanner images are
+Snyk CLI is explicitly version-pinned; the Checkov, Semgrep and Hadolint images are
 digest-pinned in their local Docker actions; the JVM Qodana image is digest-pinned in
 both configuration fields. Update both image fields together. Validator archives
 have checked-in SHA-256 digests in `scripts/ci/install-workflow-tools.sh`; zizmor's
