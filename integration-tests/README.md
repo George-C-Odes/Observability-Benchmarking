@@ -184,7 +184,7 @@ The runner loads and prints framework versions from `compose/.env`:
 | Dropwizard      | 5.0.2   |
 | Vert.x          | 5.2.3   |
 | Pekko           | 1.4.2   |
-| Go              | 1.27.4  |
+| Go              | 1.27.5  |
 | Django          | 6.1.4   |
 
 ## Service Port Mappings
