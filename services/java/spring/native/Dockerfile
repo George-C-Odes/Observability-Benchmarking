@@ -25,10 +25,18 @@ ARG NATIVE_IMAGE_MAX_HEAP=8g
 ENV NATIVE_IMAGE_OPTS="-J-Xmx${NATIVE_IMAGE_MAX_HEAP}"
 
 ARG YQ_VERSION=4.54.3
-RUN microdnf install -y curl && microdnf clean all && \
-    curl --proto '=https' --proto-redir '=https' -fsSL "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" \
-      -o /usr/local/bin/yq && \
-    chmod +x /usr/local/bin/yq
+# Reviewed SHA-256 of yq_linux_amd64 for YQ_VERSION, from the GitHub release asset
+# digest and the release checksums file. Update both together.
+ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+# The GraalVM image ships curl, so nothing is installed. yq is installed only
+# after its bytes match the pin.
+RUN set -eu; \
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 5 --retry-all-errors \
+      -o /tmp/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64"; \
+    echo "${YQ_SHA256}  /tmp/yq" > /tmp/yq.sha256; \
+    sha256sum -c /tmp/yq.sha256; \
+    install -m 0755 /tmp/yq /usr/local/bin/yq; \
+    rm -f /tmp/yq /tmp/yq.sha256
 
 # Ensure UID/GID are consistent across images for cache ownership
 RUN groupadd -g 1000 maven \
@@ -64,16 +72,16 @@ COPY --link --chown=1000:1000 spring/native/netty/src ./netty-native/src
 RUN if [ "$PROFILE" = "netty" ]; then \
         echo "Preparing NETTY sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./netty/pom.xml pom.xml; \
-        cp -r ./netty/src ./src; \
-        cp -r ./netty-native/src/. ./src/; \
+        cp -R ./netty/src ./src; \
+        cp -R ./netty-native/src/. ./src/; \
         rm -f ./tomcat/pom.xml; \
         rm -rf ./tomcat/src; \
         rm -rf ./tomcat-native ./netty-native; \
     else \
         echo "Preparing TOMCAT sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./tomcat/pom.xml pom.xml; \
-        cp -r ./tomcat/src ./src; \
-        cp -r ./tomcat-native/src/. ./src/; \
+        cp -R ./tomcat/src ./src; \
+        cp -R ./tomcat-native/src/. ./src/; \
         rm -f ./netty/pom.xml; \
         rm -rf ./netty/src; \
         rm -rf ./tomcat-native ./netty-native; \
@@ -81,9 +89,8 @@ RUN if [ "$PROFILE" = "netty" ]; then \
 
 COPY --link --chown=1000:1000 spring/native/logback.xml ./src/main/resources/logback.xml
 
-RUN echo "VIRTUAL_ENABLED=$VIRTUAL_ENABLED"
-
-RUN yq -i '.spring.threads.virtual.enabled = (env(VIRTUAL_ENABLED) == "true")' \
+RUN echo "VIRTUAL_ENABLED=$VIRTUAL_ENABLED" && \
+    yq -i '.spring.threads.virtual.enabled = (env(VIRTUAL_ENABLED) == "true")' \
        src/main/resources/application.yml
 
 RUN --mount=type=cache,id=maven-m2-${JAVA_RELEASE},target=/home/maven/.m2,uid=1000,gid=1000,mode=0775,sharing=locked \
@@ -107,7 +114,8 @@ RUN set -eux; \
       install -m 0555 "${BIN}" "${OUT}/${APP_NAME}"; \
       ln -sf "${APP_NAME}" "${OUT}/app"; \
     else \
-      if [ "${VIRTUAL_ENABLED}" = "true" ]; then SUFFIX="virtual"; else SUFFIX="platform"; fi; \
+      SUFFIX="platform"; \
+      if [ "${VIRTUAL_ENABLED}" = "true" ]; then SUFFIX="virtual"; fi; \
       VARIANT="${APP_NAME}-${SUFFIX}"; \
       mv "${BIN}" "/workspace/target/${VARIANT}"; \
       install -m 0555 "/workspace/target/${VARIANT}" "${OUT}/${VARIANT}"; \
@@ -116,8 +124,9 @@ RUN set -eux; \
 
 #-----------------------  RUNTIME STAGE -----------------------
 FROM ${IMAGE_RUNTIME} AS runner
-ARG RUNTIME_USER=nonroot
-ARG RUNTIME_GROUP=nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+ARG RUNTIME_USER=65532
+ARG RUNTIME_GROUP=65532
 #ARG RUNTIME_USER=1001
 #ARG RUNTIME_GROUP=1001
 ENV RUNTIME_USER=${RUNTIME_USER}

@@ -49,8 +49,8 @@ test('Checkov scans source configuration without secrets and preserves failure e
   assert.match(source, /framework: \[github_actions, dockerfile]/);
   assert.match(source, /framework: github_actions\n +directory: \.github\/workflows/);
   assert.match(source, /framework: dockerfile\n +directory: \./);
-  assert.match(source, /run: install -d -m 0777 checkov-results/);
-  assertInOrder(source, ['run: install -d -m 0777 checkov-results', 'uses: ./.github/actions/checkov'], 'Checkov results directory');
+  assert.match(source, /id: prepare\n(?: +#[^\n]*\n)* +run: mkdir -m 0777 checkov-results\n/);
+  assertInOrder(source, ['run: mkdir -m 0777 checkov-results', 'uses: ./.github/actions/checkov'], 'Checkov results directory');
   for (const event of ['pull_request', 'merge_group', 'push', 'workflow_dispatch', 'schedule']) {
     assert.match(source, new RegExp(`^ {2}${event}:`, 'm'));
   }
@@ -68,10 +68,10 @@ test('Checkov scans source configuration without secrets and preserves failure e
   assert.doesNotMatch(action, /GITHUB_ENV|GITHUB_OUTPUT|set-output|--soft-fail|--skip-check|--baseline/);
   assert.doesNotMatch(source, /continue-on-error:|secrets\.|pull_request_target:|skip_check:|baseline:/);
   const retention = source.split('      - name: Retain Checkov report\n')[1].split('      - name: Upload Checkov')[0];
-  assert.match(retention, /if: always\(\) && !cancelled\(\)/);
+  assert.match(retention, /if: always\(\) && !cancelled\(\) && steps\.prepare\.outcome == 'success'\n/);
   assert.match(retention, /if-no-files-found: error/);
   const upload = source.split('      - name: Upload Checkov to Code Scanning\n')[1];
-  assert.match(upload, /always\(\) && !cancelled\(\)/);
+  assert.match(upload, /always\(\) && !cancelled\(\) && steps\.prepare\.outcome == 'success' &&/);
   assert.match(upload, /github\.actor != 'dependabot\[bot]'/);
   assert.match(upload, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
   assert.match(upload, /sarif_file: checkov-results\/results_sarif\.sarif/);
@@ -104,7 +104,8 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
   // never world-writable modes or ownership changes.
   const prepare = source.split('      - name: Prepare Semgrep workspace\n')[1].split('      - name: Semgrep scan\n')[0];
   assert.ok(prepare.includes("sed -nE 's/^USER ([0-9]+):[0-9]+$/\\1/p' .github/actions/semgrep/Dockerfile"));
-  assertInOrder(prepare, ['install -d -m 0755 semgrep-results\n', 'setfacl'], 'Semgrep workspace');
+  assert.match(prepare, /^ +id: prepare\n/m);
+  assertInOrder(prepare, ['mkdir -m 0755 semgrep-results\n', 'setfacl'], 'Semgrep workspace');
   assert.match(prepare, /setfacl -R -m "u:\$\{scanner_uid}:rwX" \.\n/);
   assert.doesNotMatch(prepare, /chmod|0777|a\+w|o\+w|chown|sudo/);
   const action = readFileSync(join(root, '.github/actions/semgrep/action.yml'), 'utf8');
@@ -122,10 +123,10 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
   assert.match(dockerfile, /^USER [1-9]\d*:[1-9]\d*$/m);
   assert.match(dockerfile, /"GIT_CONFIG_KEY_0=safe\.directory", "GIT_CONFIG_VALUE_0=\/github\/workspace", "semgrep"]$/m);
   const retention = source.split('      - name: Retain Semgrep report\n')[1].split('      - name: Upload Semgrep')[0];
-  assert.match(retention, /if: always\(\) && !cancelled\(\)/);
+  assert.match(retention, /if: always\(\) && !cancelled\(\) && env\.SEMGREP_ENABLED == 'true' && steps\.prepare\.outcome == 'success'\n/);
   assert.match(retention, /if-no-files-found: error/);
   const upload = source.split('      - name: Upload Semgrep to Code Scanning\n')[1].split('      - name: Enforce Semgrep findings gate\n')[0];
-  assert.match(upload, /always\(\) && !cancelled\(\)/);
+  assert.match(upload, /always\(\) && !cancelled\(\) &&\n +env\.SEMGREP_ENABLED == 'true' && steps\.prepare\.outcome == 'success' &&/);
   assert.match(upload, /sarif_file: semgrep-results\/semgrep\.sarif/);
   assert.match(upload, /category: semgrep\n/);
   // Every unsuppressed finding fails the job after evidence is retained and
@@ -135,6 +136,92 @@ test('Semgrep runs a pinned non-root scanner, scopes its token and fails closed'
   assert.match(gate, /SCAN_OUTCOME: \$\{\{ steps\.scan\.outcome }}\n/);
   assert.match(gate, /run: node scripts\/scanners\/semgrep-report\.mjs\n$/);
   assert.match(scan, /id: scan\n/);
+});
+
+test('Hadolint lints every tracked Dockerfile with a pinned non-root linter and fails closed', () => {
+  const source = workflow('hadolint');
+  for (const event of ['pull_request', 'merge_group', 'push', 'workflow_dispatch']) {
+    assert.match(source, new RegExp(`^ {2}${event}:`, 'm'));
+  }
+  // Unfiltered, so a Dockerfile anywhere in the repository is linted on change.
+  assert.doesNotMatch(source, /^ +paths(?:-ignore)?:/m);
+  assert.match(source, /^permissions: \{}$/m);
+  assert.match(source, /permissions:\n +contents: read #[^\n]*\n +security-events: write #/);
+  assert.doesNotMatch(source, /continue-on-error:|secrets\.|pull_request_target:|workflow_run:|zizmor: ignore|--no-fail|failure-threshold/);
+  // The linter's UID comes from its Dockerfile and gains access to the report
+  // directory alone; never world-writable modes or ownership changes.
+  const prepare = source.split('      - name: Prepare Hadolint inputs\n')[1].split('      - name: Hadolint\n')[0];
+  assert.ok(prepare.includes("sed -nE 's/^USER ([0-9]+):[0-9]+$/\\1/p' .github/actions/hadolint/Dockerfile"));
+  assert.match(prepare, /^ +id: prepare\n/m);
+  assertInOrder(prepare, ['mkdir -m 0755 hadolint-results\n', 'setfacl -m "u:${linter_uid}:rwx" hadolint-results\n',
+    "git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' > hadolint-results/dockerfiles.list\n",
+    'if (( count == 0 )); then'], 'Hadolint inputs');
+  assert.doesNotMatch(prepare, /chmod|0777|a\+w|o\+w|chown|sudo|setfacl -R/);
+  const scan = source.split('      - name: Hadolint\n')[1].split('      - name: Retain Hadolint report\n')[0];
+  assert.match(scan, /uses: \.\/\.github\/actions\/hadolint\n/);
+  assert.match(scan, /config: \.hadolint\.yaml\n +dockerfiles: hadolint-results\/dockerfiles\.list\n +sarif-output: hadolint-results\/hadolint\.sarif\n/);
+  assert.doesNotMatch(scan, /^ +if:/m);
+
+  const action = readFileSync(join(root, '.github/actions/hadolint/action.yml'), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(action, /image: Dockerfile\n +args:\n +- \$\{\{ inputs\.config }}\n +- \$\{\{ inputs\.dockerfiles }}\n +- \$\{\{ inputs\.sarif-output }}\n$/);
+  assert.doesNotMatch(action, /GITHUB_ENV|GITHUB_OUTPUT|entrypoint:|--no-fail|--ignore|failure-threshold/);
+  const dockerfile = readFileSync(join(root, '.github/actions/hadolint/Dockerfile'), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(dockerfile, /^FROM hadolint\/hadolint:v\d+\.\d+\.\d+-debian@sha256:[a-f0-9]{64}$/m);
+  assert.match(dockerfile, /^USER [1-9]\d*:[1-9]\d*$/m);
+  assert.match(dockerfile, /^ENTRYPOINT \["\/usr\/bin\/env", "HOME=\/tmp", "\/bin\/bash", "\/usr\/local\/lib\/hadolint-action\/lint\.sh"]$/m);
+  const lint = readFileSync(join(root, '.github/actions/hadolint/lint.sh'), 'utf8');
+  assert.match(lint, /^set -euo pipefail$/m);
+  // Only the readable log run may ignore findings; the SARIF run decides the result.
+  const runs = lint.match(/^hadolint --config[^\r\n]*/gm) ?? [];
+  assert.deepEqual(runs, [
+    'hadolint --config "$config" --format sarif --output "$sarif" -- "${dockerfiles[@]}" || status=$?',
+    'hadolint --config "$config" --no-color --no-fail -- "${dockerfiles[@]}" || log_status=$?',
+  ]);
+  assertInOrder(lint, [runs[0], 'if [[ ! -s $sarif ]]; then', runs[1], 'exit "$status"'], 'Hadolint runs');
+  assert.ok(readFileSync(join(root, '.hadolint.yaml'), 'utf8').includes('.github/workflows/hadolint.yml'));
+
+  const retention = source.split('      - name: Retain Hadolint report\n')[1].split('      - name: Upload Hadolint')[0];
+  assert.match(retention, /if: always\(\) && !cancelled\(\) && steps\.prepare\.outcome == 'success'\n/);
+  assert.match(retention, /name: hadolint-results\n +path: hadolint-results\/\n +if-no-files-found: error\n/);
+  const upload = source.split('      - name: Upload Hadolint to Code Scanning\n')[1];
+  assert.match(upload, /always\(\) && !cancelled\(\) && steps\.prepare\.outcome == 'success' &&/);
+  assert.match(upload, /github\.actor != 'dependabot\[bot]'/);
+  assert.match(upload, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+  assert.match(upload, /hashFiles\('hadolint-results\/hadolint\.sarif'\) != ''/);
+  assert.match(upload, /sarif_file: hadolint-results\/hadolint\.sarif\n +category: hadolint\n$/);
+
+  // The documented local run lints the workflow's file list with the action's
+  // image and configuration, and needs no write access to the host checkout:
+  // the image's fixed UID cannot write a bind mount on native Linux Docker.
+  const pathspec = /git ls-files -z -- ((?:'[^'\n]+' ?)+)/.exec(prepare)?.[1].trim();
+  assert.ok(pathspec, 'Hadolint workflow pathspec');
+  const docs = readFileSync(join(root, 'docs/SECURITY.template.md'), 'utf8').replaceAll('\r\n', '\n');
+  const local = docs.split('### Hadolint Dockerfile Linting\n')[1]?.split('\n### ')[0].split('```bash\n')[1]?.split('\n```')[0];
+  assert.ok(local, 'docs/SECURITY.template.md: local Hadolint commands');
+  assert.ok(local.includes(`git ls-files -z -- ${pathspec} \\\n`), 'Local run must lint the workflow file list');
+  assert.match(local, /^docker build -t obbench-hadolint \.github\/actions\/hadolint\n/);
+  assert.match(local, / -v "\$PWD:\/github\/workspace:ro" /);
+  // No network: the read-only checkout (including .git/config) can reach only the terminal.
+  assert.match(local, /docker run --rm --network none /);
+  assert.match(local, /--entrypoint hadolint obbench-hadolint --config \.hadolint\.yaml --$/);
+  assert.doesNotMatch(local, /mkdir|setfacl|chmod|chown|--user|--output|hadolint-results/);
+
+  // The entrypoint runs in CI's shellcheck pass and its own behavior suite.
+  const quality = workflow('workflow_quality');
+  assert.match(quality, /run: shellcheck [^\n]*\.github\/actions\/hadolint\/lint\.sh/);
+  assert.match(quality, /node --test [^\n]*scripts\/ci\/hadolint-action\.test\.mjs/);
+});
+
+test('workflows create checkout directories only with mkdir, never through an existing path', () => {
+  // install -d and mkdir -p accept an existing path, so a committed symlink
+  // could redirect a report directory outside the workspace. Only the runner's
+  // own temporary directory may be created that way.
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const source = workflow(basename(file, '.yml'));
+    for (const [command] of source.matchAll(/\b(?:install -d|mkdir -p)\b[^\n]*/g)) {
+      assert.match(command, /^(?:install -d|mkdir -p)(?: -m \d+)? "\$RUNNER_TEMP\//, `${file}: ${command}`);
+    }
+  }
 });
 
 test('PR workflows cancel stale work and support merge queues', () => {

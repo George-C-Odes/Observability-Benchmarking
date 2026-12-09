@@ -144,3 +144,18 @@ for (const framework of frameworks) {
 test('all six services use the same reviewed artifact pins', () => {
   for (const value of pins) assert.deepEqual(value, pins[0]);
 });
+
+test('the agent stage reuses the build image and installs nothing', () => {
+  const builderImage = 'FROM maven:${MAVEN_RELEASE}-${DISTRIBUTION}-${JAVA_RELEASE}-${BASE_BUILDER}';
+  for (const framework of frameworks) {
+    const source = readFileSync(fileURLToPath(new URL(`../../services/java/${framework}/jvm/Dockerfile`, import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
+    const stage = /^FROM [^\n]* AS otel_deps\n[\s\S]*?(?=^FROM )/m.exec(source)?.[0];
+    assert.ok(stage, `${framework}: otel_deps stage`);
+    // Its curl comes with the build image, so a package install or a separate
+    // base would add an unpinned install or another image to maintain.
+    assert.ok(stage.startsWith(`${builderImage} AS otel_deps\n`), `${framework}: otel_deps reuses the build image`);
+    assert.ok(source.includes(`${builderImage} AS builder\n`), `${framework}: build image`);
+    assert.doesNotMatch(stage, /\b(?:apk|apt-get|apt|microdnf|dnf|yum)\b/, `${framework}: installs packages`);
+    assert.doesNotMatch(stage, /^\s*ADD\s/im, `${framework}: ADD (Checkov CKV_DOCKER_4)`);
+  }
+});

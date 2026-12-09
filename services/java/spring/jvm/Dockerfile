@@ -33,7 +33,7 @@ RUN set -eux; \
     # On Ubuntu noble, GID 1000 commonly already exists; reuse it instead of failing \
     if ! getent group "${BUILD_GID}" >/dev/null; then groupadd -g "${BUILD_GID}" maven; fi; \
     # Create passwd entry for UID if missing (some tools expect it) \
-    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
+    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -l -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
     mkdir -p /home/maven /workspace; \
     chown -R "${BUILD_UID}:${BUILD_GID}" /home/maven /workspace
 
@@ -60,13 +60,13 @@ COPY --link --chown=${BUILD_UID}:${BUILD_GID} spring/jvm/netty/src ./netty/src
 RUN if [ "$PROFILE" = "netty" ]; then \
         echo "Preparing NETTY sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./netty/pom.xml pom.xml; \
-        cp -r ./netty/src ./src; \
+        cp -R ./netty/src ./src; \
         rm -f ./tomcat/pom.xml; \
         rm -rf ./tomcat/src; \
     else \
         echo "Preparing TOMCAT sources with PROFILE:$PROFILE and SPRING_BOOT_VERSION:$SPRING_BOOT_VERSION"; \
         cp ./tomcat/pom.xml pom.xml; \
-        cp -r ./tomcat/src ./src; \
+        cp -R ./tomcat/src ./src; \
         rm -f ./netty/pom.xml; \
         rm -rf ./netty/src; \
     fi
@@ -79,8 +79,14 @@ RUN --mount=type=cache,id=maven-m2-spring-jvm-${JAVA_RELEASE},target=/home/maven
       -Dcheckstyle.suppressions.location=checkstyle-suppressions.xml \
       package && \
     mkdir -p /workspace/out && \
-    JAR="$(ls -1 target/*.jar | grep -vE '(^|/)original-|(-sources|-javadoc)\.jar$' | head -n1)" && \
-    test -n "$JAR" && cp "$JAR" /workspace/out/app.jar
+    JAR="" && \
+    for candidate in target/*.jar; do \
+      case "$candidate" in \
+        target/original-*|*-sources.jar|*-javadoc.jar) ;; \
+        *) JAR="$candidate"; break ;; \
+      esac; \
+    done && \
+    test -f "$JAR" && cp "$JAR" /workspace/out/app.jar
 #    -DskipTests
 
 # ── jlink: create a stripped-down custom JRE ──
@@ -111,7 +117,11 @@ RUN set -eux; \
       --output /workspace/out/jre
 
 # ------------ OTEL/PROFILING DEPS STAGE -----------------------
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS otel_deps
+# Same image as the build stage: it already ships curl, so nothing is installed
+# here and the stage adds no image to pull or pin.
+FROM maven:${MAVEN_RELEASE}-${DISTRIBUTION}-${JAVA_RELEASE}-${BASE_BUILDER} AS otel_deps
+# Fail a RUN pipeline when any command in it fails, not only the last one.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG OTEL_PYROSCOPE_VERSION=2.1.4
 ARG OTEL_JAVA_AGENT_VERSION=2.34.0
@@ -125,7 +135,6 @@ ARG OTEL_JAVA_AGENT_URL="https://github.com/open-telemetry/opentelemetry-java-in
 #ARG OTEL_JAVA_AGENT_FILENAME=opentelemetry-javaagent-${OTEL_JAVA_AGENT_VERSION}-20251212.043721-77.jar
 #ARG OTEL_JAVA_AGENT_URL="https://central.sonatype.com/repository/maven-snapshots/io/opentelemetry/javaagent/opentelemetry-javaagent/${OTEL_JAVA_AGENT_VERSION}-SNAPSHOT/${OTEL_JAVA_AGENT_FILENAME}"
 
-RUN apk add --no-cache ca-certificates curl
 WORKDIR /out
 
 # Download with BuildKit cache to speed rebuilds
@@ -168,8 +177,9 @@ RUN --mount=type=cache,id=otel-deps,target=/cache,sharing=locked \
 #-----------------------  RUNTIME STAGE -----------------------
 # Use a minimal distroless base — the jlink JRE is self-contained
 FROM  ${IMAGE_RUNTIME} AS runner
-ARG RUNTIME_USER=nonroot
-ARG RUNTIME_GROUP=nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+ARG RUNTIME_USER=65532
+ARG RUNTIME_GROUP=65532
 #ARG RUNTIME_USER=1001
 #ARG RUNTIME_GROUP=1001
 ENV RUNTIME_USER=${RUNTIME_USER}

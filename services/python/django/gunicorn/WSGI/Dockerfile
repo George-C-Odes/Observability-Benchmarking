@@ -5,6 +5,8 @@ ARG VENV_PATH=/opt/venv
 
 # ------------ BUILD STAGE -----------------------
 FROM python:${PYTHON_VERSION}-${BASE_BUILDER} AS builder
+# Fail a RUN pipeline when any command in it fails, not only the last one.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG VENV_PATH
 
@@ -36,10 +38,10 @@ COPY --link gunicorn/common/ /build/django-common/
 # Build trusted repository source offline using only the verified build tools.
 # The build-tool virtualenv and wheel artifacts never enter the runtime image.
 RUN --network=none /opt/build-venv/bin/python -m pip wheel \
-      --no-deps --no-build-isolation --no-index --only-binary :all: \
+      --no-cache-dir --no-deps --no-build-isolation --no-index --only-binary :all: \
       --wheel-dir /build/wheels /build/django-common && \
     sha256sum /build/wheels/*.whl | awk '{print $2 " --hash=sha256:" $1}' > /build/common-wheel.txt && \
-    pip install --require-hashes --only-binary :all: --no-compile --no-deps --no-index \
+    pip install --no-cache-dir --require-hashes --only-binary :all: --no-compile --no-deps --no-index \
       -r /build/common-wheel.txt && \
     pip check && \
     rm -rf ${VENV_PATH}/lib/python*/site-packages/pip* && \
@@ -68,8 +70,8 @@ COPY --link gunicorn/WSGI/manage.py /build/django-platform/manage.py
 COPY --link gunicorn/ /build/services/python/django/gunicorn/
 
 # Run shared unit tests — fail the build if any test breaks.
-RUN cd /build/django-platform && \
-    GITHUB_WORKSPACE=/build \
+WORKDIR /build/django-platform
+RUN GITHUB_WORKSPACE=/build \
     OTEL_SDK_DISABLED=true \
     python manage.py test obbench_django_common.tests --verbosity=2
 
@@ -104,7 +106,8 @@ COPY --from=builder /build/django-platform/manage.py /app/manage.py
 # Byte-compile all .py files for faster startup
 RUN python -m compileall -q /app
 
-USER nonroot:nonroot
+# The nonroot account created above, by number so a runtime can verify it is not root.
+USER 65532:65532
 
 EXPOSE 8080
 

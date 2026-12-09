@@ -1,0 +1,17 @@
+# Hadolint policy for every tracked Dockerfile. CI runs it in
+# .github/workflows/hadolint.yml; editors and local runs find it at the root.
+# scripts/ci/dockerfile-policy.test.mjs pins this file: change both together.
+
+# Any finding fails, style included. Fix it, or add a scoped inline pragma
+# whose comment line above says why: `# hadolint ignore=<rule>`.
+failure-threshold: style
+
+# No repository-wide exclusions: every rule applies to every Dockerfile.
+ignored: []
+
+# DL3026: FROM may name only these registries. Hadolint skips images held in
+# build arguments; the policy test resolves those defaults and checks them too.
+trustedRegistries:
+  - docker.io
+  - gcr.io
+  - container-registry-frankfurt.oracle.com

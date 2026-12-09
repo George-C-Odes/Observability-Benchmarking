@@ -56,7 +56,11 @@ jobs:
       # rewrites tracked files, so grant that one UID write access to the
       # checkout and report directory through ACLs. Modes for other users and
       # ownership stay unchanged, so later runner Git calls pass the ownership check.
+      # mkdir without -p refuses any existing path, including a committed
+      # symlink, so the report directory cannot point outside the workspace.
+      # Later steps that read it run only after this step succeeds.
       - name: Prepare Semgrep workspace
+        id: prepare
         if: env.SEMGREP_ENABLED == 'true'
         run: |
           scanner_uid="$(sed -nE 's/^USER ([0-9]+):[0-9]+$/\1/p' .github/actions/semgrep/Dockerfile)"
@@ -64,7 +68,7 @@ jobs:
             echo '::error file=.github/actions/semgrep/Dockerfile::Expected a numeric non-root USER uid:gid.'
             exit 1
           fi
-          install -d -m 0755 semgrep-results
+          mkdir -m 0755 semgrep-results
           setfacl -R -m "u:${scanner_uid}:rwX" .
 
       # PRs report only new findings; push, merge-queue, manual and scheduled
@@ -82,7 +86,7 @@ jobs:
 
       # Keep evidence after findings or scanner errors without masking failure.
       - name: Retain Semgrep report
-        if: always() && !cancelled() && env.SEMGREP_ENABLED == 'true'
+        if: always() && !cancelled() && env.SEMGREP_ENABLED == 'true' && steps.prepare.outcome == 'success'
         uses: ./.github/actions/upload-artifact
         with:
           name: semgrep-results
@@ -93,7 +97,7 @@ jobs:
       - name: Upload Semgrep to Code Scanning
         if: >-
           always() && !cancelled() &&
-          env.SEMGREP_ENABLED == 'true' &&
+          env.SEMGREP_ENABLED == 'true' && steps.prepare.outcome == 'success' &&
           hashFiles('semgrep-results/semgrep.sarif') != ''
         uses: ./.github/actions/codeql-action
         with:

@@ -23,7 +23,7 @@ ARG BUILD_GID=1000
 
 RUN set -eux; \
     if ! getent group "${BUILD_GID}" >/dev/null; then groupadd -g "${BUILD_GID}" maven; fi; \
-    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
+    if ! getent passwd "${BUILD_UID}" >/dev/null; then useradd -l -u "${BUILD_UID}" -g "${BUILD_GID}" -m -d /home/maven -s /bin/sh maven; fi; \
     mkdir -p /home/maven /workspace; \
     chown -R "${BUILD_UID}:${BUILD_GID}" /home/maven /workspace
 
@@ -77,7 +77,11 @@ RUN set -eux; \
       --output /workspace/out/jre
 
 # ------------ OTEL/PROFILING DEPS STAGE -----------------------
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS otel_deps
+# Same image as the build stage: it already ships curl, so nothing is installed
+# here and the stage adds no image to pull or pin.
+FROM maven:${MAVEN_RELEASE}-${DISTRIBUTION}-${JAVA_RELEASE}-${BASE_BUILDER} AS otel_deps
+# Fail a RUN pipeline when any command in it fails, not only the last one.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG OTEL_PYROSCOPE_VERSION=2.1.4
 ARG OTEL_JAVA_AGENT_VERSION=2.34.0
@@ -88,7 +92,6 @@ ARG OTEL_JAVA_AGENT_SHA256=da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a86
 ARG OTEL_JAVA_AGENT_FILENAME=opentelemetry-javaagent.jar
 ARG OTEL_JAVA_AGENT_URL="https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_JAVA_AGENT_VERSION}/${OTEL_JAVA_AGENT_FILENAME}"
 
-RUN apk add --no-cache ca-certificates curl
 WORKDIR /out
 
 RUN --mount=type=cache,id=otel-deps,target=/cache,sharing=locked \
@@ -130,8 +133,9 @@ RUN --mount=type=cache,id=otel-deps,target=/cache,sharing=locked \
 #-----------------------  RUNTIME STAGE -----------------------
 # Use a minimal distroless base -- the jlink JRE is self-contained
 FROM  ${IMAGE_RUNTIME} AS runner
-ARG RUNTIME_USER=nonroot
-ARG RUNTIME_GROUP=nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+ARG RUNTIME_USER=65532
+ARG RUNTIME_GROUP=65532
 ENV RUNTIME_USER=${RUNTIME_USER}
 ENV RUNTIME_GROUP=${RUNTIME_GROUP}
 ARG JAVA_ARGS="--sun-misc-unsafe-memory-access=allow"

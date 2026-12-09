@@ -291,8 +291,8 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
   is excluded because image healthchecks are not required for this benchmark lab; existing optional
   healthchecks remain in place. `CKV_DOCKER_7` is excluded because Checkov checks literal
   `FROM ${IMAGE_*}` text without resolving versioned argument defaults.
-- `scripts/ci/dockerfile-policy.test.mjs` enforces image versioning instead: it discovers Dockerfiles under
-  `services`, `utils`, and `.github/actions`, resolves image arguments, and rejects missing versions,
+- `scripts/ci/dockerfile-policy.test.mjs` enforces image versioning instead: it checks the Dockerfiles the
+  Hadolint workflow lists (its `git ls-files` pathspec, plus untracked files locally), resolves image arguments, and rejects missing versions,
   `latest`, unresolved arguments, and malformed digests. Workflow Quality runs this test on every PR
   and merge queue. Reassess the exclusions if deployment requirements or Checkov's argument handling change.
 - `.github/checkov.yml` excludes generated dependency/build directories while keeping source Dockerfiles
@@ -304,6 +304,57 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
 
 Review findings in the scan log, artifacts, or Security tab. A passing workflow requires completion of
 both framework jobs; configure both checks as required in branch protection if they should block merges.
+
+### Hadolint Dockerfile Linting
+
+The workflow (`.github/workflows/hadolint.yml`) lints every tracked Dockerfile (`Dockerfile`, `Dockerfile.*`
+and `*.Dockerfile`, found with `git ls-files`) on pull requests, merge queues, pushes to `main`, and manual
+dispatch. Hadolint checks Dockerfile instructions and, through its embedded ShellCheck, the shell in `RUN`
+instructions; Checkov covers container security policy. The workflow has no path filter, so a new image is
+linted without a workflow change.
+
+- A local Docker action pins the `hadolint/hadolint` Debian image by digest; Renovate updates the version and
+  digest together. It runs as UID/GID 65532 with a temporary home. The job grants that UID write access to
+  the report directory alone through an ACL; source files keep their checkout permissions.
+- The entrypoint (`.github/actions/hadolint/lint.sh`) rejects absolute, parent-relative, option-like, missing
+  and linked paths, and an empty or truncated file list, before the linter runs. It lints all files in one run
+  that writes SARIF, then prints the same findings readably for the log.
+- `.hadolint.yaml` at the repository root sets `failure-threshold: style`: every finding fails the check, as do
+  parse errors and a missing report. Editors and local Hadolint runs read the same file.
+- The configuration has no repository-wide exclusions. An exception is an inline `# hadolint ignore=<rule>`
+  pragma on the line above one instruction, with a comment line above it that gives the reason. The only
+  ones are `DL3018` on wrk2's two `apk add` instructions: wrk2 compiles from source against Alpine packages,
+  and Alpine keeps only the newest build of each package, so exact versions would break rebuilds.
+  `scripts/ci/dockerfile-policy.test.mjs` rejects unexplained, file-wide or centrally duplicated pragmas and
+  pins the configuration keys, threshold and empty exclusion list.
+- Downloads use the `curl` that the stage's image already ships, so nothing is installed, and `sha256sum -c`
+  checks the bytes against a reviewed pin before use. The Java agent stage reuses the build stage's Maven
+  image. `ADD` is not used: Checkov's `CKV_DOCKER_4` rejects it.
+- Every `USER` is numeric (`UID` or `UID:GID`), so a runtime such as Kubernetes `runAsNonRoot` can verify it.
+  Hadolint's `DL3066` cannot see a `USER` held in a variable, so the policy test resolves each one through
+  `ARG` and `ENV` as Docker does.
+- `trustedRegistries` in `.hadolint.yaml` is the registry allowlist for base images. Hadolint's `DL3026` skips
+  images held in build arguments, so the policy test resolves those defaults and checks them against the same list.
+- The job creates `hadolint-results` with `mkdir` (no `-p`), so a committed symlink at that path fails the job,
+  and retention and upload run only after that step succeeds. `lint.sh` also rejects any path that passes through
+  a symbolic link.
+- The SARIF report is retained in the `hadolint-results` artifact for 14 days, including after a failure, and
+  uploads to GitHub Code Scanning under the `hadolint` category. Fork and Dependabot PRs still lint and retain
+  the artifact, but skip that upload because their tokens cannot write security events.
+
+Run the same linter, configuration and file list locally from the repository root:
+
+```bash
+docker build -t obbench-hadolint .github/actions/hadolint
+git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' \
+  | xargs -0 docker run --rm --network none -v "$PWD:/github/workspace:ro" -w /github/workspace \
+      --entrypoint hadolint obbench-hadolint --config .hadolint.yaml --
+```
+
+The local run prints findings and exits non-zero on any of them. It runs without a network, so nothing in the
+mounted checkout, such as `.git/config`, can leave the machine. It mounts the checkout read-only and writes no
+SARIF report, so the linter's UID 65532 needs no write access to the host checkout. That keeps it working with
+rootful and rootless Docker and Docker Desktop alike.
 
 ### Semgrep Static Analysis
 

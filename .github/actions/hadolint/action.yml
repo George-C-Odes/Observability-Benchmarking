@@ -1,0 +1,23 @@
+name: Hadolint
+description: Lint a list of Dockerfiles with a pinned Hadolint and write one SARIF report, without exporting output into the job environment.
+
+inputs:
+  config:
+    description: Hadolint configuration file, relative to the workspace.
+    required: true
+  dockerfiles:
+    description: NUL-separated list of workspace-relative Dockerfile paths, as written by git ls-files -z.
+    required: true
+  sarif-output:
+    description: SARIF report path, relative to the workspace.
+    required: true
+
+runs:
+  using: docker
+  # Docker actions pass each argument separately, so the Dockerfile list
+  # travels as a file. The entrypoint validates the paths before linting.
+  image: Dockerfile
+  args:
+    - ${{ inputs.config }}
+    - ${{ inputs.dockerfiles }}
+    - ${{ inputs.sarif-output }}
