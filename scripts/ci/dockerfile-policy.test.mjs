@@ -94,10 +94,10 @@ function assertVersionedDefaults(source) {
   for (const { text: line } of instructions(source)) {
     const arg = /^ARG\s+(.+)$/i.exec(line);
     if (global && arg) {
-      // Docker expands each default against the arguments declared before the instruction.
-      const resolved = assignments(arg[1]).filter(([, value]) => value !== undefined)
-        .map(([key, value]) => [key, resolveImage(value, defaults)]);
-      for (const [key, value] of resolved) defaults.set(key, value);
+      // Docker stores each ARG assignment before expanding the next, even within one instruction.
+      for (const [key, value] of assignments(arg[1])) {
+        if (value !== undefined) defaults.set(key, resolveImage(value, defaults));
+      }
     }
     const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
     if (!from) continue;
@@ -149,11 +149,15 @@ function pragmaViolations(source, centralIgnores) {
 }
 
 // Hadolint's DL3066 cannot see a USER held in a variable. Resolve each USER the
-// way Docker does: ENV wins over ARG, a stage ARG without a default inherits the
-// global one, a stage built FROM an earlier stage inherits its ENV, and every
-// value in one ARG or ENV instruction expands against the variables set before
-// that instruction. Require a numeric UID[:GID] so a runtime can verify that it
-// is not root; the final stage must set one, and not UID 0.
+// way BuildKit's Dockerfile frontend does (checked against dockerfile:1.29):
+// - ENV wins over ARG.
+// - ARG assignments apply in order, even within one instruction; a stage ARG
+//   without a default takes the global value.
+// - All values of one ENV instruction expand against the variables set before it.
+// - A stage built FROM an earlier stage, named literally or through a global
+//   ARG, inherits that stage's ARG and ENV values; other stages start empty.
+// Require a numeric UID[:GID] so a runtime can verify that it is not root; the
+// final stage must set one, and not UID 0.
 function expand(value, stage) {
   return value.replace(/\$\{([A-Za-z0-9_]+)}|\$([A-Za-z0-9_]+)/g, (_, braced, plain) => {
     const key = braced ?? plain;
@@ -163,24 +167,25 @@ function expand(value, stage) {
 
 function userViolations(source) {
   const globals = { args: new Map(), env: new Map() };
-  const stageEnvs = new Map();
+  const stages = new Map();
   let stage;
   let finalUser;
   const violations = [];
   for (const { line, text } of instructions(source)) {
     const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(text);
     if (from) {
-      stage = { args: new Map(), env: new Map(stageEnvs.get(from[1].toLowerCase()) ?? []) };
-      if (from[2]) stageEnvs.set(from[2].toLowerCase(), stage.env);
+      const parent = stages.get(expand(from[1], globals).toLowerCase());
+      stage = { args: new Map(parent?.args ?? []), env: new Map(parent?.env ?? []) };
+      if (from[2]) stages.set(from[2].toLowerCase(), stage);
       finalUser = undefined;
       continue;
     }
     const arg = /^ARG\s+(.+)$/i.exec(text);
     if (arg) {
       const scope = stage ?? globals;
-      const resolved = assignments(arg[1]).map(([key, value]) =>
-        [key, value === undefined ? (stage ? globals.args.get(key) : undefined) : expand(value, scope)]);
-      for (const [key, value] of resolved) scope.args.set(key, value);
+      for (const [key, value] of assignments(arg[1])) {
+        scope.args.set(key, value === undefined ? (stage ? globals.args.get(key) : undefined) : expand(value, scope));
+      }
       continue;
     }
     const env = /^ENV\s+(.+)$/i.exec(text);
@@ -238,6 +243,9 @@ test('image arguments capture defaults at declaration before later reassignments
   assert.throws(() => assertVersionedDefaults('ARG TAG=3.21\nARG X=1 \\\n  TAG=latest\nFROM alpine:${TAG}'), /Mutable latest image/);
   assert.throws(() => assertVersionedDefaults('ARG TAG=3.21 \\\n  # comment\n  BASE=alpine:latest\nFROM ${BASE}'), /Mutable latest image/);
   assertVersionedDefaults('ARG TAG=3.21 BASE=alpine:3.20\nFROM ${BASE}');
+  // Assignments in one ARG apply in order: BASE sees the TAG set before it.
+  assert.throws(() => assertVersionedDefaults('ARG TAG=3.25\nARG TAG=latest BASE=alpine:${TAG}\nFROM ${BASE}'), /Mutable latest image: alpine:latest/);
+  assert.deepEqual(assertVersionedDefaults('ARG STAGE=build\nFROM alpine:3.21 AS build\nFROM ${STAGE}'), ['alpine:3.21']);
 });
 
 test('indented instructions validate every stage and resolve versioned arguments', () => {
@@ -324,6 +332,10 @@ test('every USER is a numeric UID, through build arguments and ENV, and the fina
     'FROM a\nENV U=1 \\\n  # note\n  G=2\nUSER ${U}:${G}\n',
     'FROM a\nUSER \\\n  65532\n',
     'FROM a\nENV U=0\nENV U=65532 OTHER=$U\nUSER $U\n',
+    'FROM a\nARG U=0\nARG U=65532 V=$U\nUSER $V\n',
+    'FROM a AS base\nARG U=65532\nFROM base\nUSER $U\n',
+    'ARG BASE=base\nFROM a AS base\nENV U=65532\nFROM ${BASE}\nUSER $U\n',
+    'ARG BASE=base\nFROM a AS base\nARG U=65532\nFROM $BASE AS final\nUSER ${U}:${U}\n',
   ]) assert.deepEqual(userViolations(accepted), [], accepted);
   for (const rejected of [
     'FROM a\nUSER nonroot\n', 'FROM a\nUSER 10:nonroot\n', 'FROM a\nARG U=nonroot\nUSER ${U}\n',
@@ -334,6 +346,9 @@ test('every USER is a numeric UID, through build arguments and ENV, and the fina
     'FROM a\nARG U=65532\nENV OTHER=x \\\n    U=0\nUSER $U\n',
     'FROM a\nARG U=0\nENV U=65532 RUN_AS=$U\nUSER $RUN_AS\n',
     'FROM a\nUSER \\\n  0\n', 'FROM a\nARG U=10 \\\n  U=app\nUSER ${U}\n',
+    'FROM a\nARG U=65532\nARG U=0 V=$U\nUSER $V\n', 'ARG U=65532\nARG U=0 V=$U\nFROM a\nARG V\nUSER $V\n',
+    'FROM a AS base\nARG U=65532\nFROM other\nUSER $U\n', 'FROM a AS base\nARG U=app\nFROM base\nUSER $U\n',
+    'ARG BASE=base\nFROM a AS base\nENV U=app\nFROM ${BASE}\nARG U=10\nUSER $U\n',
   ]) assert.notDeepEqual(userViolations(rejected), [], rejected);
   assert.throws(() => userViolations('# escape=`\nFROM a\nUSER 1\n'), /escape parser directive/);
 });
