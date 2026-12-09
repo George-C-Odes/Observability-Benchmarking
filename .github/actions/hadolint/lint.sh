@@ -22,9 +22,33 @@ is_workspace_relative() {
   esac
 }
 
+# Succeeds when no component of a relative path is a symbolic link, so no
+# read, removal or report write can be redirected outside the workspace. A
+# path that does not exist yet has no link to follow.
+is_unlinked() {
+  local rest=$1 prefix=''
+  while [[ -n $rest ]]; do
+    prefix+=${rest%%/*}
+    if [[ -n $prefix && -L $prefix ]]; then
+      return 1
+    fi
+    if [[ $rest != */* ]]; then
+      return 0
+    fi
+    rest=${rest#*/}
+    prefix+=/
+  done
+  return 0
+}
+
+# Validate every path before any I/O, including the report's parent directories.
 for path in "$config" "$list" "$sarif"; do
   if ! is_workspace_relative "$path"; then
     echo "::error::Expected a workspace-relative path: $path" >&2
+    exit 2
+  fi
+  if ! is_unlinked "$path"; then
+    echo "::error::Path must not pass through a symbolic link: $path" >&2
     exit 2
   fi
 done
@@ -41,6 +65,10 @@ dockerfiles=()
 while IFS= read -r -d '' dockerfile; do
   if ! is_workspace_relative "$dockerfile"; then
     echo "::error::Expected a workspace-relative Dockerfile path: $dockerfile" >&2
+    exit 2
+  fi
+  if ! is_unlinked "$dockerfile"; then
+    echo "::error::Dockerfile path must not pass through a symbolic link: $dockerfile" >&2
     exit 2
   fi
   if [[ ! -f $dockerfile || -L $dockerfile ]]; then

@@ -291,8 +291,8 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
   is excluded because image healthchecks are not required for this benchmark lab; existing optional
   healthchecks remain in place. `CKV_DOCKER_7` is excluded because Checkov checks literal
   `FROM ${IMAGE_*}` text without resolving versioned argument defaults.
-- `scripts/ci/dockerfile-policy.test.mjs` enforces image versioning instead: it discovers Dockerfiles under
-  `services`, `utils`, and `.github/actions`, resolves image arguments, and rejects missing versions,
+- `scripts/ci/dockerfile-policy.test.mjs` enforces image versioning instead: it checks the Dockerfiles the
+  Hadolint workflow lists (its `git ls-files` pathspec, plus untracked files locally), resolves image arguments, and rejects missing versions,
   `latest`, unresolved arguments, and malformed digests. Workflow Quality runs this test on every PR
   and merge queue. Reassess the exclusions if deployment requirements or Checkov's argument handling change.
 - `.github/checkov.yml` excludes generated dependency/build directories while keeping source Dockerfiles
@@ -335,6 +335,9 @@ linted without a workflow change.
   `ARG` and `ENV` as Docker does.
 - `trustedRegistries` in `.hadolint.yaml` is the registry allowlist for base images. Hadolint's `DL3026` skips
   images held in build arguments, so the policy test resolves those defaults and checks them against the same list.
+- The job creates `hadolint-results` with `mkdir` (no `-p`), so a committed symlink at that path fails the job,
+  and retention and upload run only after that step succeeds. `lint.sh` also rejects any path that passes through
+  a symbolic link.
 - The SARIF report is retained in the `hadolint-results` artifact for 14 days, including after a failure, and
   uploads to GitHub Code Scanning under the `hadolint` category. Fork and Dependabot PRs still lint and retain
   the artifact, but skip that upload because their tokens cannot write security events.
@@ -344,11 +347,12 @@ Run the same linter, configuration and file list locally from the repository roo
 ```bash
 docker build -t obbench-hadolint .github/actions/hadolint
 git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' \
-  | xargs -0 docker run --rm -v "$PWD:/github/workspace:ro" -w /github/workspace \
+  | xargs -0 docker run --rm --network none -v "$PWD:/github/workspace:ro" -w /github/workspace \
       --entrypoint hadolint obbench-hadolint --config .hadolint.yaml --
 ```
 
-The local run prints findings and exits non-zero on any of them. It mounts the checkout read-only and writes no
+The local run prints findings and exits non-zero on any of them. It runs without a network, so nothing in the
+mounted checkout, such as `.git/config`, can leave the machine. It mounts the checkout read-only and writes no
 SARIF report, so the linter's UID 65532 needs no write access to the host checkout. That keeps it working with
 rootful and rootless Docker and Docker Desktop alike.
 

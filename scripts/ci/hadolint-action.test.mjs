@@ -176,3 +176,33 @@ test('linked Dockerfiles and configuration are rejected', { skip }, (t) => {
     assert.deepEqual(result.calls, [], linked);
   }
 });
+
+test('paths through a linked directory are rejected before any read or write', { skip }, (t) => {
+  const cases = [
+    ['report directory', ['.hadolint.yaml', 'results/dockerfiles.list', 'linked/hadolint.sarif']],
+    ['nested report directory', ['.hadolint.yaml', 'results/dockerfiles.list', 'results/linked/hadolint.sarif']],
+    ['list directory', ['.hadolint.yaml', 'linked/dockerfiles.list', 'results/hadolint.sarif']],
+    ['configuration directory', ['linked/.hadolint.yaml', 'results/dockerfiles.list', 'results/hadolint.sarif']],
+    ['Dockerfile directory', undefined, 'linked/Dockerfile\0'],
+  ];
+  for (const [label, args, list] of cases) {
+    const root = workspace(t, ['Dockerfile']);
+    const outside = temporaryDirectory(t, 'hadolint-outside-');
+    writeFileSync(join(outside, 'hadolint.sarif'), 'outside report');
+    writeFileSync(join(outside, 'dockerfiles.list'), 'Dockerfile\0');
+    writeFileSync(join(outside, '.hadolint.yaml'), 'failure-threshold: style\n');
+    writeFileSync(join(outside, 'Dockerfile'), 'FROM scratch\n');
+    try {
+      symlinkSync(outside, join(root, label.startsWith('nested') ? 'results/linked' : 'linked'), 'dir');
+    } catch {
+      t.diagnostic('Directory links are unavailable on this platform');
+      return;
+    }
+    if (list) writeList(root, list);
+    const result = run(root, {}, args);
+    assert.equal(result.status, 2, label);
+    assert.match(result.stderr, /must not pass through a symbolic link/, label);
+    assert.deepEqual(result.calls, [], label);
+    assert.equal(readFileSync(join(outside, 'hadolint.sarif'), 'utf8'), 'outside report', label);
+  }
+});

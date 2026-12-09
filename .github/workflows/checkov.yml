@@ -40,9 +40,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # mkdir without -p refuses any existing path, including a committed
+      # symlink, so the report directory cannot point outside the workspace.
+      # Later steps that read it run only after this step succeeds.
       - name: Prepare Checkov report directory
+        id: prepare
         # The scanner's fixed non-root UID differs from the hosted runner UID.
-        run: install -d -m 0777 checkov-results
+        run: mkdir -m 0777 checkov-results
 
       # Scan source configuration only; no application builds or API key needed.
       # Compose is not a supported Checkov framework.
@@ -57,7 +61,7 @@ jobs:
 
       # Keep evidence after findings or scanner errors without masking failure.
       - name: Retain Checkov report
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
         uses: ./.github/actions/upload-artifact
         with:
           name: checkov-${{ matrix.framework }}
@@ -69,7 +73,7 @@ jobs:
       # and artifact retention still run, and findings still fail the check.
       - name: Upload Checkov to Code Scanning
         if: >-
-          always() && !cancelled() &&
+          always() && !cancelled() && steps.prepare.outcome == 'success' &&
           github.actor != 'dependabot[bot]' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
           hashFiles('checkov-results/results_sarif.sarif') != ''

@@ -1,20 +1,68 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
-const generatedDirectories = new Set(['node_modules', 'vendor', 'target', 'build', 'dist', '.next', '.venv', 'venv', '_site', 'apm_modules']);
 
-function* dockerfiles(directory) {
-  for (const entry of readdirSync(new URL(`../../${directory}`, import.meta.url), { withFileTypes: true })) {
-    const file = `${directory}/${entry.name}`;
-    if (entry.isDirectory() && !generatedDirectories.has(entry.name)) yield* dockerfiles(file);
-    else if (entry.isFile() && /^(?:Dockerfile(?:\..+)?|.+\.Dockerfile)$/.test(entry.name)) yield file;
-  }
+// The inventory Hadolint lints in CI: the workflow's own git pathspec. Untracked
+// files that are not ignored are added, so a new Dockerfile is checked locally
+// before it is committed.
+function hadolintPathspecs() {
+  const pathspec = /git ls-files -z -- ((?:'[^'\n]+' ?)+)/.exec(read('.github/workflows/hadolint.yml'))?.[1];
+  assert.ok(pathspec, 'Hadolint workflow pathspec');
+  return [...pathspec.matchAll(/'([^']+)'/g)].map((match) => match[1]);
 }
 
-const files = ['services', 'utils', '.github/actions'].flatMap((directory) => [...dockerfiles(directory)]);
+function gitFiles(...options) {
+  const result = spawnSync('git', ['ls-files', '-z', ...options, '--', ...hadolintPathspecs()], {
+    cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.split('\0').filter(Boolean);
+}
+
+const tracked = gitFiles();
+const files = [...new Set([...tracked, ...gitFiles('--others', '--exclude-standard')])]
+  .filter((file) => existsSync(new URL(`../../${file}`, import.meta.url)));
+
+// Docker's logical instructions: a trailing backslash continues the line, and
+// blank or comment lines inside a continuation are dropped. Each entry keeps the
+// line where its instruction starts. A changed escape character is rejected
+// rather than misread.
+function instructions(source) {
+  const lines = source.split(/\r?\n/);
+  assert.ok(!lines.some((line) => /^#\s*escape\s*=/i.test(line)), 'The escape parser directive is not supported');
+  const result = [];
+  let current;
+  lines.forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) return;
+    const continued = line.endsWith('\\');
+    const text = continued ? line.slice(0, -1) : line;
+    if (current) current.text += ` ${text}`;
+    else current = { line: index + 1, text };
+    if (!continued) {
+      result.push(current);
+      current = undefined;
+    }
+  });
+  if (current) result.push(current);
+  return result;
+}
+
+const unquote = (value) => value.replace(/^"(.*)"$|^'(.*)'$/, (_, double, single) => double ?? single);
+
+// `NAME` or `NAME=value` pairs of an ARG or ENV instruction; ENV's legacy
+// `ENV NAME value` form takes the rest of the line as the value.
+function assignments(rest, { legacy = false } = {}) {
+  const legacyForm = legacy ? /^([A-Za-z_][A-Za-z0-9_]*)\s+(?![^\s=]*=)(.*)$/.exec(rest) : null;
+  if (legacyForm) return [[legacyForm[1], legacyForm[2]]];
+  return [...rest.matchAll(/([A-Za-z_][A-Za-z0-9_]*)(?:=("[^"]*"|'[^']*'|\S*))?/g)]
+    .map((match) => [match[1], match[2] === undefined ? undefined : unquote(match[2])]);
+}
 
 function resolveImage(image, defaults) {
   for (let depth = 0; depth < 8 && image.includes('$'); depth += 1) {
@@ -43,11 +91,14 @@ function assertVersionedDefaults(source) {
   const stages = new Set();
   const images = [];
   let global = true;
-  for (const rawLine of source.split(/\r?\n/)) {
-    const line = rawLine.trimStart();
-    const arg = /^ARG\s+([A-Z0-9_]+)=(\S+)/i.exec(line);
-    // Docker expands each default against the arguments declared before it.
-    if (global && arg) defaults.set(arg[1], resolveImage(arg[2].replace(/^["']|["']$/g, ''), defaults));
+  for (const { text: line } of instructions(source)) {
+    const arg = /^ARG\s+(.+)$/i.exec(line);
+    if (global && arg) {
+      // Docker expands each default against the arguments declared before the instruction.
+      const resolved = assignments(arg[1]).filter(([, value]) => value !== undefined)
+        .map(([key, value]) => [key, resolveImage(value, defaults)]);
+      for (const [key, value] of resolved) defaults.set(key, value);
+    }
     const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
     if (!from) continue;
     global = false;
@@ -99,11 +150,10 @@ function pragmaViolations(source, centralIgnores) {
 
 // Hadolint's DL3066 cannot see a USER held in a variable. Resolve each USER the
 // way Docker does: ENV wins over ARG, a stage ARG without a default inherits the
-// global one, and a stage built FROM an earlier stage inherits its ENV. Require
-// a numeric UID[:GID] so a runtime can verify that it is not root; the final
-// stage must set one, and not UID 0.
-const unquote = (value) => value.replace(/^"(.*)"$|^'(.*)'$/, (_, double, single) => double ?? single);
-
+// global one, a stage built FROM an earlier stage inherits its ENV, and every
+// value in one ARG or ENV instruction expands against the variables set before
+// that instruction. Require a numeric UID[:GID] so a runtime can verify that it
+// is not root; the final stage must set one, and not UID 0.
 function expand(value, stage) {
   return value.replace(/\$\{([A-Za-z0-9_]+)}|\$([A-Za-z0-9_]+)/g, (_, braced, plain) => {
     const key = braced ?? plain;
@@ -111,46 +161,40 @@ function expand(value, stage) {
   });
 }
 
-function envPairs(rest) {
-  const pairs = [...rest.matchAll(/([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)].map((match) => [match[1], match[2]]);
-  if (pairs.length > 0) return pairs;
-  const legacy = /^([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$/.exec(rest);
-  return legacy ? [[legacy[1], legacy[2]]] : [];
-}
-
 function userViolations(source) {
-  const globals = new Map();
+  const globals = { args: new Map(), env: new Map() };
   const stageEnvs = new Map();
   let stage;
   let finalUser;
   const violations = [];
-  source.split(/\r?\n/).forEach((rawLine, index) => {
-    const line = rawLine.trim();
-    const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
+  for (const { line, text } of instructions(source)) {
+    const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(text);
     if (from) {
       stage = { args: new Map(), env: new Map(stageEnvs.get(from[1].toLowerCase()) ?? []) };
       if (from[2]) stageEnvs.set(from[2].toLowerCase(), stage.env);
       finalUser = undefined;
-      return;
+      continue;
     }
-    const arg = /^ARG\s+([A-Za-z0-9_]+)(?:=(\S+))?/i.exec(line);
+    const arg = /^ARG\s+(.+)$/i.exec(text);
     if (arg) {
-      const value = arg[2] === undefined ? undefined : unquote(arg[2]);
-      if (stage) stage.args.set(arg[1], value === undefined ? globals.get(arg[1]) : expand(value, stage));
-      else globals.set(arg[1], value);
-      return;
+      const scope = stage ?? globals;
+      const resolved = assignments(arg[1]).map(([key, value]) =>
+        [key, value === undefined ? (stage ? globals.args.get(key) : undefined) : expand(value, scope)]);
+      for (const [key, value] of resolved) scope.args.set(key, value);
+      continue;
     }
-    const env = /^ENV\s+(.+)$/i.exec(line);
+    const env = /^ENV\s+(.+)$/i.exec(text);
     if (env && stage) {
-      for (const [key, value] of envPairs(env[1])) stage.env.set(key, expand(unquote(value), stage));
-      return;
+      const resolved = assignments(env[1], { legacy: true }).map(([key, value]) => [key, expand(value ?? '', stage)]);
+      for (const [key, value] of resolved) stage.env.set(key, value);
+      continue;
     }
-    const user = /^USER\s+(\S+)/i.exec(line);
-    if (!user || !stage) return;
+    const user = /^USER\s+(\S+)/i.exec(text);
+    if (!user || !stage) continue;
     const resolved = expand(user[1], stage);
-    if (!/^\d+(?::\d+)?$/.test(resolved)) violations.push(`${index + 1}: USER ${user[1]} resolves to ${resolved}`);
+    if (!/^\d+(?::\d+)?$/.test(resolved)) violations.push(`${line}: USER ${user[1]} resolves to ${resolved}`);
     finalUser = resolved;
-  });
+  }
   if (finalUser === undefined) violations.push('final stage sets no USER');
   else if (/^0+(?::|$)/.test(finalUser)) violations.push(`final stage runs as root: ${finalUser}`);
   return violations;
@@ -159,6 +203,8 @@ function userViolations(source) {
 test('all Dockerfile image defaults remain versioned with image arguments resolved', () => {
   assert.ok(read('.github/workflows/workflow_quality.yml').includes('scripts/ci/dockerfile-policy.test.mjs'));
   assert.ok(files.length > 0);
+  for (const file of ['.github/actions/hadolint/Dockerfile', 'utils/wrk2/Dockerfile']) assert.ok(files.includes(file), file);
+  for (const file of tracked) assert.ok(files.includes(file), `${file}: every Dockerfile Hadolint lints is checked here`);
   for (const file of files) {
     assert.doesNotThrow(() => assertVersionedDefaults(read(file)), file);
   }
@@ -188,6 +234,10 @@ test('image arguments capture defaults at declaration before later reassignments
   ), /Mutable latest image: alpine:latest/);
   assertVersionedDefaults('ARG TAG=3.21\nARG BASE=alpine:${TAG}\nARG TAG=latest\nFROM ${BASE}');
   assertVersionedDefaults('ARG TAG=3.21\nARG TAG=${TAG}.1\nFROM alpine:${TAG}');
+  // Defaults on continuation lines and in multi-value ARG instructions count too.
+  assert.throws(() => assertVersionedDefaults('ARG TAG=3.21\nARG X=1 \\\n  TAG=latest\nFROM alpine:${TAG}'), /Mutable latest image/);
+  assert.throws(() => assertVersionedDefaults('ARG TAG=3.21 \\\n  # comment\n  BASE=alpine:latest\nFROM ${BASE}'), /Mutable latest image/);
+  assertVersionedDefaults('ARG TAG=3.21 BASE=alpine:3.20\nFROM ${BASE}');
 });
 
 test('indented instructions validate every stage and resolve versioned arguments', () => {
@@ -270,6 +320,10 @@ test('every USER is a numeric UID, through build arguments and ENV, and the fina
     'FROM a\nARG U=app\nENV U=65532\nUSER ${U}:65532\n',
     'FROM a\nARG U=65532\nENV RUNTIME_USER=${U} OTHER=x\nUSER ${RUNTIME_USER}\n',
     'FROM a AS base\nENV U 1000\nFROM base\nUSER $U\n',
+    'FROM a\nARG U=10 G=20\nUSER ${U}:${G}\n',
+    'FROM a\nENV U=1 \\\n  # note\n  G=2\nUSER ${U}:${G}\n',
+    'FROM a\nUSER \\\n  65532\n',
+    'FROM a\nENV U=0\nENV U=65532 OTHER=$U\nUSER $U\n',
   ]) assert.deepEqual(userViolations(accepted), [], accepted);
   for (const rejected of [
     'FROM a\nUSER nonroot\n', 'FROM a\nUSER 10:nonroot\n', 'FROM a\nARG U=nonroot\nUSER ${U}\n',
@@ -277,5 +331,9 @@ test('every USER is a numeric UID, through build arguments and ENV, and the fina
     'FROM a\nUSER 10\nFROM b\n', 'FROM a\nARG U=10\nFROM b\nUSER ${U}\n',
     'FROM a\nARG U=65532\nENV U=app\nUSER ${U}:65532\n', 'FROM a AS base\nENV U=app\nFROM base\nARG U=10\nUSER ${U}\n',
     'FROM a AS base\nENV U=10\nFROM other\nUSER ${U}\n',
+    'FROM a\nARG U=65532\nENV OTHER=x \\\n    U=0\nUSER $U\n',
+    'FROM a\nARG U=0\nENV U=65532 RUN_AS=$U\nUSER $RUN_AS\n',
+    'FROM a\nUSER \\\n  0\n', 'FROM a\nARG U=10 \\\n  U=app\nUSER ${U}\n',
   ]) assert.notDeepEqual(userViolations(rejected), [], rejected);
+  assert.throws(() => userViolations('# escape=`\nFROM a\nUSER 1\n'), /escape parser directive/);
 });
