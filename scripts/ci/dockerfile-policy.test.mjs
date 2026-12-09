@@ -73,20 +73,23 @@ const hadolint = parseYaml(read('.hadolint.yaml'));
 
 // Inline pragmas must stay scoped and explained: a comment line directly above
 // gives the reason, the next line is the instruction it covers, and no pragma
-// repeats a central exclusion or widens to the whole file.
+// repeats a central exclusion or widens to the whole file. Hadolint honours
+// indented pragmas and instructions in any case, so both are accepted. Other
+// spellings are rejected: Hadolint ignores some (`# Hadolint`), and the rest
+// keep one canonical form.
 function pragmaViolations(source, centralIgnores) {
   const lines = source.split(/\r?\n/);
   const violations = [];
   lines.forEach((line, index) => {
     if (!/^\s*#\s*hadolint\b/i.test(line)) return;
-    const pragma = /^# hadolint ignore=((?:DL|SC)\d{4}(?:,(?:DL|SC)\d{4})*)$/.exec(line);
+    const pragma = /^\s*# hadolint ignore=((?:DL|SC)\d{4}(?:,(?:DL|SC)\d{4})*)$/.exec(line);
     if (!pragma) {
       violations.push(`${index + 1}: unsupported pragma form`);
       return;
     }
     const reason = lines[index - 1] ?? '';
-    if (!/^#\s*\S/.test(reason) || /^\s*#\s*hadolint\b/i.test(reason)) violations.push(`${index + 1}: no reason above`);
-    if (!/^[A-Z]+\s/.test(lines[index + 1] ?? '')) violations.push(`${index + 1}: no instruction below`);
+    if (!/^\s*#\s*\S/.test(reason) || /^\s*#\s*hadolint\b/i.test(reason)) violations.push(`${index + 1}: no reason above`);
+    if (!/^\s*[a-z]+\s/i.test(lines[index + 1] ?? '')) violations.push(`${index + 1}: no instruction below`);
     for (const rule of pragma[1].split(',')) {
       if (centralIgnores.includes(rule)) violations.push(`${index + 1}: ${rule} is already excluded centrally`);
     }
@@ -172,11 +175,20 @@ test('inline Hadolint pragmas are explained, scoped to one instruction and not c
   const ok = '# Reason.\n# hadolint ignore=SC2086\nRUN echo $A\n';
   assert.deepEqual(pragmaViolations(ok, ['DL3018']), []);
   assert.deepEqual(pragmaViolations('# Reason.\n# hadolint ignore=SC2086,DL3003\nRUN cd x\n', []), []);
+  for (const accepted of [
+    '# Reason.\n# hadolint ignore=SC2086\nrun echo $A\n',
+    '  # Reason.\n  # hadolint ignore=SC2086\n  RUN echo $A\n',
+    '\t# Reason.\n\t# hadolint ignore=SC2086\n\trun echo $A\n',
+    '# Reason.\r\n# hadolint ignore=SC2086\r\nRUN echo $A\r\n',
+  ]) assert.deepEqual(pragmaViolations(accepted, ['DL3018']), [], accepted);
   for (const source of [
     'FROM a\n# hadolint ignore=SC2086\nRUN echo $A\n',
     '\n# hadolint ignore=SC2086\nRUN echo $A\n',
     '# hadolint ignore=SC2046\n# hadolint ignore=SC2086\nRUN echo $A\n',
     '# Reason.\n# hadolint ignore=SC2086\n\nRUN echo $A\n',
+    '  # Reason.\n  # hadolint ignore=SC2086\n  \n  RUN echo $A\n',
+    '  # Reason.\n  # hadolint ignore=SC2086\n  # Another comment.\n  run echo $A\n',
+    '  \n  # hadolint ignore=SC2086\n  RUN echo $A\n',
     '# Reason.\n# hadolint ignore=SC2086\n# Another comment.\nRUN echo $A\n',
     '# Reason.\n# hadolint ignore=DL3018\nRUN apk add curl\n',
     '# Reason.\n# hadolint ignore=SC2086,DL3018\nRUN apk add $A\n',

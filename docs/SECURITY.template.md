@@ -334,15 +334,18 @@ linted without a workflow change.
   uploads to GitHub Code Scanning under the `hadolint` category. Fork and Dependabot PRs still lint and retain
   the artifact, but skip that upload because their tokens cannot write security events.
 
-Run the same check locally from the repository root:
+Run the same linter, configuration and file list locally from the repository root:
 
 ```bash
 docker build -t obbench-hadolint .github/actions/hadolint
-mkdir -p hadolint-results
-git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' > hadolint-results/dockerfiles.list
-docker run --rm -v "$PWD:/github/workspace" -w /github/workspace obbench-hadolint \
-  .hadolint.yaml hadolint-results/dockerfiles.list hadolint-results/hadolint.sarif
+git ls-files -z -- ':(glob)**/Dockerfile' ':(glob)**/Dockerfile.*' ':(glob)**/*.Dockerfile' \
+  | xargs -0 docker run --rm -v "$PWD:/github/workspace:ro" -w /github/workspace \
+      --entrypoint hadolint obbench-hadolint --config .hadolint.yaml --
 ```
+
+The local run prints findings and exits non-zero on any of them. It mounts the checkout read-only and writes no
+SARIF report, so the linter's UID 65532 needs no write access to the host checkout. That keeps it working with
+rootful and rootless Docker and Docker Desktop alike.
 
 ### Semgrep Static Analysis
 

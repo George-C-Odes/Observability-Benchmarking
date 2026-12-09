@@ -123,6 +123,8 @@ test('invalid Dockerfile lists fail before the linter runs', { skip }, (t) => {
     ['services/..\0', /workspace-relative Dockerfile path/],
     ['..\0', /workspace-relative Dockerfile path/],
     ['--version\0', /workspace-relative Dockerfile path/],
+    ['\0', /workspace-relative Dockerfile path/],
+    ['Dockerfile\0\0', /workspace-relative Dockerfile path/],
     ['missing/Dockerfile\0', /missing or not a regular file/],
     ['services\0', /missing or not a regular file/],
   ]) {

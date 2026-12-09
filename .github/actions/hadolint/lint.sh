@@ -13,13 +13,20 @@ config=$1
 list=$2
 sarif=$3
 
-for path in "$config" "$list" "$sarif"; do
-  case "$path" in
-    '' | /* | -* | .. | ../* | */.. | */../*)
-      echo "::error::Expected a workspace-relative path: $path" >&2
-      exit 2
-      ;;
+# Succeeds for a non-empty path inside the workspace: not absolute, not
+# option-like, and without a parent-directory component.
+is_workspace_relative() {
+  case "$1" in
+    '' | /* | -* | .. | ../* | */.. | */../*) return 1 ;;
+    *) return 0 ;;
   esac
+}
+
+for path in "$config" "$list" "$sarif"; do
+  if ! is_workspace_relative "$path"; then
+    echo "::error::Expected a workspace-relative path: $path" >&2
+    exit 2
+  fi
 done
 if [[ ! -f $config || -L $config ]]; then
   echo "::error file=$config::Hadolint configuration is missing or not a regular file." >&2
@@ -32,12 +39,10 @@ fi
 
 dockerfiles=()
 while IFS= read -r -d '' dockerfile; do
-  case "$dockerfile" in
-    /* | -* | .. | ../* | */.. | */../*)
-      echo "::error::Expected a workspace-relative Dockerfile path: $dockerfile" >&2
-      exit 2
-      ;;
-  esac
+  if ! is_workspace_relative "$dockerfile"; then
+    echo "::error::Expected a workspace-relative Dockerfile path: $dockerfile" >&2
+    exit 2
+  fi
   if [[ ! -f $dockerfile || -L $dockerfile ]]; then
     echo "::error::Listed Dockerfile is missing or not a regular file: $dockerfile" >&2
     exit 2

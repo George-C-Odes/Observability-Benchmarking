@@ -188,6 +188,20 @@ test('Hadolint lints every tracked Dockerfile with a pinned non-root linter and 
   assert.match(upload, /hashFiles\('hadolint-results\/hadolint\.sarif'\) != ''/);
   assert.match(upload, /sarif_file: hadolint-results\/hadolint\.sarif\n +category: hadolint\n$/);
 
+  // The documented local run lints the workflow's file list with the action's
+  // image and configuration, and needs no write access to the host checkout:
+  // the image's fixed UID cannot write a bind mount on native Linux Docker.
+  const pathspec = /git ls-files -z -- ((?:'[^'\n]+' ?)+)/.exec(prepare)?.[1].trim();
+  assert.ok(pathspec, 'Hadolint workflow pathspec');
+  const docs = readFileSync(join(root, 'docs/SECURITY.template.md'), 'utf8').replaceAll('\r\n', '\n');
+  const local = docs.split('### Hadolint Dockerfile Linting\n')[1]?.split('\n### ')[0].split('```bash\n')[1]?.split('\n```')[0];
+  assert.ok(local, 'docs/SECURITY.template.md: local Hadolint commands');
+  assert.ok(local.includes(`git ls-files -z -- ${pathspec} \\\n`), 'Local run must lint the workflow file list');
+  assert.match(local, /^docker build -t obbench-hadolint \.github\/actions\/hadolint\n/);
+  assert.match(local, / -v "\$PWD:\/github\/workspace:ro" /);
+  assert.match(local, /--entrypoint hadolint obbench-hadolint --config \.hadolint\.yaml --$/);
+  assert.doesNotMatch(local, /mkdir|setfacl|chmod|chown|--user|--output|hadolint-results/);
+
   // The entrypoint runs in CI's shellcheck pass and its own behavior suite.
   const quality = workflow('workflow_quality');
   assert.match(quality, /run: shellcheck [^\n]*\.github\/actions\/hadolint\/lint\.sh/);
