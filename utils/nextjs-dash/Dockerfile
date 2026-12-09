@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-ARG IMAGE_DEPS=node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
-ARG IMAGE_RUNTIME=node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+ARG IMAGE_DEPS=node:26.15.0-alpine3.24
+ARG IMAGE_RUNTIME=node:26.15.0-alpine3.24
 ARG NPM_VERSION=12.2.3
-#ARG IMAGE_DEPS=node:26.14.0-bookworm-slim
-#ARG IMAGE_RUNTIME=node:26.14.0-bookworm-slim
+#ARG IMAGE_DEPS=node:26.15.0-bookworm-slim
+#ARG IMAGE_RUNTIME=node:26.15.0-bookworm-slim
 
 # ------------ DEPS STAGE -----------------------
 # Installs ALL dependencies (prod + dev) for build & test.
