@@ -80,7 +80,11 @@ RUN set -eux; \
       --output /workspace/out/jre
 
 # ------------ OTEL/PROFILING DEPS STAGE -----------------------
-FROM scratch AS otel_deps
+# Same image as the build stage: it already ships curl, so nothing is installed
+# here and the stage adds no image to pull or pin.
+FROM maven:${MAVEN_RELEASE}-${DISTRIBUTION}-${JAVA_RELEASE}-${BASE_BUILDER} AS otel_deps
+# Fail a RUN pipeline when any command in it fails, not only the last one.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG OTEL_PYROSCOPE_VERSION=2.1.4
 ARG OTEL_JAVA_AGENT_VERSION=2.34.0
@@ -90,16 +94,44 @@ ARG OTEL_PYROSCOPE_SHA256=c91cc1b4df86633179eede381ed9df181ba100794632534b5f1146
 ARG OTEL_JAVA_AGENT_SHA256=da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d
 ARG OTEL_JAVA_AGENT_FILENAME=opentelemetry-javaagent.jar
 ARG OTEL_JAVA_AGENT_URL="https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_JAVA_AGENT_VERSION}/${OTEL_JAVA_AGENT_FILENAME}"
-# Releases before 2.0 publish this asset as pyroscope-otel.jar.
-ARG OTEL_PYROSCOPE_ASSET=pyroscope-otel-javaagent-extension.jar
 
-# BuildKit fetches each asset and fails the build unless its bytes match the
-# pinned SHA-256. Its cache is keyed by that digest, so a changed pin never
-# reuses an earlier download, and the stage needs no shell or package manager.
-# Each source starts with a literal https:// so Hadolint sees a URL (DL3020);
-# an OTEL_JAVA_AGENT_URL override is still a full https URL.
-ADD --checksum=sha256:${OTEL_PYROSCOPE_SHA256} https://github.com/grafana/otel-profiling-java/releases/download/v${OTEL_PYROSCOPE_VERSION}/${OTEL_PYROSCOPE_ASSET} /out/pyroscope-otel-extension.jar
-ADD --checksum=sha256:${OTEL_JAVA_AGENT_SHA256} https://${OTEL_JAVA_AGENT_URL#https://} /out/opentelemetry-javaagent.jar
+WORKDIR /out
+
+RUN --mount=type=cache,id=otel-deps,target=/cache,sharing=locked \
+    set -eu; \
+    # Validate both pins before any request or cache access. \
+    for checksum in "$OTEL_PYROSCOPE_SHA256" "$OTEL_JAVA_AGENT_SHA256"; do \
+      case "$checksum" in \
+        ''|*[!0-9a-fA-F]*) echo "Invalid agent SHA-256" >&2; exit 1 ;; \
+        *) : ;; \
+      esac; \
+      [ "${#checksum}" -eq 64 ] || { echo "Invalid agent SHA-256 length" >&2; exit 1; }; \
+    done; \
+    DOWNLOAD_TMP=; \
+    trap 'if [ -n "$DOWNLOAD_TMP" ]; then rm -f "$DOWNLOAD_TMP"; fi' EXIT; \
+    trap 'exit 1' HUP INT TERM; \
+    fetch_verified() { \
+      DOWNLOAD_URL=$1; DOWNLOAD_CACHE=$2; DOWNLOAD_SHA256=$3; DOWNLOAD_OUTPUT=$4; \
+      if [ ! -f "$DOWNLOAD_CACHE" ]; then \
+        DOWNLOAD_TMP=$(mktemp "${DOWNLOAD_CACHE}.tmp.XXXXXX"); \
+        curl --proto '=https' --proto-redir '=https' -fsSL --retry 5 --retry-all-errors -o "$DOWNLOAD_TMP" "$DOWNLOAD_URL"; \
+        printf '%s  %s\n' "$DOWNLOAD_SHA256" "$DOWNLOAD_TMP" | sha256sum -c -; \
+        mv "$DOWNLOAD_TMP" "$DOWNLOAD_CACHE"; \
+        DOWNLOAD_TMP=; \
+      fi; \
+      cp "$DOWNLOAD_CACHE" "$DOWNLOAD_OUTPUT"; \
+      # Verify the actual output bytes, including on cache hits. \
+      printf '%s  %s\n' "$DOWNLOAD_SHA256" "$DOWNLOAD_OUTPUT" | sha256sum -c -; \
+    }; \
+    case "${OTEL_PYROSCOPE_VERSION}" in \
+      0.*|1.*) PYRO_ASSET="pyroscope-otel.jar" ;; \
+      *)       PYRO_ASSET="pyroscope-otel-javaagent-extension.jar" ;; \
+    esac; \
+    PYRO_URL="https://github.com/grafana/otel-profiling-java/releases/download/v${OTEL_PYROSCOPE_VERSION}/${PYRO_ASSET}"; \
+    PYRO_CACHE="/cache/${PYRO_ASSET%.jar}-${OTEL_PYROSCOPE_VERSION}-${OTEL_PYROSCOPE_SHA256}.jar"; \
+    fetch_verified "$PYRO_URL" "$PYRO_CACHE" "$OTEL_PYROSCOPE_SHA256" ./pyroscope-otel-extension.jar; \
+    AGENT_CACHE="/cache/opentelemetry-javaagent-${OTEL_JAVA_AGENT_VERSION}-${OTEL_JAVA_AGENT_SHA256}.jar"; \
+    fetch_verified "$OTEL_JAVA_AGENT_URL" "$AGENT_CACHE" "$OTEL_JAVA_AGENT_SHA256" ./opentelemetry-javaagent.jar
 
 #-----------------------  RUNTIME STAGE -----------------------
 # Use a minimal distroless base — the jlink JRE is self-contained

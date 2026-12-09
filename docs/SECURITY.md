@@ -327,10 +327,12 @@ linted without a workflow change.
   and Alpine keeps only the newest build of each package, so exact versions would break rebuilds.
   `scripts/ci/dockerfile-policy.test.mjs` rejects unexplained, file-wide or centrally duplicated pragmas and
   pins the configuration keys, threshold and empty exclusion list.
-- Downloads use `ADD --checksum=sha256:<pin>`, which BuildKit verifies, rather than a package manager and
-  `curl`; the Java agent stages are built `FROM scratch`. Every `USER` is numeric (`UID` or `UID:GID`), so a
-  runtime such as Kubernetes `runAsNonRoot` can verify it. Hadolint cannot see either through build arguments, so
-  the policy test resolves `USER` defaults and rejects unpinned `ADD` URLs and `RUN` downloads.
+- Downloads use the `curl` that the stage's image already ships, so nothing is installed, and `sha256sum -c`
+  checks the bytes against a reviewed pin before use. The Java agent stage reuses the build stage's Maven
+  image. `ADD` is not used: Checkov's `CKV_DOCKER_4` rejects it.
+- Every `USER` is numeric (`UID` or `UID:GID`), so a runtime such as Kubernetes `runAsNonRoot` can verify it.
+  Hadolint's `DL3066` cannot see a `USER` held in a variable, so the policy test resolves each one through
+  `ARG` and `ENV` as Docker does.
 - `trustedRegistries` in `.hadolint.yaml` is the registry allowlist for base images. Hadolint's `DL3026` skips
   images held in build arguments, so the policy test resolves those defaults and checks them against the same list.
 - The SARIF report is retained in the `hadolint-results` artifact for 14 days, including after a failure, and

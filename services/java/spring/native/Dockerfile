@@ -26,10 +26,17 @@ ENV NATIVE_IMAGE_OPTS="-J-Xmx${NATIVE_IMAGE_MAX_HEAP}"
 
 ARG YQ_VERSION=4.54.3
 # Reviewed SHA-256 of yq_linux_amd64 for YQ_VERSION, from the GitHub release asset
-# digest and the release checksums file. Update both together: BuildKit fails the
-# build when the downloaded bytes do not match.
+# digest and the release checksums file. Update both together.
 ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
-ADD --checksum=sha256:${YQ_SHA256} --chmod=0755 https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64 /usr/local/bin/yq
+# The GraalVM image ships curl, so nothing is installed. yq is installed only
+# after its bytes match the pin.
+RUN set -eu; \
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 5 --retry-all-errors \
+      -o /tmp/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64"; \
+    echo "${YQ_SHA256}  /tmp/yq" > /tmp/yq.sha256; \
+    sha256sum -c /tmp/yq.sha256; \
+    install -m 0755 /tmp/yq /usr/local/bin/yq; \
+    rm -f /tmp/yq /tmp/yq.sha256
 
 # Ensure UID/GID are consistent across images for cache ownership
 RUN groupadd -g 1000 maven \

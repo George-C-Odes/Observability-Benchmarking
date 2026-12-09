@@ -97,59 +97,62 @@ function pragmaViolations(source, centralIgnores) {
   return violations;
 }
 
-// Hadolint's DL3066 cannot see a USER held in a build argument. Resolve each
-// USER against the stage's ARG defaults (a stage ARG without a default inherits
-// the global one) and require a numeric UID[:GID], so a runtime can verify that
-// it is not root; the final stage must set one, and not UID 0.
+// Hadolint's DL3066 cannot see a USER held in a variable. Resolve each USER the
+// way Docker does: ENV wins over ARG, a stage ARG without a default inherits the
+// global one, and a stage built FROM an earlier stage inherits its ENV. Require
+// a numeric UID[:GID] so a runtime can verify that it is not root; the final
+// stage must set one, and not UID 0.
+const unquote = (value) => value.replace(/^"(.*)"$|^'(.*)'$/, (_, double, single) => double ?? single);
+
+function expand(value, stage) {
+  return value.replace(/\$\{([A-Za-z0-9_]+)}|\$([A-Za-z0-9_]+)/g, (_, braced, plain) => {
+    const key = braced ?? plain;
+    return stage.env.get(key) ?? stage.args.get(key) ?? '<unset>';
+  });
+}
+
+function envPairs(rest) {
+  const pairs = [...rest.matchAll(/([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)].map((match) => [match[1], match[2]]);
+  if (pairs.length > 0) return pairs;
+  const legacy = /^([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$/.exec(rest);
+  return legacy ? [[legacy[1], legacy[2]]] : [];
+}
+
 function userViolations(source) {
   const globals = new Map();
+  const stageEnvs = new Map();
   let stage;
   let finalUser;
   const violations = [];
   source.split(/\r?\n/).forEach((rawLine, index) => {
     const line = rawLine.trim();
-    if (/^FROM\s/i.test(line)) {
-      stage = new Map();
+    const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
+    if (from) {
+      stage = { args: new Map(), env: new Map(stageEnvs.get(from[1].toLowerCase()) ?? []) };
+      if (from[2]) stageEnvs.set(from[2].toLowerCase(), stage.env);
       finalUser = undefined;
       return;
     }
     const arg = /^ARG\s+([A-Za-z0-9_]+)(?:=(\S+))?/i.exec(line);
     if (arg) {
-      const value = arg[2]?.replace(/^["']|["']$/g, '');
-      if (stage) stage.set(arg[1], value ?? globals.get(arg[1]));
+      const value = arg[2] === undefined ? undefined : unquote(arg[2]);
+      if (stage) stage.args.set(arg[1], value === undefined ? globals.get(arg[1]) : expand(value, stage));
       else globals.set(arg[1], value);
+      return;
+    }
+    const env = /^ENV\s+(.+)$/i.exec(line);
+    if (env && stage) {
+      for (const [key, value] of envPairs(env[1])) stage.env.set(key, expand(unquote(value), stage));
       return;
     }
     const user = /^USER\s+(\S+)/i.exec(line);
     if (!user || !stage) return;
-    const resolved = user[1].replace(/\$\{([A-Za-z0-9_]+)}|\$([A-Za-z0-9_]+)/g, (_, braced, plain) => stage.get(braced ?? plain) ?? '<unset>');
+    const resolved = expand(user[1], stage);
     if (!/^\d+(?::\d+)?$/.test(resolved)) violations.push(`${index + 1}: USER ${user[1]} resolves to ${resolved}`);
     finalUser = resolved;
   });
   if (finalUser === undefined) violations.push('final stage sets no USER');
   else if (/^0+(?::|$)/.test(finalUser)) violations.push(`final stage runs as root: ${finalUser}`);
-  return violations;
-}
-
-// Remote files arrive only through `ADD --checksum=sha256:<pin>`, where BuildKit
-// verifies the bytes. A RUN that fetches with curl or wget needs a package
-// install (DL3018, DL3041) and its own verification, so it is rejected.
-function downloadViolations(source) {
-  const defaults = new Map();
-  const violations = [];
-  for (const instruction of source.replace(/\\\r?\n/g, ' ').split(/\r?\n/)) {
-    const line = instruction.trim();
-    const arg = /^ARG\s+([A-Za-z0-9_]+)=(\S+)/i.exec(line);
-    if (arg) defaults.set(arg[1], arg[2].replace(/^["']|["']$/g, ''));
-    if (/^RUN\s/i.test(line) && /\b(?:curl|wget)\b/.test(line)) violations.push(`RUN downloads: ${line.slice(0, 60)}`);
-    if (!/^ADD\s/i.test(line)) continue;
-    const words = line.split(/\s+/).slice(1);
-    if (!words.slice(0, -1).some((word) => /^https?:\/\//i.test(word))) continue;
-    const pin = words.find((word) => word.startsWith('--checksum='))?.slice('--checksum='.length) ?? '';
-    const named = /^sha256:\$\{([A-Za-z0-9_]+)}$/.exec(pin);
-    const digest = named ? defaults.get(named[1]) : pin.replace(/^sha256:/, '');
-    if (!pin.startsWith('sha256:') || !/^[a-f0-9]{64}$/.test(digest ?? '')) violations.push(`ADD without a pinned SHA-256: ${line.slice(0, 60)}`);
-  }
   return violations;
 }
 
@@ -257,38 +260,22 @@ test('inline Hadolint pragmas are explained, scoped to one instruction and not c
   ]) assert.notDeepEqual(pragmaViolations(source, ['DL3018']), [], source);
 });
 
-test('every USER is a numeric UID, build arguments included, and the final stage is not root', () => {
+test('every USER is a numeric UID, through build arguments and ENV, and the final stage is not root', () => {
   for (const file of files) assert.deepEqual(userViolations(read(file)), [], file);
   for (const accepted of [
     'FROM a\nUSER 65532:65532\n',
     'FROM a\nuser 1000\n',
     'ARG U=10\nFROM a AS build\nUSER 0\nFROM b\nARG U\nARG G=20\nUSER ${U}:$G\n',
     'FROM a\r\n  ARG U="65532"\r\n  USER ${U}:${U}\r\n',
+    'FROM a\nARG U=app\nENV U=65532\nUSER ${U}:65532\n',
+    'FROM a\nARG U=65532\nENV RUNTIME_USER=${U} OTHER=x\nUSER ${RUNTIME_USER}\n',
+    'FROM a AS base\nENV U 1000\nFROM base\nUSER $U\n',
   ]) assert.deepEqual(userViolations(accepted), [], accepted);
   for (const rejected of [
     'FROM a\nUSER nonroot\n', 'FROM a\nUSER 10:nonroot\n', 'FROM a\nARG U=nonroot\nUSER ${U}\n',
     'ARG U=10\nFROM a\nUSER ${U}\n', 'FROM a\nUSER ${MISSING}\n', 'FROM a\nUSER 0:0\n', 'FROM a\nUSER 0\n',
     'FROM a\nUSER 10\nFROM b\n', 'FROM a\nARG U=10\nFROM b\nUSER ${U}\n',
+    'FROM a\nARG U=65532\nENV U=app\nUSER ${U}:65532\n', 'FROM a AS base\nENV U=app\nFROM base\nARG U=10\nUSER ${U}\n',
+    'FROM a AS base\nENV U=10\nFROM other\nUSER ${U}\n',
   ]) assert.notDeepEqual(userViolations(rejected), [], rejected);
-});
-
-test('remote files arrive only through checksum-pinned ADD, never a RUN download', () => {
-  for (const file of files) assert.deepEqual(downloadViolations(read(file)), [], file);
-  const digest = 'a'.repeat(64);
-  for (const accepted of [
-    `ADD --checksum=sha256:${digest} https://example.com/a /a`,
-    `ARG SHA=${digest}\nADD --chmod=0755 --checksum=sha256:\${SHA} https://example.com/a /a`,
-    `ARG URL=https://example.com/a\nARG SHA="${digest}"\nadd --checksum=sha256:\${SHA} https://\${URL#https://} /a`,
-    'ADD archive.tar.gz /a',
-    '# curl is not installed here\nRUN echo ready',
-  ]) assert.deepEqual(downloadViolations(accepted), [], accepted);
-  for (const rejected of [
-    'ADD https://example.com/a /a', 'ADD --chmod=0755 https://example.com/a /a',
-    `ADD --checksum=sha256:${digest.slice(1)} https://example.com/a /a`,
-    `ADD --checksum=sha256:${digest.toUpperCase()} https://example.com/a /a`,
-    `ADD --checksum=sha384:${digest} https://example.com/a /a`,
-    'ADD --checksum=sha256:${SHA} https://example.com/a /a',
-    'ARG SHA=\nADD --checksum=sha256:${SHA} https://example.com/a /a',
-    'RUN curl -fsSL -o /a https://example.com/a', 'RUN set -eu; \\\n    wget -q https://example.com/a',
-  ]) assert.notDeepEqual(downloadViolations(rejected), [], rejected);
 });
