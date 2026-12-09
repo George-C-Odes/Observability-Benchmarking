@@ -79,8 +79,9 @@ RUN set -eux; \
 #-----------------------  RUNTIME STAGE -----------------------
 # Use a minimal distroless base — the jlink JRE is self-contained
 FROM  ${IMAGE_RUNTIME} AS runner
-ARG RUNTIME_USER=nonroot
-ARG RUNTIME_GROUP=nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+ARG RUNTIME_USER=65532
+ARG RUNTIME_GROUP=65532
 ENV RUNTIME_USER=${RUNTIME_USER}
 ENV RUNTIME_GROUP=${RUNTIME_GROUP}
 ARG JAVA_ARGS

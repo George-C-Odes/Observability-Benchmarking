@@ -103,8 +103,9 @@ RUN --mount=type=cache,id=maven-m2-helidon-mp-native-${JAVA_RELEASE},target=/hom
 
 #-----------------------  RUNTIME STAGE -----------------------
 FROM ${IMAGE_RUNTIME} AS runner
-ARG RUNTIME_USER=nonroot
-ARG RUNTIME_GROUP=nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+ARG RUNTIME_USER=65532
+ARG RUNTIME_GROUP=65532
 ENV RUNTIME_USER=${RUNTIME_USER}
 ENV RUNTIME_GROUP=${RUNTIME_GROUP}
 

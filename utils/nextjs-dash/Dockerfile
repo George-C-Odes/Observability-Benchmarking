@@ -99,7 +99,8 @@ COPY --link --chown=1001:1001 --from=builder /app/.next/static ./.next/static
 # Make common writable paths exist (supports running with read-only rootfs + tmpfs mounts)
 RUN mkdir -p /app/.next/cache /tmp && chown nodejs:nodejs /app /app/.next /app/.next/cache /tmp
 
-USER nodejs
+# The nodejs account created above, by number so a runtime can verify it is not root.
+USER 1001:1001
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=5 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

@@ -321,13 +321,16 @@ linted without a workflow change.
   that writes SARIF, then prints the same findings readably for the log.
 - `.hadolint.yaml` at the repository root sets `failure-threshold: style`: every finding fails the check, as do
   parse errors and a missing report. Editors and local Hadolint runs read the same file.
-- The configuration has three user-approved repository-wide exclusions: `DL3018` and `DL3041` (OS package
-  versions in `apk` and `dnf`; base images are digest-pinned and downloads are SHA-256 verified, while Alpine
-  and Oracle Linux repositories drop old package builds) and `DL3066` (named runtime users, which each image
-  defines with a fixed UID).
-- Any other exception is an inline `# hadolint ignore=<rule>` pragma on the line above one instruction, with a
-  comment line above it that gives the reason. `scripts/ci/dockerfile-policy.test.mjs` rejects unexplained,
-  file-wide or centrally duplicated pragmas and pins the configuration keys, threshold and exclusions.
+- The configuration has no repository-wide exclusions. An exception is an inline `# hadolint ignore=<rule>`
+  pragma on the line above one instruction, with a comment line above it that gives the reason. The only
+  ones are `DL3018` on wrk2's two `apk add` instructions: wrk2 compiles from source against Alpine packages,
+  and Alpine keeps only the newest build of each package, so exact versions would break rebuilds.
+  `scripts/ci/dockerfile-policy.test.mjs` rejects unexplained, file-wide or centrally duplicated pragmas and
+  pins the configuration keys, threshold and empty exclusion list.
+- Downloads use `ADD --checksum=sha256:<pin>`, which BuildKit verifies, rather than a package manager and
+  `curl`; the Java agent stages are built `FROM scratch`. Every `USER` is numeric (`UID` or `UID:GID`), so a
+  runtime such as Kubernetes `runAsNonRoot` can verify it. Hadolint cannot see either through build arguments, so
+  the policy test resolves `USER` defaults and rejects unpinned `ADD` URLs and `RUN` downloads.
 - `trustedRegistries` in `.hadolint.yaml` is the registry allowlist for base images. Hadolint's `DL3026` skips
   images held in build arguments, so the policy test resolves those defaults and checks them against the same list.
 - The SARIF report is retained in the `hadolint-results` artifact for 14 days, including after a failure, and

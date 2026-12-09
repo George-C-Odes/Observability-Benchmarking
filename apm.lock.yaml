@@ -71,7 +71,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:60d5a05c1020fa9de5ae62c2c979b45a70e84f697d6fedd2b4b3e45bce2fee7b
+  content_hash: sha256:f17c9c315b944d6933a707b94448ca07741299ed4739a238e85eb72582b19e1e
 - kind: project-relative
   target: antigravity
   value: .agents/rules/dashboard-ui.md
@@ -458,7 +458,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:b0e83dc1668747aa4630966e20422217b4e0b7db628803ed3afafb342af14d6b
+  content_hash: sha256:2113486fbd89766298416d72e54d8d52093140b3c1490c10de5ecc4e8711ec98
 - kind: project-relative
   target: claude
   value: .claude/rules/dashboard-ui.md
@@ -836,7 +836,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:beeedbe9daf0e99aa4a8efd0e158b40f0329c32a2bfbe46626553b46f24a4ff3
+  content_hash: sha256:2d4ed7a040c107be53ac2e38ce009819e97141b5188f2ae71887253805a943d3
 - kind: project-relative
   target: copilot
   value: .github/instructions/dashboard-ui.instructions.md
@@ -980,7 +980,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:cffc0bef756ac1b15a6de1ea4d3a3e03affcf04776b60ace43dd96a795783f58
+  content_hash: sha256:b9e41a8b0cd1a349aadbd957e12fac643c926bcf874f3ae85267ba3b4206bf6a
 - kind: project-relative
   target: cursor
   value: .cursor/rules/dashboard-ui.mdc
@@ -1161,7 +1161,7 @@ local_deployed_files:
 - .github/prompts/validate-change.prompt.md
 local_deployed_file_hashes:
   .agents/rules/benchmark-services.md: sha256:f82f1e19bb2314c292501c3b52df52e32db78fe13f00f81beb618d7362db28ab
-  .agents/rules/containers.md: sha256:60d5a05c1020fa9de5ae62c2c979b45a70e84f697d6fedd2b4b3e45bce2fee7b
+  .agents/rules/containers.md: sha256:f17c9c315b944d6933a707b94448ca07741299ed4739a238e85eb72582b19e1e
   .agents/rules/dashboard-ui.md: sha256:c5b6c5198e395a3aedf2ead397de148b6ffe0b40f395458a8575d8b3b12e610d
   .agents/rules/django-services.md: sha256:91604a6310c161092ae858907e101037a72076cad1c0dfd3335ed24be1d89302
   .agents/rules/docs-site.md: sha256:80cdd244f075ab2b0ee8aceb16a518e2ea4ee2d9473837f6ed802515768ae509
@@ -1191,7 +1191,7 @@ local_deployed_file_hashes:
   .claude/commands/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
   .claude/commands/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
   .claude/rules/benchmark-services.md: sha256:14cad1a11590d776b6991b19cf9cf3c731d8748a6e59ec46069678d99ed13724
-  .claude/rules/containers.md: sha256:b0e83dc1668747aa4630966e20422217b4e0b7db628803ed3afafb342af14d6b
+  .claude/rules/containers.md: sha256:2113486fbd89766298416d72e54d8d52093140b3c1490c10de5ecc4e8711ec98
   .claude/rules/dashboard-ui.md: sha256:499dfa0e68ae4be8caa75e30affa5d4eaad3f9b215bcfdd49f4e47b461175b5e
   .claude/rules/django-services.md: sha256:c217df11133793b23f797a6b478ffe625028b799c7f9faa4a91e854b31108af0
   .claude/rules/docs-site.md: sha256:ae0a1c32cf01b908d15f2b6adc05fb26b9778748ae56a7a9cf219b610c00a086
@@ -1222,7 +1222,7 @@ local_deployed_file_hashes:
   .cursor/commands/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
   .cursor/commands/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
   .cursor/rules/benchmark-services.mdc: sha256:0f283544092558cbb3daff4cf5d696efb4d70cef2bbd63d717ae07f365f4c2e9
-  .cursor/rules/containers.mdc: sha256:cffc0bef756ac1b15a6de1ea4d3a3e03affcf04776b60ace43dd96a795783f58
+  .cursor/rules/containers.mdc: sha256:b9e41a8b0cd1a349aadbd957e12fac643c926bcf874f3ae85267ba3b4206bf6a
   .cursor/rules/dashboard-ui.mdc: sha256:682ee2f3ecf41b2c78cd928d2836dfacf02f3e6c133f1c07b2cf50b43e5f01e5
   .cursor/rules/django-services.mdc: sha256:eabb7fe7ee6b9ba6816207d61535a26d7b5aaeb3ea4abcf1d68f064250598318
   .cursor/rules/docs-site.mdc: sha256:226118ac7823fd826ad239c41f6267bfa5a11b676042967054c7120f7469ef0b
@@ -1234,7 +1234,7 @@ local_deployed_file_hashes:
   .cursor/rules/workflows.mdc: sha256:16852714dd02c716d970eb4d02d2cbda46c8d4b505bb52c85b9612431587e7cd
   .github/agents/repository-reviewer.agent.md: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
   .github/instructions/benchmark-services.instructions.md: sha256:eecfe34cdaab4766412b5a8358cd0293cac72d42b7c206428334f095f419d6f5
-  .github/instructions/containers.instructions.md: sha256:beeedbe9daf0e99aa4a8efd0e158b40f0329c32a2bfbe46626553b46f24a4ff3
+  .github/instructions/containers.instructions.md: sha256:2d4ed7a040c107be53ac2e38ce009819e97141b5188f2ae71887253805a943d3
   .github/instructions/dashboard-ui.instructions.md: sha256:bb4805067daa2a836d5330c65e8cef9c76b1cfa9cf5843feb19965b23b50ace6
   .github/instructions/django-services.instructions.md: sha256:b2aec9668476a4c4237accbf4f1786431f8f735d39a7d1238d7f12e91a5ff309
   .github/instructions/docs-site.instructions.md: sha256:a3ed19545defb38d48aacf2b9f00ccbd45c7a2bddd61cc625412f0ee82d74a71

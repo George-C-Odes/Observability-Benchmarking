@@ -32,5 +32,6 @@ FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c86
 WORKDIR /
 COPY --from=builder /out/app /app
 EXPOSE 8080
-USER nonroot:nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+USER 65532:65532
 ENTRYPOINT ["/app"]

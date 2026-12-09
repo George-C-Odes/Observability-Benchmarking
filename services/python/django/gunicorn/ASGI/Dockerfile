@@ -96,7 +96,8 @@ COPY --from=builder /build/django-reactive/manage.py /app/manage.py
 
 RUN python -m compileall -q /app
 
-USER nonroot:nonroot
+# The nonroot account created above, by number so a runtime can verify it is not root.
+USER 65532:65532
 
 EXPOSE 8080
 

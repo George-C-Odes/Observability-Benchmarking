@@ -25,10 +25,11 @@ ARG NATIVE_IMAGE_MAX_HEAP=8g
 ENV NATIVE_IMAGE_OPTS="-J-Xmx${NATIVE_IMAGE_MAX_HEAP}"
 
 ARG YQ_VERSION=4.54.3
-RUN microdnf install -y curl && microdnf clean all && \
-    curl --proto '=https' --proto-redir '=https' -fsSL "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" \
-      -o /usr/local/bin/yq && \
-    chmod +x /usr/local/bin/yq
+# Reviewed SHA-256 of yq_linux_amd64 for YQ_VERSION, from the GitHub release asset
+# digest and the release checksums file. Update both together: BuildKit fails the
+# build when the downloaded bytes do not match.
+ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+ADD --checksum=sha256:${YQ_SHA256} --chmod=0755 https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64 /usr/local/bin/yq
 
 # Ensure UID/GID are consistent across images for cache ownership
 RUN groupadd -g 1000 maven \
@@ -116,8 +117,9 @@ RUN set -eux; \
 
 #-----------------------  RUNTIME STAGE -----------------------
 FROM ${IMAGE_RUNTIME} AS runner
-ARG RUNTIME_USER=nonroot
-ARG RUNTIME_GROUP=nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+ARG RUNTIME_USER=65532
+ARG RUNTIME_GROUP=65532
 #ARG RUNTIME_USER=1001
 #ARG RUNTIME_GROUP=1001
 ENV RUNTIME_USER=${RUNTIME_USER}

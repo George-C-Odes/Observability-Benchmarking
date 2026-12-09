@@ -96,8 +96,9 @@ RUN set -eux; \
 
 #-----------------------  RUNTIME STAGE -----------------------
 FROM ${IMAGE_RUNTIME} AS runner
-ARG RUNTIME_USER=nonroot
-ARG RUNTIME_GROUP=nonroot
+# The distroless nonroot account, by number so a runtime can verify it is not root.
+ARG RUNTIME_USER=65532
+ARG RUNTIME_GROUP=65532
 #ARG RUNTIME_USER=1001
 #ARG RUNTIME_GROUP=1001
 ENV RUNTIME_USER=${RUNTIME_USER}

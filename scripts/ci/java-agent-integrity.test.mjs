@@ -1,146 +1,103 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
-import path from 'node:path';
-import { before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { temporaryDirectory } from '../test-helpers.mjs';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+// The six JVM services fetch the OpenTelemetry agent and the Pyroscope extension
+// in an otel_deps stage built FROM scratch with `ADD --checksum`. BuildKit then
+// enforces integrity itself: it fails the build when the bytes differ from the
+// pin, validates the pin's format before any request, and keys its cache by the
+// digest, so a changed pin never reuses an earlier download. This test pins the
+// stage to that shape, so a regression to an unverified or shell-based download
+// fails here rather than in review.
 
 const frameworks = ['vertx', 'spring', 'spark', 'javalin', 'dropwizard', 'pekko'];
-const shell = process.platform === 'win32' ? 'C:/Program Files/Git/usr/bin/sh.exe' : '/bin/sh';
-const digest = (value) => createHash('sha256').update(value).digest('hex');
-const pyro = 'verified profiling extension';
-const agent = 'verified telemetry agent';
-const pins = [];
+const read = (framework) => readFileSync(new URL(`../../services/java/${framework}/jvm/Dockerfile`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+
+const expectedAdds = [
+  'ADD --checksum=sha256:${OTEL_PYROSCOPE_SHA256} https://github.com/grafana/otel-profiling-java/releases/download/v${OTEL_PYROSCOPE_VERSION}/${OTEL_PYROSCOPE_ASSET} /out/pyroscope-otel-extension.jar',
+  'ADD --checksum=sha256:${OTEL_JAVA_AGENT_SHA256} https://${OTEL_JAVA_AGENT_URL#https://} /out/opentelemetry-javaagent.jar',
+];
+const expectedCopies = ['pyroscope-otel-extension.jar', 'opentelemetry-javaagent.jar'].map((name) =>
+  `COPY --from=otel_deps --chown=\${RUNTIME_USER}:\${RUNTIME_GROUP} --chmod=0640 /out/${name} /work/${name}`);
+
+// Instructions of the stage named `name`, comments and blank lines removed,
+// with runs of whitespace collapsed.
+function stageInstructions(source, name) {
+  const instructions = [];
+  let inside = false;
+  // Join continuation lines so each RUN counts as one instruction.
+  for (const line of source.replaceAll('\\\n', ' ').split('\n')) {
+    const text = line.trim().replaceAll(/\s+/g, ' ');
+    if (/^FROM /i.test(text)) {
+      inside = text.toLowerCase().endsWith(` as ${name.toLowerCase()}`);
+      if (inside) instructions.push(text);
+    } else if (inside && text && !text.startsWith('#')) {
+      instructions.push(text);
+    }
+  }
+  return instructions;
+}
+
+function argDefaults(instructions) {
+  return new Map(instructions.flatMap((instruction) => {
+    const arg = /^ARG ([A-Z0-9_]+)=(.*)$/.exec(instruction);
+    return arg ? [[arg[1], arg[2].replace(/^"(.*)"$/, '$1')]] : [];
+  }));
+}
+
+function agentStageViolations(source) {
+  const violations = [];
+  const stage = stageInstructions(source, 'otel_deps');
+  if (stage[0] !== 'FROM scratch AS otel_deps') violations.push(`stage base: ${stage[0] ?? 'missing'}`);
+  const body = stage.slice(1);
+  for (const instruction of body) {
+    if (!/^(?:ARG|ADD) /.test(instruction)) violations.push(`unexpected instruction: ${instruction}`);
+  }
+  const adds = body.filter((instruction) => instruction.startsWith('ADD '));
+  if (JSON.stringify(adds) !== JSON.stringify(expectedAdds)) violations.push(`downloads: ${JSON.stringify(adds)}`);
+  const args = argDefaults(body);
+  for (const key of ['OTEL_PYROSCOPE_SHA256', 'OTEL_JAVA_AGENT_SHA256']) {
+    if (!/^[a-f0-9]{64}$/.test(args.get(key) ?? '')) violations.push(`${key} is not a lowercase SHA-256 pin`);
+  }
+  if (!(args.get('OTEL_JAVA_AGENT_URL') ?? '').startsWith('https://')) violations.push('OTEL_JAVA_AGENT_URL default is not https');
+  const runner = stageInstructions(source, 'runner');
+  for (const copy of expectedCopies) {
+    if (!runner.includes(copy)) violations.push(`runner does not copy: ${copy}`);
+  }
+  return violations;
+}
+
+const sources = new Map(frameworks.map((framework) => [framework, read(framework)]));
 
 for (const framework of frameworks) {
-  let block;
-  before(() => {
-    const source = readFileSync(fileURLToPath(new URL(`../../services/java/${framework}/jvm/Dockerfile`, import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
-    block = source.match(/RUN --mount=type=cache,id=otel-deps[^\n]*\n([\s\S]*?)(?=\n\n)/)?.[1];
-    assert.ok(block, `${framework}: agent download RUN instruction`);
-    pins.push(['OTEL_PYROSCOPE_SHA256', 'OTEL_JAVA_AGENT_SHA256'].map((key) => {
-      // key comes from the fixed two-item list above.
-      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-      const value = source.match(new RegExp(`^ARG ${key}=([a-f0-9]{64})$`, 'm'))?.[1];
-      assert.ok(value, `${framework}: pinned ${key}`);
-      return value;
-    }));
-  });
-
-  function fixture(t, overrides = {}) {
-    const directory = temporaryDirectory(t, 'java-agent-integrity-');
-    mkdirSync(path.join(directory, 'cache'));
-    const env = {
-      ...process.env,
-      OTEL_PYROSCOPE_VERSION: '2.1.4',
-      OTEL_JAVA_AGENT_VERSION: '2.34.0',
-      OTEL_PYROSCOPE_SHA256: digest(pyro),
-      OTEL_JAVA_AGENT_SHA256: digest(agent),
-      OTEL_JAVA_AGENT_URL: 'https://example.invalid/custom-agent.jar',
-      ...overrides,
-    };
-    const cache = {
-      pyro: `pyroscope-otel-javaagent-extension-2.1.4-${env.OTEL_PYROSCOPE_SHA256}.jar`,
-      agent: `opentelemetry-javaagent-2.34.0-${env.OTEL_JAVA_AGENT_SHA256}.jar`,
-    };
-    // Execute the actual Dockerfile shell with a network-free curl at the client boundary.
-    const script = `
-      PATH=/usr/bin:/bin:$PATH
-      curl() {
-        printf '%s\\n' "$*" >> requests
-        while [ "$1" != '-o' ]; do shift; done
-        target=$2; url=$3
-        case "$url" in
-          *grafana/otel-profiling-java/*) printf '%s' '${pyro}' > "$target" ;;
-          *) printf '%s' "\${TEST_AGENT_CONTENT:-${agent}}" > "$target" ;;
-        esac
-        if [ "\${TEST_INTERRUPT:-}" = 1 ]; then return 23; fi
-      }
-      ${block.replaceAll('\\\n', '\n').replaceAll('/cache/', './cache/')}
-    `;
-    return {
-      directory, cache,
-      seed(key, bytes) { writeFileSync(path.join(directory, 'cache', cache[key]), bytes); },
-      run() {
-        const result = spawnSync(shell, ['-c', script], { cwd: directory, env, encoding: 'utf8', timeout: 10_000 });
-        assert.equal(result.error, undefined);
-        assert.equal(result.signal, null);
-        return result;
-      },
-      requests() { const file = path.join(directory, 'requests'); return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []; },
-    };
-  }
-
-  test(`${framework}: fresh downloads and verified cache hits preserve artifact bytes`, (t) => {
-    const f = fixture(t);
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const result = f.run();
-      assert.equal(result.error, undefined);
-      assert.equal(result.status, 0, result.stderr);
-      assert.equal(readFileSync(path.join(f.directory, 'pyroscope-otel-extension.jar'), 'utf8'), pyro);
-      assert.equal(readFileSync(path.join(f.directory, 'opentelemetry-javaagent.jar'), 'utf8'), agent);
-    }
-    assert.equal(f.requests().length, 2);
-    assert.ok(f.requests().every((request) => request.includes("--proto =https --proto-redir =https")));
-    assert.match(f.requests()[1], /https:\/\/example.invalid\/custom-agent.jar$/);
-    assert.deepEqual(readdirSync(path.join(f.directory, 'cache')).sort(), Object.values(f.cache).sort());
-  });
-
-  for (const key of ['pyro', 'agent']) {
-    test(`${framework}: rejects corrupted ${key} cache hits`, (t) => {
-      const f = fixture(t);
-      f.seed('pyro', pyro);
-      f.seed('agent', agent);
-      f.seed(key, 'poisoned executable bytes');
-      assert.notEqual(f.run().status, 0);
-      assert.equal(f.requests().length, 0);
-    });
-  }
-
-  test(`${framework}: rejects changed upstream bytes without publishing them to cache`, (t) => {
-    const f = fixture(t, { TEST_AGENT_CONTENT: 'substituted upstream agent' });
-    assert.notEqual(f.run().status, 0);
-    assert.equal(existsSync(path.join(f.directory, 'cache', f.cache.agent)), false);
-    assert.equal(existsSync(path.join(f.directory, 'opentelemetry-javaagent.jar')), false);
-    assert.ok(readdirSync(path.join(f.directory, 'cache')).every((name) => !name.includes('.tmp.')));
-  });
-
-  test(`${framework}: interrupted transfers never become cache hits`, (t) => {
-    const f = fixture(t, { TEST_INTERRUPT: '1' });
-    assert.notEqual(f.run().status, 0);
-    assert.deepEqual(readdirSync(path.join(f.directory, 'cache')), []);
-    assert.equal(existsSync(path.join(f.directory, 'pyroscope-otel-extension.jar')), false);
-  });
-
-  test(`${framework}: a different digest for the same version cannot reuse the old agent`, (t) => {
-    const replacement = 'reviewed replacement agent';
-    const f = fixture(t, { OTEL_JAVA_AGENT_SHA256: digest(replacement), TEST_AGENT_CONTENT: replacement });
-    writeFileSync(path.join(f.directory, 'cache', `opentelemetry-javaagent-2.34.0-${digest(agent)}.jar`), agent);
-    assert.equal(f.run().status, 0);
-    assert.equal(f.requests().length, 2);
-    assert.equal(readFileSync(path.join(f.directory, 'opentelemetry-javaagent.jar'), 'utf8'), replacement);
-  });
-
-  test(`${framework}: legacy profiling releases preserve their asset name`, (t) => {
-    const f = fixture(t, { OTEL_PYROSCOPE_VERSION: '1.0.0' });
-    assert.equal(f.run().status, 0);
-    assert.match(f.requests()[0], /\/v1.0.0\/pyroscope-otel.jar$/);
-    assert.equal(readFileSync(path.join(f.directory, 'pyroscope-otel-extension.jar'), 'utf8'), pyro);
-  });
-
-  test(`${framework}: missing or malformed checksums cause zero requests`, (t) => {
-    for (const key of ['OTEL_PYROSCOPE_SHA256', 'OTEL_JAVA_AGENT_SHA256']) {
-      for (const value of ['', 'a'.repeat(63), 'g'.repeat(64), `${digest(agent)}\n`]) {
-        const f = fixture(t, { [key]: value });
-        assert.notEqual(f.run().status, 0);
-        assert.equal(f.requests().length, 0);
-      }
-    }
+  test(`${framework}: agents come from a scratch stage of checksum-pinned ADDs`, () => {
+    assert.deepEqual(agentStageViolations(sources.get(framework)), []);
   });
 }
 
-test('all six services use the same reviewed artifact pins', () => {
-  for (const value of pins) assert.deepEqual(value, pins[0]);
+test('all six services use the same reviewed agent stage and pins', () => {
+  const [first, ...rest] = frameworks.map((framework) => stageInstructions(sources.get(framework), 'otel_deps'));
+  for (const stage of rest) assert.deepEqual(stage, first);
+});
+
+test('the agent stage check rejects every regression to an unverified or shell download', () => {
+  const source = sources.get('vertx');
+  const replace = (from, to) => {
+    assert.ok(source.includes(from), from);
+    return source.replace(from, to);
+  };
+  const pyroscopeSha = /^ARG OTEL_PYROSCOPE_SHA256=.*$/m.exec(source)[0];
+  for (const [label, mutated] of [
+    ['shell base', replace('FROM scratch AS otel_deps', 'FROM alpine:3.25.0 AS otel_deps')],
+    ['package install', replace('FROM scratch AS otel_deps\n', 'FROM scratch AS otel_deps\nRUN apk add --no-cache curl\n')],
+    ['missing checksum', replace('ADD --checksum=sha256:${OTEL_JAVA_AGENT_SHA256} ', 'ADD ')],
+    ['swapped checksum', replace('ADD --checksum=sha256:${OTEL_PYROSCOPE_SHA256} ', 'ADD --checksum=sha256:${OTEL_JAVA_AGENT_SHA256} ')],
+    ['changed output', replace('/out/opentelemetry-javaagent.jar\n', '/out/agent.jar\n')],
+    ['unpinned digest', replace(pyroscopeSha, 'ARG OTEL_PYROSCOPE_SHA256=')],
+    ['short digest', replace(pyroscopeSha, pyroscopeSha.slice(0, -1))],
+    ['uppercase digest', replace(pyroscopeSha, pyroscopeSha.toUpperCase())],
+    ['http agent URL', replace('ARG OTEL_JAVA_AGENT_URL="https://', 'ARG OTEL_JAVA_AGENT_URL="http://')],
+    ['dropped copy', replace('/out/pyroscope-otel-extension.jar /work/', '/out/pyroscope-otel-extension.jar /tmp/')],
+    ['widened mode', replace('--chmod=0640 /out/opentelemetry-javaagent.jar', '--chmod=0777 /out/opentelemetry-javaagent.jar')],
+  ]) assert.notDeepEqual(agentStageViolations(mutated), [], label);
 });
