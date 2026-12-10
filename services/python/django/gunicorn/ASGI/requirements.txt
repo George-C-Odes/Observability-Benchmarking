@@ -107,7 +107,7 @@ typing-extensions==4.16.0
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-uvicorn==0.55.0
+uvicorn==0.56.0
     # via -r services/python/django/gunicorn/ASGI/requirements.in
 wrapt==2.5.2
     # via opentelemetry-instrumentation
