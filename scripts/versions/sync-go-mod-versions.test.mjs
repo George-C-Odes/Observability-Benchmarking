@@ -93,7 +93,7 @@ test('1.27.2 to 1.27.3 propagates to every module; check mode never writes', (t)
   const options = fixture(t);
   assert.throws(() => syncGoModVersions({ ...options, check: true }), /out of date/);
   for (const [file, original] of options.originals) assert.equal(readFileSync(file, 'utf8'), original);
-  assert.equal(syncGoModVersions(options).filter(({ changed }) => changed).length, 3);
+  assert.equal(syncGoModVersions(options).filter(({ changed }) => changed).length, goModules.length);
   for (const [file, original] of options.originals) {
     assert.equal(readFileSync(file, 'utf8'), original.replace('go 1.27.2', 'go 1.27.3'));
     assert.equal(readFileSync(path.join(path.dirname(file), 'go.sum'), 'utf8'), 'checksum lock\n');

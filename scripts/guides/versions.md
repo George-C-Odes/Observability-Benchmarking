@@ -194,7 +194,7 @@ node --test scripts/versions/sync-*.test.mjs scripts/readmes/render-readmes.test
 
 ## Go module versions
 
-After changing `GO_VERSION` in `compose/.env`, synchronize both benchmark modules and `.github/go-tools/go.mod`:
+After changing `GO_VERSION` in `compose/.env`, synchronize both benchmark modules, `.github/go-tools/go.mod` and `.github/dockerfile-resolver/go.mod`:
 
 ```powershell
 node scripts/versions/sync-go-mod-versions.mjs

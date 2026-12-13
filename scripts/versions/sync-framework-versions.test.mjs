@@ -140,7 +140,7 @@ test('Sonar classifies tracked non-Java tests and helpers without excluding prod
     'integration-tests/results.py', 'services/python/django/gunicorn/sync_build_locks.py',
     'services/python/django/gunicorn/common/src/obbench_django_common/views.py',
     'services/python/django/gunicorn/WSGI/src/manage.py', 'services/go/simple/cmd/server/main.go',
-    'services/go/enhanced/internal/handlers/hello.go', 'utils/nextjs-dash/app/page.tsx',
+    'services/go/enhanced/internal/handlers/hello.go', '.github/dockerfile-resolver/main.go', 'utils/nextjs-dash/app/page.tsx',
     'utils/nextjs-dash/scripts/coverage-gate.mjs', 'utils/nextjs-dash/scripts/sse-smoke.mjs',
     'utils/orchestrator/scripts/direct-sse-smoke.mjs',
   ]) assert.equal(isTest(file), false, `Production path must not be a test: ${file}`);
@@ -158,7 +158,7 @@ test('generated allowlist includes all target classes, but never scripts or sour
   assert.equal(new Set(files).size, files.length);
   for (const file of [
     'utils/orchestrator/pom.xml', '.github/actions/setup-python/action.yml', '.sonarcloud.properties',
-    '.github/go-tools/go.mod', 'services/python/django/gunicorn/dependencies.lock',
+    '.github/go-tools/go.mod', '.github/dockerfile-resolver/go.mod', 'services/python/django/gunicorn/dependencies.lock',
     'README.md', 'services/java/quarkus/native/pom.xml', '.github/requirements/python-ci.txt',
     'services/java/vertx/jvm/README.md',
     'services/java/pekko/jvm/README.md',

@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 ARG MAVEN_RELEASE=3.10.2
 ARG JAVA_RELEASE=25
 ARG DISTRIBUTION=eclipse-temurin

@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.29-labs@sha256:36366b12c1dffb228bb25e9feffb73707b93388f084f4927d2b7686dba29e76a
+# syntax=docker/dockerfile:1.29.0-labs@sha256:36366b12c1dffb228bb25e9feffb73707b93388f084f4927d2b7686dba29e76a
 ARG GO_VERSION=1.27.5
 ARG BASE_BUILDER=alpine3.24
 

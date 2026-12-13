@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parseColonEnv, resolveRepoPath } from '../readmes/render-readmes.mjs';
 import { finishSync, readSyncFile, runSyncCli } from './sync-common.mjs';
 
-export const goModules = ['services/go/enhanced', 'services/go/simple', '.github/go-tools'];
+export const goModules = ['services/go/enhanced', 'services/go/simple', '.github/dockerfile-resolver', '.github/go-tools'];
 
 function validateVersion(version) {
   if (typeof version !== 'string' || !/^1\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version)) {

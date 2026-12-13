@@ -32,6 +32,24 @@ jobs:
         run: npm ci --prefix scripts/pages --ignore-scripts --no-audit --no-fund
       - name: Install pinned workflow policy test dependencies
         run: npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund
+      # dockerfile-policy.test.mjs builds this resolver, which runs BuildKit's own
+      # Dockerfile frontend; check the module before the tests build it.
+      - name: Set up Go for the Dockerfile resolver
+        uses: ./.github/actions/setup-go
+        with:
+          go-version-file: .github/dockerfile-resolver/go.mod
+          cache-dependency-path: .github/dockerfile-resolver/go.sum
+      - name: Check the Dockerfile resolver module
+        run: |
+          go -C .github/dockerfile-resolver mod verify
+          go -C .github/dockerfile-resolver mod tidy -diff
+          go -C .github/dockerfile-resolver vet ./...
+          go -C .github/dockerfile-resolver test ./...
+          if [[ -n "$(gofmt -l .github/dockerfile-resolver)" ]]; then
+            gofmt -l .github/dockerfile-resolver
+            echo '::error::Run gofmt -w .github/dockerfile-resolver.'
+            exit 1
+          fi
       - name: Check JavaScript helper quality
         run: |
           npm run check --prefix scripts/quality
