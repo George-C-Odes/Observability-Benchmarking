@@ -279,7 +279,7 @@
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["github/codeql-action"],
       "groupName": "CodeQL action",
-      "prBodyNotes": ["Run `node scripts/ci/codeql-bundle.mjs --refresh-lock` from the repository root and commit the regenerated bundle lock with the new action pins."]
+      "prBodyNotes": ["Framework Version Sync regenerates `.github/actions/codeql-action/bundle-lock.json` from upstream metadata for the new action SHA and commits it with the rendered guide."]
     },
     {
       "description": "Relay documented GitHub Actions pins from the shared wrappers using trusted base scripts.",

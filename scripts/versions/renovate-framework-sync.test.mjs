@@ -12,6 +12,7 @@ import { pythonLockVersionKeys, ruffInputs } from './sync-django-versions.mjs';
 import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 import { dashboardPackageVersions } from './image-tags.mjs';
 import { documentedActionPaths } from '../ci/workflow-action-versions.mjs';
+import { formatCodeqlBundleLock } from '../ci/codeql-bundle.mjs';
 import { dockerCliDockerfile, readDockerCliVersion } from './docker-cli-version.mjs';
 import { observabilityCompose, observabilityPackageNames, readObservabilityVersions } from './observability-versions.mjs';
 import { formatPmdLock, pmdLock, pmdPom, readPmdVersion } from './sync-pmd-version.mjs';
@@ -669,78 +670,112 @@ function nextActionPin(content, version = 'v99.1.2') {
   return content.replaceAll(/@[a-f0-9]{40} # v\d+\.\d+\.\d+/g, `@${nextActionSha} # ${version}`);
 }
 
+const generatedByPath = (state) => new Map(state.files.map(({ file, content }) => [file, content]));
+const decodeBlob = ({ body }) => Buffer.from(body.content, 'base64').toString('utf8');
+
+test('the checked-in CodeQL bundle lock uses the format the relay publishes', () => {
+  const live = readFileSync(resolveRepoPath(codeqlLockPath), 'utf8');
+  assert.equal(formatCodeqlBundleLock(JSON.parse(live)), live);
+});
+
 for (const file of documentedActionPaths) {
   test(`Renovate regenerates the guide for an isolated bump to ${file}`, async (t) => {
     const { wrappers, change, prepare: prepareGuide, output, stateFile, nextLock, upstreamRequests, defaultsUrl, releaseUrl } = actionGuideFixture(t);
     const original = wrappers.get(file);
     change(file, nextActionPin(original));
-    if (file === codeqlActionPath) change(codeqlLockPath, JSON.stringify(nextLock));
     await prepareGuide();
     assert.match(readFileSync(output, 'utf8'), /^changed=true\r?\npython_locks=false/m);
     const state = JSON.parse(readFileSync(stateFile, 'utf8'));
     assert.deepEqual(state.changed, [file]);
-    const guide = readFileSync(resolveRepoPath(guidePath), 'utf8');
+    const files = generatedByPath(state);
+    const guide = files.get(guidePath);
     if (file === codeqlActionPath) {
-      const pin = state.guide.split('\n').find((line) => line.includes('CodeQL Action** is pinned'));
+      // Renovate never touches the lock; the relay derives it from upstream metadata.
+      assert.deepEqual([...files.keys()], [codeqlLockPath, guidePath]);
+      assert.equal(files.get(codeqlLockPath), formatCodeqlBundleLock(nextLock));
+      const pin = guide.split('\n').find((line) => line.includes('CodeQL Action** is pinned'));
       assert.match(pin, /github\/codeql-action@f{40}` \(v99\.1\.2\)/);
       assert.deepEqual(upstreamRequests, [defaultsUrl, releaseUrl]);
     } else {
+      assert.deepEqual([...files.keys()], [guidePath]);
       const action = file.split('/')[2];
-      assert.ok(state.guide.includes(`actions/${action}@v99.1.2`));
+      assert.ok(guide.includes(`actions/${action}@v99.1.2`));
       assert.deepEqual(upstreamRequests, []);
     }
-    assert.notEqual(state.guide, guide);
+    assert.notEqual(guide, readFileSync(resolveRepoPath(guidePath), 'utf8'));
     assert.equal(readFileSync(resolveRepoPath(file), 'utf8'), original);
   });
 }
 
-test('CodeQL action guide publication preserves the validated PR lock and a repeat run is a no-op', async (t) => {
+test('a CodeQL pin bump publishes the regenerated lock with the guide and a repeat run is a no-op', async (t) => {
   const writes = [];
-  const { wrappers, change, prepare: prepareGuide, headTreeSha, state, stateFile, nextLock } = actionGuideFixture(t, (route, body) => {
+  const { wrappers, change, prepare: prepareGuide, headTreeSha, state, stateFile } = actionGuideFixture(t, (route, body) => {
     writes.push({ route, body });
     return { sha: String(writes.length).repeat(40) };
   });
   change(codeqlActionPath, nextActionPin(wrappers.get(codeqlActionPath)));
-  change(codeqlLockPath, JSON.stringify(nextLock));
   await prepareGuide();
-  const { guide } = JSON.parse(readFileSync(stateFile, 'utf8'));
+  const files = generatedByPath(JSON.parse(readFileSync(stateFile, 'utf8')));
   await publish('synthetic-test-token');
-  assert.deepEqual(writes.map(({ route }) => route), ['git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/renovate%2Fframework']);
-  assert.equal(Buffer.from(writes[0].body.content, 'base64').toString('utf8'), guide);
-  assert.deepEqual(writes[1].body, { base_tree: headTreeSha, tree: [{ path: guidePath, mode: '100644', type: 'blob', sha: '1'.repeat(40) }] });
-  assert.deepEqual(writes[2].body.parents, [state.headSha]);
-  assert.deepEqual(writes[3].body, { sha: '3'.repeat(40), force: false });
-  change(guidePath, guide);
+  assert.deepEqual(writes.map(({ route }) => route), ['git/blobs', 'git/blobs', 'git/trees', 'git/commits', 'git/refs/heads/renovate%2Fframework']);
+  assert.equal(decodeBlob(writes[0]), files.get(codeqlLockPath));
+  assert.equal(decodeBlob(writes[1]), files.get(guidePath));
+  assert.deepEqual(writes[2].body, { base_tree: headTreeSha, tree: [
+    { path: codeqlLockPath, mode: '100644', type: 'blob', sha: '1'.repeat(40) },
+    { path: guidePath, mode: '100644', type: 'blob', sha: '2'.repeat(40) },
+  ] });
+  assert.equal(writes[3].body.tree, '3'.repeat(40));
+  assert.deepEqual(writes[3].body.parents, [state.headSha]);
+  assert.deepEqual(writes[4].body, { sha: '4'.repeat(40), force: false });
+  // The relay's own commit is accepted unchanged on the next synchronize event.
+  change(codeqlLockPath, files.get(codeqlLockPath));
+  change(guidePath, files.get(guidePath));
   await prepareGuide();
   await publish('synthetic-test-token');
-  assert.equal(writes.length, 4);
+  assert.equal(writes.length, 5);
 });
 
-test('CodeQL relay rejects unpaired, stale and tampered locks before publication', async (t) => {
+test('a CodeQL bump that already carries the regenerated lock publishes only the guide', async (t) => {
+  const writes = [];
+  const { wrappers, change, prepare: prepareGuide, stateFile, nextLock } = actionGuideFixture(t, (route, body) => {
+    writes.push({ route, body });
+    return { sha: String(writes.length).repeat(40) };
+  });
+  change(codeqlActionPath, nextActionPin(wrappers.get(codeqlActionPath)));
+  change(codeqlLockPath, formatCodeqlBundleLock(nextLock));
+  await prepareGuide();
+  assert.deepEqual([...generatedByPath(JSON.parse(readFileSync(stateFile, 'utf8'))).keys()], [guidePath]);
+  await publish('synthetic-test-token');
+  assert.deepEqual(writes[1].body.tree.map(({ path: file }) => file), [guidePath]);
+});
+
+test('CodeQL relay rejects unpaired and tampered locks before publication', async (t) => {
   const { base, head, wrappers, change, prepare: prepareGuide, mock, output, stateFile,
     nextLock, upstreamRequests, defaultsUrl, releaseUrl } = actionGuideFixture(t);
   const beforeState = readFileSync(stateFile, 'utf8');
-  const lock = JSON.stringify(nextLock);
+  const lock = formatCodeqlBundleLock(nextLock);
+  const [upload] = documentedActionPaths;
   change(codeqlLockPath, lock);
   await assert.rejects(prepareGuide(), /lock change requires a new CodeQL action SHA/);
-
+  // A lock edit beside a valid bump of another documented action is still unpaired.
+  change(upload, nextActionPin(wrappers.get(upload)));
+  await assert.rejects(prepareGuide(), /lock change requires a new CodeQL action SHA/);
+  head.set(upload, base.get(upload));
   change(codeqlActionPath, nextActionPin(wrappers.get(codeqlActionPath)));
-  head.set(codeqlLockPath, base.get(codeqlLockPath));
-  await assert.rejects(prepareGuide(), /pin changed without a bundle lock update.*--refresh-lock/);
-  change(codeqlLockPath, JSON.stringify({ ...nextLock, actionSha: 'a'.repeat(40) }));
-  await assert.rejects(prepareGuide(), /lock does not match the proposed action pin/);
   change(codeqlLockPath, lock, '120000');
   await assert.rejects(prepareGuide(), /unchanged regular file mode/);
   assert.deepEqual(upstreamRequests, []);
 
   for (const content of [
+    JSON.stringify(nextLock),
     lock.replaceAll('99.1.2', '99.1.3'),
     lock.replace(nextLock.release.assets[2].digest, `sha256:${'0'.repeat(64)}`),
-    JSON.stringify({ ...nextLock, release: { ...nextLock.release, assets: nextLock.release.assets.slice(1) } }),
-    JSON.stringify({ ...nextLock, release: { ...nextLock.release, url: 'https://example.invalid/release' } }),
+    formatCodeqlBundleLock({ ...nextLock, actionSha: 'a'.repeat(40) }),
+    formatCodeqlBundleLock({ ...nextLock, release: { ...nextLock.release, assets: nextLock.release.assets.slice(1) } }),
+    formatCodeqlBundleLock({ ...nextLock, release: { ...nextLock.release, url: 'https://example.invalid/release' } }),
   ]) {
     change(codeqlLockPath, content);
-    await assert.rejects(prepareGuide(), /lock differs from the published bundle metadata/);
+    await assert.rejects(prepareGuide(), /Refusing to overwrite a PR edit to \.github\/actions\/codeql-action\/bundle-lock\.json/);
     assert.deepEqual(upstreamRequests.splice(0), [defaultsUrl, releaseUrl]);
   }
   assert.equal(readFileSync(stateFile, 'utf8'), beforeState);

@@ -11,7 +11,7 @@ import { frameworkVersionKeys, generatedFrameworkPaths, generatedNextjsPaths } f
 import { pythonLockVersionKeys, runCompiler } from './sync-django-versions.mjs';
 import { pythonRuntimeLocks, regeneratePythonRuntimeLocks, validatePythonLockChange } from './python-lock-relay.mjs';
 import { documentedActionPaths, validateDocumentedActionChange } from '../ci/workflow-action-versions.mjs';
-import { codeqlActionSha, createCodeqlBundleLock } from '../ci/codeql-bundle.mjs';
+import { codeqlActionSha, createCodeqlBundleLock, formatCodeqlBundleLock } from '../ci/codeql-bundle.mjs';
 import { dockerCliDockerfile, dockerCliVersionKey, validateDockerCliChange } from './docker-cli-version.mjs';
 import { observabilityCompose, observabilityVersionKeys, validateObservabilityChange } from './observability-versions.mjs';
 import { formatPmdLock, pmdLock, pmdPom, pmdVersionKey, readPmdVersion, resolvePmdDigest, validatePmdChange } from './sync-pmd-version.mjs';
@@ -34,7 +34,7 @@ const readmeManifest = 'scripts/readmes/render-readmes.manifest.json';
 const relayCommitMessages = {
   env: 'chore: relay framework versions from compose/.env',
   nextjs: 'chore: relay Next.js image tags from package.json',
-  actions: 'chore: relay documented GitHub Actions versions',
+  actions: 'chore: relay documented GitHub Actions versions and the CodeQL bundle lock',
   dockerCli: 'chore: relay the documented Docker CLI version',
   observability: 'chore: relay documented observability stack versions',
   pmd: 'chore: relay the PMD version to its CI lock and docs',
@@ -336,20 +336,19 @@ async function prepareVersionInputs(baseTree, headTree, route, token) {
   return { changed };
 }
 
-async function validateCodeqlLockChange(baseTree, headTree, newPin, token) {
-  const lockChanged = baseTree.entries.get(codeqlLock)?.sha !== headTree.entries.get(codeqlLock)?.sha;
+// The relay regenerates the lock for a new pin, so Renovate PRs need no manual
+// refresh. An unchanged pin keeps the base lock, so no lock edit rides along.
+async function codeqlLockUpdates(baseTree, headTree, newPin) {
   if (!newPin) {
-    if (lockChanged) throw new Error('A CodeQL bundle lock change requires a new CodeQL action SHA');
-    return;
+    if (baseTree.entries.get(codeqlLock)?.sha !== headTree.entries.get(codeqlLock)?.sha) {
+      throw new Error('A CodeQL bundle lock change requires a new CodeQL action SHA');
+    }
+    return [];
   }
-  const refresh = 'Run node scripts/ci/codeql-bundle.mjs --refresh-lock and commit bundle-lock.json with the new action pin.';
-  if (!lockChanged) throw new Error(`CodeQL action pin changed without a bundle lock update. ${refresh}`);
-  const proposed = JSON.parse(await readBlob(headTree, codeqlLock, token));
-  if (proposed?.actionSha !== newPin) throw new Error(`CodeQL bundle lock does not match the proposed action pin. ${refresh}`);
-  // Only the validated wrapper SHA selects anonymous requests to the upstream action.
-  // The PR's lock is data for comparison and cannot select URLs or asset IDs.
-  const expected = await createCodeqlBundleLock(newPin);
-  if (!isDeepStrictEqual(proposed, expected)) throw new Error(`CodeQL bundle lock differs from the published bundle metadata. ${refresh}`);
+  // Only the validated wrapper SHA selects anonymous requests to the upstream action;
+  // the PR's lock is never read. Publication refuses to overwrite a PR edit that
+  // differs from this result, and accepts one that matches it byte for byte.
+  return [{ file: codeqlLock, content: formatCodeqlBundleLock(await createCodeqlBundleLock(newPin)) }];
 }
 
 async function prepareActionGuide(baseTree, headTree, token) {
@@ -367,16 +366,15 @@ async function prepareActionGuide(baseTree, headTree, token) {
       if (proposedPin !== codeqlActionSha(base)) newPin = proposedPin;
     }
   }
-  await validateCodeqlLockChange(baseTree, headTree, newPin, token);
+  const locks = await codeqlLockUpdates(baseTree, headTree, newPin);
   if (!changed.length) return { changed };
 
   const variables = imageTemplateVariables(parseColonEnv(readTrusted(envFile)));
   // The proposed wrappers stay in memory and are read only by the Markdown renderer.
   const guide = renderReadme(readTrusted(actionGuideTemplate), variables,
     (file) => proposedWrappers.get(file) ?? readTrusted(file));
-  const updates = selectGeneratedUpdates([{ file: actionGuide, content: guide }], baseTree.entries, headTree.entries);
-  if (!updates.length) return { changed: [] };
-  return { changed, guide };
+  const files = selectGeneratedUpdates([...locks, { file: actionGuide, content: guide }], baseTree.entries, headTree.entries);
+  return { changed: files.length ? changed : [], files };
 }
 
 // Every registered template that uses a placeholder, read from the trusted base.
@@ -557,10 +555,9 @@ function generatedApmLock(version) {
 }
 
 function generatedFiles(state) {
-  if (state.route === 'actions') return [{ file: actionGuide, content: state.guide }];
   if (state.route === 'apm') return [generatedApmLock(state.apmVersion)];
   if (state.route === 'dockerCli' || state.route === 'observability') return state.docs;
-  if (state.route === 'pmd' || state.route === 'releaseTools') return state.files;
+  if (['actions', 'pmd', 'releaseTools'].includes(state.route)) return state.files;
   return [...new Set(state.route === 'nextjs' ? generatedNextjsPaths() : generatedFrameworkPaths())].map((file) => ({
     file, content: readFileSync(resolveRepoPath(file), 'utf8'),
   }));
