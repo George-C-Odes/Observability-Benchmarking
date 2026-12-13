@@ -3,7 +3,7 @@
 # Quarkus Native Service
 
 ## Overview
-A high-performance REST service implementation built with Quarkus 4.0.1 compiled to a native executable using GraalVM Native Image. This service supports three different thread models in a single deployment, offering fast startup times and low memory footprint.
+A high-performance REST service implementation built with Quarkus 4.0.2 compiled to a native executable using GraalVM Native Image. This service supports three different thread models in a single deployment, offering fast startup times and low memory footprint.
 
 ## Purpose
 - Demonstrate Quarkus native compilation performance benefits
@@ -14,7 +14,7 @@ A high-performance REST service implementation built with Quarkus 4.0.1 compiled
 ## Service Details
 
 ### Framework & Runtime
-- **Framework**: Quarkus 4.0.1
+- **Framework**: Quarkus 4.0.2
 - **Compiler**: GraalVM Native Image (Enterprise or Community)
 - **Base Java**: 25.0.5.0.3
 - **GC**: G1 Garbage Collector (Enterprise only)
@@ -289,7 +289,7 @@ cd services/java/quarkus/native
 ```bash
 # Use multi-stage Dockerfile
 cd services/java/quarkus
-docker build -f native/Dockerfile -t quarkus-native:4.0.1-java25 .
+docker build -f native/Dockerfile -t quarkus-native:4.0.2-java25 .
 
 # Builder stage: GraalVM Native Image compilation
 # Runner stage: Debian slim with native binary
