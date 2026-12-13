@@ -88,6 +88,12 @@ jobs:
         run: npm ci --prefix scripts/quality --ignore-scripts --no-audit --no-fund
       - name: Install pinned workflow policy test dependencies
         run: npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund
+      # dockerfile-policy.test.mjs, in the scripts/ci glob below, builds this resolver.
+      - name: Set up Go for the Dockerfile resolver
+        uses: ./.github/actions/setup-go
+        with:
+          go-version-file: .github/dockerfile-resolver/go.mod
+          cache-dependency-path: .github/dockerfile-resolver/go.sum
       - name: Measure JavaScript tooling coverage
         id: javascript_tooling_coverage
         run: |

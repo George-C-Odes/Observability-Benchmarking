@@ -720,6 +720,33 @@ test('every job that runs the scripts/ci tests installs their pinned dependencie
   assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the scripts/ci tests');
 });
 
+test('every job that runs the Dockerfile policy test sets up Go from the resolver module first', () => {
+  // dockerfile-policy.test.mjs builds .github/dockerfile-resolver, so a job that runs it,
+  // by name or through a glob over scripts/ci, needs that module's Go version first.
+  const runsPolicy = (run) => /\bnode --test\b/.test(run)
+    && /scripts\/(?:ci\/(?:dockerfile-policy|\*)\.test\.mjs|\{[^}\s]*\bci\b[^}\s]*\}\/\*\.test\.mjs)/.test(run);
+  const setsUpGo = (step) => step.uses === './.github/actions/setup-go'
+    && step.with?.['go-version-file'] === '.github/dockerfile-resolver/go.mod'
+    && step.with?.['cache-dependency-path'] === '.github/dockerfile-resolver/go.sum';
+  let callers = 0;
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    for (const [id, job] of Object.entries(parseYaml(workflow(basename(file, '.yml'))).jobs)) {
+      const steps = job.steps ?? [];
+      const first = steps.findIndex((step) => runsPolicy(step.run ?? ''));
+      if (first < 0) continue;
+      callers += 1;
+      assert.ok(steps.slice(0, first).some(setsUpGo), `${file}/${id} must set up Go from .github/dockerfile-resolver/go.mod before the Dockerfile policy test`);
+    }
+  }
+  assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the Dockerfile policy test');
+  // Workflow Quality also checks the module the test builds.
+  const quality = workflow('workflow_quality');
+  for (const check of ['mod verify', 'mod tidy -diff', 'vet ./...']) {
+    assert.ok(quality.includes(`go -C .github/dockerfile-resolver ${check}`), check);
+  }
+  assert.ok(quality.includes('gofmt -l .github/dockerfile-resolver'));
+});
+
 // Replaces Semgrep's excluded npm-missing-minimum-release-age rule with the Renovate npm age.
 test('every npm config enforces the Renovate release age with a capable npm', () => {
   const { packageRules } = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));

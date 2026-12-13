@@ -291,10 +291,17 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
   is excluded because image healthchecks are not required for this benchmark lab; existing optional
   healthchecks remain in place. `CKV_DOCKER_7` is excluded because Checkov checks literal
   `FROM ${IMAGE_*}` text without resolving versioned argument defaults.
-- `scripts/ci/dockerfile-policy.test.mjs` enforces image versioning instead: it checks the Dockerfiles the
-  Hadolint workflow lists (its `git ls-files` pathspec, plus untracked files locally), resolves image arguments, and rejects missing versions,
-  `latest`, unresolved arguments, and malformed digests. Workflow Quality runs this test on every PR
-  and merge queue. Reassess the exclusions if deployment requirements or Checkov's argument handling change.
+- `scripts/ci/dockerfile-policy.test.mjs` enforces image versioning instead. It checks the Dockerfiles the
+  Hadolint workflow lists (its `git ls-files` pathspec, plus untracked files locally) and rejects `latest`
+  (including an omitted tag), unresolved arguments and malformed digests, in every image a build pulls:
+  `FROM`, `COPY --from` and `RUN --mount=from`. Workflow Quality runs this test on every PR and merge queue.
+  Reassess the exclusions if deployment requirements or Checkov's argument handling change.
+- The test does not parse Dockerfiles itself. `.github/dockerfile-resolver` runs BuildKit's own Dockerfile
+  frontend, without running any build step, and reports what a build would use: each stage's resulting
+  user, the normalized images it pulls (including base-image configuration read from their registries)
+  and the frontend's check warnings. Its `go.mod` pins the BuildKit release that ships the
+  `docker/dockerfile` release every `# syntax` line pins, and the test fails when they disagree; Renovate
+  updates the two in one PR. The test therefore needs Go and network access to the registries.
 - `.github/checkov.yml` excludes generated dependency/build directories while keeping source Dockerfiles
   and `.github` workflows in scope. External module and platform metadata downloads are disabled.
 - Each framework retains its available SARIF report in `checkov-github_actions` or `checkov-dockerfile`
@@ -330,9 +337,11 @@ linted without a workflow change.
 - Downloads use the `curl` that the stage's image already ships, so nothing is installed, and `sha256sum -c`
   checks the bytes against a reviewed pin before use. The Java agent stage reuses the build stage's Maven
   image. `ADD` is not used: Checkov's `CKV_DOCKER_4` rejects it.
-- Every `USER` is numeric (`UID` or `UID:GID`), so a runtime such as Kubernetes `runAsNonRoot` can verify it.
-  Hadolint's `DL3066` cannot see a `USER` held in a variable, so the policy test resolves each one through
-  `ARG` and `ENV` as Docker does.
+- Every stage ends as a numeric user (`UID` or `UID:GID`), so a runtime such as Kubernetes `runAsNonRoot`
+  can verify it, and the final stage is not UID 0. Hadolint's `DL3066` cannot see a `USER` held in a
+  variable, so the policy test takes each stage's user from BuildKit's frontend, through `ARG`, `ENV`,
+  stage inheritance and the base image's own `USER`. Name every stage but the last (`AS <name>`): the
+  frontend resolves a stage on its own only by name.
 - `trustedRegistries` in `.hadolint.yaml` is the registry allowlist for base images. Hadolint's `DL3026` skips
   images held in build arguments, so the policy test resolves those defaults and checks them against the same list.
 - The job creates `hadolint-results` with `mkdir` (no `-p`), so a committed symlink at that path fails the job,

@@ -158,7 +158,7 @@ test('generated allowlist includes all target classes, but never scripts or sour
   assert.equal(new Set(files).size, files.length);
   for (const file of [
     'utils/orchestrator/pom.xml', '.github/actions/setup-python/action.yml', '.sonarcloud.properties',
-    '.github/go-tools/go.mod', 'services/python/django/gunicorn/dependencies.lock',
+    '.github/go-tools/go.mod', '.github/dockerfile-resolver/go.mod', 'services/python/django/gunicorn/dependencies.lock',
     'README.md', 'services/java/quarkus/native/pom.xml', '.github/requirements/python-ci.txt',
     'services/java/vertx/jvm/README.md',
     'services/java/pekko/jvm/README.md',
