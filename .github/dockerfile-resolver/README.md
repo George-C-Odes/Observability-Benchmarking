@@ -7,7 +7,8 @@ prints JSON with:
 
 - `syntax`: the `# syntax` directive, where `docker build` reads it: at the top of the file;
 - `stages`: each stage's name and the user it ends with, after `ARG`, `ENV`, stage inheritance and the base
-  image's own `USER`. Every stage but the last resolves with itself as the target, so the resolver restores
+  image's own `USER`, and whether the stage has its own `USER` instruction (`setsUser`), which tells a `USER`
+  that expanded to nothing from an omitted one. Every stage but the last resolves with itself as the target, so the resolver restores
   the final build's `TARGETSTAGE` with a build argument, and fails a file in which an `ARG TARGETSTAGE`
   default or an `ONBUILD` trigger naming `TARGETSTAGE` would make that inexact;
 - `images`: every image reference the frontend looks up (`FROM`, `COPY --from`, `RUN --mount=from`),
@@ -19,7 +20,8 @@ prints JSON with:
   instruction, turns off. The policy rejects them.
 
 With `-trusted-registries docker.io,...` every image lookup (`FROM`, `COPY --from`, `RUN --mount=from`) in any
-other registry fails before a request is sent; the policy test passes the `.hadolint.yaml` list.
+other registry fails before a request is sent; the policy test passes the `.hadolint.yaml` list. The flag must name a
+registry: given empty, it is an error rather than trusting every registry.
 
 BuildKit resolves independent stages concurrently, and its registry resolver guards its cache only per
 reference, so the resolver serializes lookups and warnings behind one mutex.

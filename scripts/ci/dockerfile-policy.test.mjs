@@ -70,8 +70,11 @@ function resolve(dockerfiles, { offline = false, trusted } = {}) {
 let repositoryReport;
 function repository() {
   if (!repositoryReport) {
+    const trusted = hadolint.trustedRegistries;
+    // Checked before any lookup: the resolver trusts every registry without the list.
+    assert.ok(Array.isArray(trusted) && trusted.length > 0, '.hadolint.yaml must list trustedRegistries');
     const dockerfiles = files.map((file) => ({ path: file, source: read(file) }));
-    repositoryReport = resolve(dockerfiles, { trusted: hadolint.trustedRegistries });
+    repositoryReport = resolve(dockerfiles, { trusted });
     assert.deepEqual(repositoryReport.files.map((file) => file.path), files);
   }
   return repositoryReport;
@@ -126,6 +129,8 @@ function imageViolations(file, trustedRegistries) {
 // set in the Dockerfile or inherited from its base image, and not UID 0. A USER
 // naming an undefined variable resolves to an empty string, so the frontend's
 // UndefinedVar warning counts too, and a # check directive may not skip checks.
+// A defined but empty value is not undefined, so a stage whose own USER expands
+// to nothing is rejected as well; a builder may still omit USER.
 function userViolations(file) {
   if (file.error) return [`unresolved: ${file.error}`];
   const violations = file.checkSkips.map((rule) => `# check directive skips ${rule}`);
@@ -133,6 +138,7 @@ function userViolations(file) {
   for (const stage of file.stages) {
     const label = stage.final ? 'final stage' : `stage ${stage.name}`;
     if (stage.user && !/^\d+(?::\d+)?$/.test(stage.user)) violations.push(`${label}: USER resolves to ${stage.user}`);
+    if (!stage.user && stage.setsUser) violations.push(`${label}: USER resolves to an empty user`);
     if (!stage.final) continue;
     if (!stage.user) violations.push('final stage has no USER, and its base image sets none');
     else if (/^0+(?::|$)/.test(stage.user)) violations.push(`final stage runs as root: ${stage.user}`);
@@ -405,9 +411,11 @@ test('USER validation follows the frontend through build arguments, ENV and stag
     'FROM a\nARG U=65532\nARG U=0 V=$U\nUSER $V\n', 'ARG U=65532\nARG U=0 V=$U\nFROM a\nARG V\nUSER $V\n',
     'FROM a AS base\nARG U=65532\nFROM other\nUSER $U\n', 'FROM a AS base\nARG U=app\nFROM base\nUSER $U\n',
     'ARG BASE=base\nFROM a AS base\nARG U=10\nFROM ${BASE}\nENV U=app\nUSER $U\n',
-    // A builder stage may not end as a named user, or name an undefined variable.
+    // A builder stage may not end as a named user, name an undefined variable or expand to nothing.
     'FROM a AS build\nUSER app\nFROM b\nUSER 1\n',
     'FROM a AS build\nUSER ${MISSING}\nFROM b\nUSER 1\n',
+    'FROM a AS build\nARG U=\nUSER $U\nFROM b\nUSER 1\n',
+    'ARG U=""\nFROM a AS build\nARG U\nUSER ${U}\nFROM b\nUSER 1\n',
     // A # check directive or a # check comment above an instruction cannot hide an undefined variable.
     '# check=skip=UndefinedVar\nFROM a AS build\nUSER ${MISSING}\nFROM b\nUSER 1\n',
     '# check=skip=all\nFROM a\nUSER 1\n',

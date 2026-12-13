@@ -64,6 +64,26 @@ func TestUntrustedRegistriesAreNotContacted(t *testing.T) {
 	}
 }
 
+func TestTrustedRegistryList(t *testing.T) {
+	if trusted, err := parseTrusted("", false); err != nil || trusted != nil {
+		t.Errorf("no flag: %v, %v; want every registry trusted", trusted, err)
+	}
+	for _, list := range []string{"", " ", ",", " , "} {
+		if trusted, err := parseTrusted(list, true); err == nil {
+			t.Errorf("-trusted-registries %q: %v, want an error", list, trusted)
+		}
+	}
+	trusted, err := parseTrusted(" docker.io,,gcr.io ", true)
+	if err != nil || len(trusted) != 2 {
+		t.Errorf("got %v, %v; want docker.io and gcr.io", trusted, err)
+	}
+	for _, registry := range []string{"docker.io", "gcr.io"} {
+		if _, ok := trusted[registry]; !ok {
+			t.Errorf("%s missing from %v", registry, trusted)
+		}
+	}
+}
+
 func TestTrustedRegistriesResolve(t *testing.T) {
 	source := "FROM alpine:3.25\nCOPY --from=gcr.io/distroless/static:nonroot /x /x\nUSER 1\n"
 	fake := newFake(t)

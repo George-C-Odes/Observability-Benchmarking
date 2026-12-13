@@ -78,7 +78,10 @@ type fileReport struct {
 type stageReport struct {
 	Name  string `json:"name"`
 	Final bool   `json:"final"`
-	User  string `json:"user"`
+	// The stage has its own USER instruction. Its last one decides the user,
+	// so an empty user then means that USER expanded to nothing.
+	SetsUser bool   `json:"setsUser"`
+	User     string `json:"user"`
 }
 
 // offlineResolver gives every base image an empty configuration, without
@@ -181,19 +184,35 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	var trusted map[string]struct{}
-	if *trustedList != "" {
-		trusted = map[string]struct{}{}
-		for _, registry := range strings.Split(*trustedList, ",") {
-			if registry = strings.TrimSpace(registry); registry != "" {
-				trusted[registry] = struct{}{}
-			}
-		}
+	given := false
+	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "trusted-registries" })
+	trusted, err := parseTrusted(*trustedList, given)
+	if err == nil {
+		err = run(*offline, trusted, os.Stdin, os.Stdout)
 	}
-	if err := run(*offline, trusted, os.Stdin, os.Stdout); err != nil {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "dockerfile-resolver:", err)
 		os.Exit(2)
 	}
+}
+
+// parseTrusted reads -trusted-registries. Without the flag every registry is
+// trusted; with it, the list must name a registry, so an empty allowlist
+// can never widen into trusting every registry.
+func parseTrusted(list string, given bool) (map[string]struct{}, error) {
+	if !given {
+		return nil, nil
+	}
+	trusted := map[string]struct{}{}
+	for _, registry := range strings.Split(list, ",") {
+		if registry = strings.TrimSpace(registry); registry != "" {
+			trusted[registry] = struct{}{}
+		}
+	}
+	if len(trusted) == 0 {
+		return nil, errors.New("-trusted-registries names no registry")
+	}
+	return trusted, nil
 }
 
 func run(offline bool, trusted map[string]struct{}, stdin io.Reader, stdout io.Writer) error {
@@ -389,7 +408,7 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 			file.Error = err.Error()
 			return file
 		}
-		file.Stages = append(file.Stages, stageReport{Name: stage.Name, Final: final, User: user})
+		file.Stages = append(file.Stages, stageReport{Name: stage.Name, Final: final, SetsUser: setsUser(stage), User: user})
 	}
 	results.mu.Lock()
 	defer results.mu.Unlock()
@@ -401,6 +420,15 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 	file.Images = sortedKeys(results.images)
 	file.Warnings = sortedKeys(results.warnings)
 	return file
+}
+
+func setsUser(stage instructions.Stage) bool {
+	for _, command := range stage.Commands {
+		if _, ok := command.(*instructions.UserCommand); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveStage resolves one target. Warnings count from every pass: the final
