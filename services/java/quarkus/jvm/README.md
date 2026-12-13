@@ -3,7 +3,7 @@
 # Quarkus JVM Service
 
 ## Overview
-A high-performance REST service implementation built with Quarkus 4.0.1 running on the Java Virtual Machine (JVM 25). This service supports three different thread models in a single deployment, making it ideal for benchmarking different concurrency approaches.
+A high-performance REST service implementation built with Quarkus 4.0.2 running on the Java Virtual Machine (JVM 25). This service supports three different thread models in a single deployment, making it ideal for benchmarking different concurrency approaches.
 
 ## Purpose
 - Benchmark Quarkus performance across platform threads, virtual threads, and reactive programming models
@@ -14,14 +14,14 @@ A high-performance REST service implementation built with Quarkus 4.0.1 running 
 ## Service Details
 
 ### Framework & Runtime
-- **Framework**: Quarkus 4.0.1
+- **Framework**: Quarkus 4.0.2
 - **Java Version**: Eclipse Temurin 25 (patch determined by the selected Maven builder image)
 - **JVM GC**: G1 Garbage Collector
 - **Thread Models**: Platform, Virtual, and Reactive (all in one deployment)
 
 ### Docker
 
-**Image**: `quarkus-jvm:4.0.1-java25`
+**Image**: `quarkus-jvm:4.0.2-java25`
 
 | Stage   | Image                                                        |
 |---------|--------------------------------------------------------------|
@@ -312,7 +312,7 @@ HTTP server's request and response buffers. No application code changed, but the
 
 #### What changed
 
-| Component         | Quarkus 3.x              | Quarkus 4 (verified on 4.0.1) |
+| Component         | Quarkus 3.x              | Quarkus 4 (verified on 4.0.2) |
 |-------------------|--------------------------|-------------------------------|
 | Vert.x            | 4.x                      | 5.2.3                         |
 | Netty             | 4.1.x                    | 4.2.20.Final                  |
@@ -412,9 +412,9 @@ mvn clean package -DskipTests
 ```powershell
 docker buildx build `
   -f services/java/quarkus/jvm/Dockerfile `
-  -t quarkus-jvm:4.0.1-java25 `
-  --build-arg QUARKUS_VERSION=4.0.1 `
-  --build-arg BUILDKIT_BUILD_NAME=quarkus-jvm:4.0.1-java25 `
+  -t quarkus-jvm:4.0.2-java25 `
+  --build-arg QUARKUS_VERSION=4.0.2 `
+  --build-arg BUILDKIT_BUILD_NAME=quarkus-jvm:4.0.2-java25 `
   --load `
   services/java
 ```

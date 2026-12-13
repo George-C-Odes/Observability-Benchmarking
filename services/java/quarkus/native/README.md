@@ -3,7 +3,7 @@
 # Quarkus Native Service
 
 ## Overview
-A high-performance REST service implementation built with Quarkus 4.0.1 compiled to a native executable using GraalVM Native Image. This service supports three different thread models in a single deployment, offering fast startup times and low memory footprint.
+A high-performance REST service implementation built with Quarkus 4.0.2 compiled to a native executable using GraalVM Native Image. This service supports three different thread models in a single deployment, offering fast startup times and low memory footprint.
 
 ## Purpose
 - Demonstrate Quarkus native compilation performance benefits
@@ -14,7 +14,7 @@ A high-performance REST service implementation built with Quarkus 4.0.1 compiled
 ## Service Details
 
 ### Framework & Runtime
-- **Framework**: Quarkus 4.0.1
+- **Framework**: Quarkus 4.0.2
 - **Compiler**: GraalVM Native Image (Enterprise or Community)
 - **Base Java**: 25.0.5.0.3
 - **GC**: G1 Garbage Collector (Enterprise only)
@@ -207,7 +207,7 @@ Same as JVM version:
 
 ### Quarkus 4 upgrade: Oracle GraalVM builder agent
 
-Quarkus 4 (verified on 4.0.1) generates a native-image `Feature` that calls two builder methods
+Quarkus 4 (verified on 4.0.2) generates a native-image `Feature` that calls two builder methods
 whenever the builder reports GraalVM 25.0.4 or newer:
 
 - `FeatureImpl.DuringSetupAccessImpl#registerBuildTimeIndyIncludeList(Executable)`
@@ -250,7 +250,7 @@ Properties:
   update. Re-check after every builder image bump, and review whether patching Oracle GraalVM
   builder classes is acceptable under its license terms for your use.
 
-Verified with Oracle GraalVM 25.0.5.0.3 and Quarkus 4.0.1: both patches applied, the image built
+Verified with Oracle GraalVM 25.0.5.0.3 and Quarkus 4.0.2: both patches applied, the image built
 (`Garbage collector: G1 GC`), and the container served `/hello/{platform,virtual,reactive}` and
 `/q/health/ready`.
 
@@ -289,7 +289,7 @@ cd services/java/quarkus/native
 ```bash
 # Use multi-stage Dockerfile
 cd services/java/quarkus
-docker build -f native/Dockerfile -t quarkus-native:4.0.1-java25 .
+docker build -f native/Dockerfile -t quarkus-native:4.0.2-java25 .
 
 # Builder stage: GraalVM Native Image compilation
 # Runner stage: Debian slim with native binary

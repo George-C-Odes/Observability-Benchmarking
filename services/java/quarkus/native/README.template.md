@@ -207,7 +207,7 @@ Same as JVM version:
 
 ### Quarkus 4 upgrade: Oracle GraalVM builder agent
 
-Quarkus 4 (verified on 4.0.1) generates a native-image `Feature` that calls two builder methods
+Quarkus 4 (verified on 4.0.2) generates a native-image `Feature` that calls two builder methods
 whenever the builder reports GraalVM 25.0.4 or newer:
 
 - `FeatureImpl.DuringSetupAccessImpl#registerBuildTimeIndyIncludeList(Executable)`
@@ -250,7 +250,7 @@ Properties:
   update. Re-check after every builder image bump, and review whether patching Oracle GraalVM
   builder classes is acceptable under its license terms for your use.
 
-Verified with Oracle GraalVM 25.0.5.0.3 and Quarkus 4.0.1: both patches applied, the image built
+Verified with Oracle GraalVM 25.0.5.0.3 and Quarkus 4.0.2: both patches applied, the image built
 (`Garbage collector: G1 GC`), and the container served `/hello/{platform,virtual,reactive}` and
 `/q/health/ready`.
 
