@@ -59,7 +59,23 @@ test('Renovate extracts each active env pin once with the correct registry coord
     assert.equal(updated, `${key}: 99.0.1\n`);
     assert.equal([...`#${key}: 0.0.0\n`.matchAll(expression)].length, 0);
   }
-  assert.ok(config.customManagers.some(({ depNameTemplate, matchStrings }) => !depNameTemplate && matchStrings.some((pattern) => pattern.includes('qodana-python-community'))));
+});
+
+test('Renovate updates every Qodana Community image pin, keeping the root image and linter together', () => {
+  const qodana = config.customManagers.filter(({ matchStrings }) => matchStrings.some((pattern) => pattern.includes('qodana-')));
+  assert.equal(qodana.length, 1);
+  const [{ managerFilePatterns, matchStrings, datasourceTemplate }] = qodana;
+  assert.equal(datasourceTemplate, 'docker');
+  assert.deepEqual(managerFilePatterns, ['/^qodana\\.yaml$/', '/^services\\/python\\/django\\/qodana\\.yaml$/']);
+  const expression = new RegExp(matchStrings[0], 'g');
+  const expected = { 'qodana.yaml': ['jetbrains/qodana-jvm-community', 2], 'services/python/django/qodana.yaml': ['jetbrains/qodana-python-community', 1] };
+  for (const [file, [image, count]] of Object.entries(expected)) {
+    const content = readFileSync(resolveRepoPath(file), 'utf8');
+    const matches = [...content.matchAll(expression)];
+    assert.equal(matches.length, count, file);
+    assert.equal(matches.length, content.split(`${image}:`).length - 1, `every ${image} reference in ${file} is managed`);
+    assert.equal(new Set(matches.map(({ groups }) => `${groups.depName}:${groups.currentValue}@${groups.currentDigest}`)).size, 1, file);
+  }
 });
 
 test('only env-driven downstream versions are disabled; existing safeguards remain', () => {
@@ -1769,9 +1785,8 @@ test('Renovate routes only the release tool pin file to the lock relay', () => {
     const match = new RegExp(manager.matchStrings[0]).exec(pins);
     assert.equal(match?.groups.currentValue, JSON.parse(pins)[tool]);
     assert.equal(new RegExp(manager.extractVersionTemplate).exec(`v${match.groups.currentValue}`)?.groups.version, match.groups.currentValue);
-    for (const lock of Object.values(releaseLockPaths)) {
-      assert.ok(!manager.managerFilePatterns.some((pattern) => new RegExp(pattern.slice(1, -1)).test(lock)), lock);
-    }
+    // An exact file pattern keeps the generated release locks out of Renovate's reach.
+    assert.deepEqual(manager.managerFilePatterns, ['/^\\.github\\/release-tools\\.json$/']);
   }
   const workflow = readFileSync(resolveRepoPath('.github/workflows/renovate_framework_sync.yml'), 'utf8');
   assert.match(workflow, /contains\(github.event.pull_request.labels.\*.name, 'release-tool-version'\) \|\|\r?\n/);

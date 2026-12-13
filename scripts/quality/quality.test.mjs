@@ -114,6 +114,11 @@ test('the quality gate rejects RegExp patterns built from function parameters li
   ]) assert.equal(await hits(code), 0, code);
   const [current] = await linter.lintFiles(['scripts/versions/observability-versions.mjs']);
   assert.equal(current.errorCount, 0, JSON.stringify(current.messages));
+  // Semgrep scans tests too: the callback form it flagged in renovate-framework-sync.test.mjs (PR #687).
+  const flaggedTest = 'const fileExpressions = managerFilePatterns.map((pattern) => new RegExp(pattern.slice(1, -1)));';
+  for (const filePath of ['scripts/versions/renovate-framework-sync.test.mjs', 'scripts/new-policy.test.mjs']) {
+    assert.equal(await hits(flaggedTest, filePath), 1, filePath);
+  }
 });
 
 test('nosemgrep pragmas keep a justification, an intact rule list and the flagged line', () => {

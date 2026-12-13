@@ -28,12 +28,20 @@ export default [
   {
     files: ['scripts/**/*.mjs'],
     ignores: ['scripts/**/*.test.mjs'],
-    plugins: { regexp, local: localPlugin },
+    plugins: { regexp },
     linterOptions: { noInlineConfig: true },
     rules: {
       // The pinned SonarJS slow-regex rule reports exponential cases only.
       'regexp/no-super-linear-backtracking': 'error',
-      // Mirrors Semgrep's detect-non-literal-regexp so the finding fails locally first.
+    },
+  },
+  {
+    // Mirrors Semgrep's detect-non-literal-regexp so the finding fails locally first.
+    // Semgrep scans tests too, so they are not exempt here.
+    files: ['scripts/**/*.mjs'],
+    plugins: { local: localPlugin },
+    linterOptions: { noInlineConfig: true },
+    rules: {
       'local/no-parameter-regexp': 'error',
     },
   },

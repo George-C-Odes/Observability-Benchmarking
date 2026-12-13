@@ -112,7 +112,7 @@ The workflow in `.github/workflows/qodana_code_quality.yml` runs Qodana in a sma
 
 It keeps the repository root as the Qodana project so the shared root `qodana.yaml` is applied, then limits each job with `--only-directory`.
 
-The shared root `qodana.yaml` pins the JVM linter image (`jetbrains/qodana-jvm-community:2026.2`) so both the action's initial pull step and the later scoped scan step resolve the same linter in this otherwise mixed-language repository. The workflow uploads two artifacts per matrix entry:
+The shared root `qodana.yaml` pins the JVM linter image (`jetbrains/qodana-jvm-community`, tag and digest maintained by Renovate) so both the action's initial pull step and the later scoped scan step resolve the same linter in this otherwise mixed-language repository. The workflow uploads two artifacts per matrix entry:
 
 - **`qodana-results-<scope>`** — the full results archive (SARIF, logs) produced by the Qodana action's built-in `upload-result` option. After download, its contents require an additional unzip step.
 - **`qodana-report-<scope>`** — the HTML report directory, uploaded through the shared `actions/upload-artifact@v7.0.2` action. This is what the Pages workflow downloads to host the report.
@@ -217,17 +217,18 @@ mvn -f services/java/quarkus/jvm/pom.xml -DskipTests validate
 mvn -f utils/orchestrator/pom.xml -DskipTests validate
 ```
 
-Run the same Qodana linter image locally from the repository root.
+Run the same Qodana linter image locally from the repository root. The commands read the tag and digest from the root `qodana.yaml`, so they always match CI.
 
 **Bash / zsh:**
 
 ```bash
+QODANA_IMAGE="$(sed -n 's/^linter:[[:space:]]*//p' qodana.yaml)"
 mkdir -p .qodana/services-java .qodana/orchestrator
 
 docker run --rm \
   -v "$PWD":/data/project \
   -v "$PWD/.qodana/services-java":/data/results \
-  jetbrains/qodana-jvm-community:2026.2 \
+  "$QODANA_IMAGE" \
   --project-dir=/data/project \
   --only-directory=services/java \
   --results-dir=/data/results
@@ -235,7 +236,7 @@ docker run --rm \
 docker run --rm \
   -v "$PWD":/data/project \
   -v "$PWD/.qodana/orchestrator":/data/results \
-  jetbrains/qodana-jvm-community:2026.2 \
+  "$QODANA_IMAGE" \
   --project-dir=/data/project \
   --only-directory=utils/orchestrator \
   --results-dir=/data/results
@@ -244,12 +245,13 @@ docker run --rm \
 **PowerShell:**
 
 ```powershell
+$QodanaImage = (Select-String -Path qodana.yaml -Pattern '^linter:\s*(\S+)').Matches[0].Groups[1].Value
 New-Item -ItemType Directory -Force .qodana/services-java, .qodana/orchestrator | Out-Null
 
 docker run --rm `
   -v "${PWD}:/data/project" `
   -v "${PWD}/.qodana/services-java:/data/results" `
-  jetbrains/qodana-jvm-community:2026.2 `
+  $QodanaImage `
   --project-dir=/data/project `
   --only-directory=services/java `
   --results-dir=/data/results
@@ -257,7 +259,7 @@ docker run --rm `
 docker run --rm `
   -v "${PWD}:/data/project" `
   -v "${PWD}/.qodana/orchestrator:/data/results" `
-  jetbrains/qodana-jvm-community:2026.2 `
+  $QodanaImage `
   --project-dir=/data/project `
   --only-directory=utils/orchestrator `
   --results-dir=/data/results
@@ -276,12 +278,14 @@ The safest baseline workflow is to generate a candidate SARIF, review it, and on
 Local candidate flow:
 
 ```bash
+QODANA_IMAGE="$(sed -n 's/^linter:[[:space:]]*//p' qodana.yaml)"
+
 # services/java candidate
 mkdir -p .qodana/baseline-candidates/services-java
 docker run --rm \
   -v "$PWD":/data/project \
   -v "$PWD/.qodana/baseline-candidates/services-java":/data/results \
-  jetbrains/qodana-jvm-community:2026.2 \
+  "$QODANA_IMAGE" \
   --project-dir=/data/project \
   --only-directory=services/java \
   --results-dir=/data/results
@@ -291,7 +295,7 @@ mkdir -p .qodana/baseline-candidates/orchestrator
 docker run --rm \
   -v "$PWD":/data/project \
   -v "$PWD/.qodana/baseline-candidates/orchestrator":/data/results \
-  jetbrains/qodana-jvm-community:2026.2 \
+  "$QODANA_IMAGE" \
   --project-dir=/data/project \
   --only-directory=utils/orchestrator \
   --results-dir=/data/results
@@ -346,12 +350,12 @@ Framework Version Consistency; the common job retains the projection unit tests.
 
 ### Qodana Python Community (Django Static Analysis)
 
-In addition to Ruff, the Django CI workflow runs [Qodana Python Community](https://www.jetbrains.com/qodana/) (`jetbrains/qodana-python-community:2026.2`) for deeper static analysis based on PyCharm Community inspections. This complements Ruff:
+In addition to Ruff, the Django CI workflow runs [Qodana Python Community](https://www.jetbrains.com/qodana/) (`jetbrains/qodana-python-community`) for deeper static analysis based on PyCharm Community inspections. This complements Ruff:
 
 - **Ruff** covers PEP 8, import ordering, formatting, security (`S`), bugbear (`B`), and async (`ASYNC`) checks.
 - **Qodana Python Community** adds semantic inspections such as type mismatches, unreachable code, unused variables, and general Python best-practice warnings.
 
-The scan uses a dedicated configuration at `services/python/django/qodana.yaml` because the root `qodana.yaml` pins the JVM linter (`jetbrains/qodana-jvm-community:2026.2`). The Python config has its own linter pin and quality gate, and reuses the shared Python CI installer and hash inventory through read-only mounts outside the analysis root.
+The scan uses a dedicated configuration at `services/python/django/qodana.yaml` because the root `qodana.yaml` pins the JVM linter. The Python config has its own linter pin and quality gate, and reuses the shared Python CI installer and hash inventory through read-only mounts outside the analysis root.
 
 #### How the Qodana Python Scan Works
 
@@ -784,9 +788,9 @@ node --test ../../scripts/pages/generate-nextjs-quality-report.test.mjs
 
 #### Qodana JS — Not Currently Active (Licensing)
 
-A module-local Qodana configuration exists at `utils/nextjs-dash/qodana.yaml` pinning `jetbrains/qodana-js:2026.2`. However, unlike the JVM scopes which use the free `jetbrains/qodana-jvm-community` image, JetBrains does **not** publish a community edition of the JavaScript/TypeScript linter. The `jetbrains/qodana-js` image requires a paid [Qodana Cloud](https://www.jetbrains.com/qodana/) subscription and a valid `QODANA_TOKEN`.
+A module-local Qodana configuration exists at `utils/nextjs-dash/qodana.yaml` pinning a `jetbrains/qodana-js` image. However, unlike the JVM scopes which use the free `jetbrains/qodana-jvm-community` image, JetBrains does **not** publish a community edition of the JavaScript/TypeScript linter. The `jetbrains/qodana-js` image requires a paid [Qodana Cloud](https://www.jetbrains.com/qodana/) subscription and a valid `QODANA_TOKEN`.
 
-Because this repository currently uses the free community JVM linter, the JS scope is **not** included in the Qodana CI workflow. The configuration file is kept in the repository so it can be activated by adding a `nextjs-dash` matrix entry to `.github/workflows/qodana_code_quality.yml` once a Qodana Cloud license covering JavaScript analysis is available. When re-enabling, the Qodana action does not support a `linter` input — you must add a `docker pull jetbrains/qodana-js:2026.2` step before the scan to ensure the image is available (the action's internal pull phase only reads the root `qodana.yaml`).
+Because this repository currently uses the free community JVM linter, the JS scope is **not** included in the Qodana CI workflow. The configuration file is kept in the repository so it can be activated by adding a `nextjs-dash` matrix entry to `.github/workflows/qodana_code_quality.yml` once a Qodana Cloud license covering JavaScript analysis is available. When re-enabling, the Qodana action does not support a `linter` input — you must add a `docker pull` step for the image pinned there before the scan to ensure the image is available (the action's internal pull phase only reads the root `qodana.yaml`).
 
 #### Free Alternative — Hosted Oxlint, Oxfmt, and TypeScript 7 Quality Report
 
