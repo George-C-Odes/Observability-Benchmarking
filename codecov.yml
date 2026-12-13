@@ -158,6 +158,9 @@ ignore:
   - ".github/requirements/python-ci.ps1"
   - "scripts/capture-check.mjs"
   - "scripts/sync-framework-versions.mjs"
+  # Dockerfile resolver: dockerfile-policy.test.mjs runs it as a subprocess, so its
+  # behavior is tested without Go coverage being reported.
+  - ".github/dockerfile-resolver/**"
   # Identical native OpenTelemetry compatibility shims.
   - "services/java/spring/native/netty/src/main/java/io/opentelemetry/api/internal/InstrumentationUtil.java"
   - "services/java/spring/native/tomcat/src/main/java/io/opentelemetry/api/internal/InstrumentationUtil.java"
