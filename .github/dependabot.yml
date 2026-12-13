@@ -98,3 +98,15 @@ updates:
       interval: weekly
     commit-message:
       prefix: "ci(go-tools)"
+
+  # Dockerfile resolver (BuildKit's Dockerfile frontend, used by the policy test).
+  # Renovate groups routine BuildKit updates with the docker/dockerfile pin.
+  - package-ecosystem: gomod
+    directory: /.github/dockerfile-resolver
+    open-pull-requests-limit: 0 # Security updates use a separate limit.
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci(dockerfile-resolver)"

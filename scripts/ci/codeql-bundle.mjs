@@ -107,12 +107,18 @@ export async function createCodeqlBundleLock(actionSha, fetchImpl = fetch) {
   return { actionSha, defaults: { cliVersion: defaults.cliVersion, bundleVersion: tag }, release: { tag_name: tag, assets } };
 }
 
+// The CLI and the Renovate relay share this byte format, so a lock refreshed by
+// either one is accepted unchanged by the other.
+export function formatCodeqlBundleLock(lock) {
+  return `${JSON.stringify(lock, null, 2)}\n`;
+}
+
 function writeBundleLock(lock) {
   const lockPath = fileURLToPath(lockUrl);
   const directory = mkdtempSync(path.join(path.dirname(lockPath), '.bundle-lock-'));
   const temporaryLock = path.join(directory, 'bundle-lock.json');
   try {
-    writeFileSync(temporaryLock, `${JSON.stringify(lock, null, 2)}\n`, { flag: 'wx' });
+    writeFileSync(temporaryLock, formatCodeqlBundleLock(lock), { flag: 'wx' });
     renameSync(temporaryLock, lockPath);
   } finally {
     rmSync(temporaryLock, { force: true });

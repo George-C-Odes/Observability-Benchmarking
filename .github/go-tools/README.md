@@ -7,7 +7,7 @@ cache keys.
 
 The Go language version follows `GO_VERSION` in `compose/.env`. Run
 `node scripts/versions/sync-go-mod-versions.mjs` (or IntelliJ **[doc] Render Updates**)
-after changing it; this updates all three modules without changing dependency
+after changing it; this updates every Go module without changing dependency
 versions or checksums. Use `--check` to detect version drift without writing.
 
 From the repository root, update the scanner and regenerate its dependency lock:

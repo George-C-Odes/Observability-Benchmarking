@@ -709,9 +709,9 @@ cat results.sarif | python3 -m json.tool
 
 ### Action Versions
 
-- **CodeQL Action** is pinned to `github/codeql-action@915412ff23e8b7659517e607487dbeae018f2934` (v4.39.5).
-- **Linux bundles** are resolved from `.github/actions/codeql-action/bundle-lock.json` and verified against its SHA-256 digests. When the action pin changes, run `node scripts/ci/codeql-bundle.mjs --refresh-lock` from the repository root and commit the regenerated lockfile with the pin. Bundle resolution fails on a stale lock before contacting the release API.
-  For CodeQL pin bumps opened by Renovate, **Framework Version Sync** compares the submitted lock with upstream metadata for that exact action SHA before publishing the updated guide. A pin change requires a matching lock update in the same PR.
+- **CodeQL Action** is pinned to `github/codeql-action@819595899d1cfe1cc8699600736abce75d59edb3` (v4.39.6).
+- **Linux bundles** are resolved from `.github/actions/codeql-action/bundle-lock.json` and verified against its SHA-256 digests. Bundle resolution fails on a stale lock before contacting the release API.
+  For CodeQL pin bumps opened by Renovate, **Framework Version Sync** regenerates the lock from upstream metadata for that exact action SHA and commits it with the updated guide; the PR's own lock content is never trusted, and a PR edit that differs from the regenerated lock is refused. After a manual pin change, run `node scripts/ci/codeql-bundle.mjs --refresh-lock` from the repository root and commit the regenerated lockfile with the pin.
 - **Query packs**: default (automatically updated by GitHub)
 
 ## Code Quality Standards

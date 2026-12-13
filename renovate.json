@@ -279,7 +279,7 @@
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["github/codeql-action"],
       "groupName": "CodeQL action",
-      "prBodyNotes": ["Run `node scripts/ci/codeql-bundle.mjs --refresh-lock` from the repository root and commit the regenerated bundle lock with the new action pins."]
+      "prBodyNotes": ["Framework Version Sync regenerates `.github/actions/codeql-action/bundle-lock.json` from upstream metadata for the new action SHA and commits it with the rendered guide."]
     },
     {
       "description": "Relay documented GitHub Actions pins from the shared wrappers using trusted base scripts.",
@@ -455,9 +455,16 @@
     {
       "description": "Go directives/toolchains follow GO_VERSION; Go library updates remain enabled.",
       "matchManagers": ["gomod"],
-      "matchFileNames": ["services/go/**/go.mod", ".github/go-tools/go.mod"],
+      "matchFileNames": ["services/go/**/go.mod", ".github/go-tools/go.mod", ".github/dockerfile-resolver/go.mod"],
       "matchDepTypes": ["golang"],
       "enabled": false
+    },
+    {
+      "description": "The Dockerfile resolver must run the docker/dockerfile release the Dockerfiles pin, so both update in one PR.",
+      "matchPackageNames": ["docker/dockerfile", "github.com/moby/buildkit"],
+      "groupName": "Dockerfile frontend",
+      "postUpdateOptions": ["gomodTidy"],
+      "prBodyNotes": ["Add the new BuildKit release to `frontendReleases` in `.github/dockerfile-resolver/main.go` with the exact `docker/dockerfile` release whose frontend code it contains, checked with the commands in its comment. `scripts/ci/dockerfile-policy.test.mjs` fails until the syntax pins, go.mod and that pair agree."]
     },
     {
       "description": "Go/Python Docker tag versions follow the env ARG defaults; retain digest updates and other base images.",
