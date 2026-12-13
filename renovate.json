@@ -206,9 +206,10 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["/^services\\/python\\/django\\/qodana\\.yaml$/"],
+      "description": "Qodana Community linter images pinned by tag and digest in the root (JVM) and Django (Python) configs.",
+      "managerFilePatterns": ["/^qodana\\.yaml$/", "/^services\\/python\\/django\\/qodana\\.yaml$/"],
       "matchStrings": [
-        "linter:\\s+(?<depName>jetbrains/qodana-python-community):(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+        "(?:image|linter):[ \\t]+(?<depName>jetbrains/qodana-(?:jvm|python)-community):(?<currentValue>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]+)"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
