@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 ARG IMAGE_DEPS=node:26.15.0-alpine3.24
 ARG IMAGE_RUNTIME=node:26.15.0-alpine3.24
 ARG NPM_VERSION=12.2.3

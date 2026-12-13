@@ -30,6 +30,7 @@ function gitFiles(...options) {
 const tracked = gitFiles();
 const files = [...new Set([...tracked, ...gitFiles('--others', '--exclude-standard')])]
   .filter((file) => existsSync(new URL(`../../${file}`, import.meta.url)));
+const hadolint = parseYaml(read('.hadolint.yaml'));
 
 // BuildKit's own Dockerfile frontend resolves each file: build arguments, ENV,
 // stage inheritance and base-image configuration come out exactly as a build
@@ -52,8 +53,11 @@ function resolver() {
 }
 
 // The resolver reads the Dockerfiles as JSON on standard input and opens no paths.
-function resolve(dockerfiles, { offline = false } = {}) {
-  const result = spawnSync(resolver(), offline ? ['-offline'] : [], {
+// Given trusted registries, it fails any other lookup before sending a request.
+function resolve(dockerfiles, { offline = false, trusted } = {}) {
+  const args = offline ? ['-offline'] : [];
+  if (trusted) args.push('-trusted-registries', [...trusted].join(','));
+  const result = spawnSync(resolver(), args, {
     cwd: repoRoot, encoding: 'utf8', input: JSON.stringify(dockerfiles), timeout: 360_000, maxBuffer: 64 * 1024 * 1024,
   });
   assert.equal(result.status, 0, result.error?.message ?? result.stderr);
@@ -61,19 +65,32 @@ function resolve(dockerfiles, { offline = false } = {}) {
 }
 
 // Repository Dockerfiles read base-image configuration from their registries,
-// as a build does; resolve them once for every test below.
+// as a build does, but only from the registries .hadolint.yaml trusts; resolve
+// them once for every test below.
 let repositoryReport;
 function repository() {
   if (!repositoryReport) {
-    repositoryReport = resolve(files.map((file) => ({ path: file, source: read(file) })));
+    const dockerfiles = files.map((file) => ({ path: file, source: read(file) }));
+    repositoryReport = resolve(dockerfiles, { trusted: hadolint.trustedRegistries });
     assert.deepEqual(repositoryReport.files.map((file) => file.path), files);
   }
   return repositoryReport;
 }
 
 // Fixtures give every base image an empty configuration, so they need no registry.
-function resolveFixtures(sources) {
-  return resolve(sources.map((source, index) => ({ path: `fixture-${index}`, source })), { offline: true }).files;
+function resolveFixtures(sources, options = {}) {
+  return resolve(sources.map((source, index) => ({ path: `fixture-${index}`, source })), { ...options, offline: true }).files;
+}
+
+// A rejected fixture must resolve and fail the policy, not fail to resolve;
+// fixtures that must not resolve are listed with the error they expect.
+function assertUnresolvable(file, expected, source) {
+  assert.match(file.error ?? '', expected, source);
+}
+
+function assertRejected(file, violations, source) {
+  assert.equal(file.error, undefined, `${source}: must resolve, then fail the policy`);
+  assert.notDeepEqual(violations, [], source);
 }
 
 // A normalized reference such as docker.io/library/alpine:3.25@sha256:...: the
@@ -123,8 +140,6 @@ function userViolations(file) {
   return violations;
 }
 
-const hadolint = parseYaml(read('.hadolint.yaml'));
-
 // Inline pragmas must stay scoped and explained: a comment line directly above
 // gives the reason, the next line is the instruction it covers, and no pragma
 // repeats a central exclusion or widens to the whole file. Hadolint honours
@@ -158,17 +173,53 @@ test('the policy covers every Dockerfile Hadolint lints, and Workflow Quality ru
   for (const file of tracked) assert.ok(files.includes(file), `${file}: every Dockerfile Hadolint lints is checked here`);
 });
 
+// The Actions runner builds these with its Docker's built-in frontend when a
+// job starts; a # syntax line would pull the frontend from Docker Hub in every
+// job that uses the action.
+const runnerFrontend = ['.github/actions/checkov/Dockerfile', '.github/actions/hadolint/Dockerfile', '.github/actions/semgrep/Dockerfile'];
+
+// The resolver reports the directive where docker build reads it, at the top of
+// the file. The -labs image is the same release with experimental flags, which
+// the stable resolver rejects as unknown rather than misreading.
+function syntaxViolations(file, frontend) {
+  if (!file.syntax && runnerFrontend.includes(file.path)) return [];
+  const release = /^docker\/dockerfile:(\d+\.\d+\.\d+)(?:-labs)?@sha256:[a-f0-9]{64}$/.exec(file.syntax)?.[1];
+  if (release === frontend) return [];
+  return [`syntax "${file.syntax}" must pin docker/dockerfile:${frontend} by digest, the release ${resolverModule} resolves with`];
+}
+
 test('the resolver runs the Dockerfile frontend release every syntax directive pins', () => {
-  const { buildkit, frontend } = repository();
+  const { buildkit, frontend, files: resolved } = repository();
   // The binary reports the BuildKit version it was linked with; go.mod must agree.
   const requirement = `github.com/moby/buildkit ${buildkit}`;
   assert.ok(read(`${resolverModule}/go.mod`).split(/\r?\n/).some((line) => line.trim() === requirement), requirement);
-  for (const file of files) {
-    const syntax = /^#\s*syntax\s*=\s*(\S+)/im.exec(read(file))?.[1];
-    if (!syntax) continue;
-    const release = /^docker\/dockerfile:(\d+\.\d+)(?:-labs)?@sha256:[a-f0-9]{64}$/.exec(syntax)?.[1];
-    assert.equal(release, frontend, `${file}: syntax ${syntax} must pin docker/dockerfile:${frontend}, the release ${resolverModule} resolves with`);
-  }
+  for (const file of runnerFrontend) assert.ok(files.includes(file), `${file} no longer exists: remove it from runnerFrontend`);
+  for (const file of resolved) assert.deepEqual(syntaxViolations(file, frontend), [], file.path);
+});
+
+test('every Dockerfile pins the exact frontend release by digest, in a directive docker build reads', () => {
+  // A made-up release, so the fixtures do not follow the Renovate-managed pin.
+  const pin = `docker/dockerfile:9.8.7@sha256:${'a'.repeat(64)}`;
+  const accepted = [
+    `# syntax=${pin}\nFROM a\n`, `# escape=\\\n# syntax=${pin}\nFROM a\n`,
+    `# syntax=docker/dockerfile:9.8.7-labs@sha256:${'b'.repeat(64)}\nFROM a\n`,
+  ];
+  const rejected = [
+    'FROM a\n',
+    // docker build reads directives only before any comment, blank line or instruction.
+    `# note\n# syntax=${pin}\nFROM a\n`, `\n# syntax=${pin}\nFROM a\n`, `FROM a\n# syntax=${pin}\n`,
+    // The exact release, by digest, of the docker/dockerfile image.
+    `# syntax=docker/dockerfile:9.8@sha256:${'a'.repeat(64)}\nFROM a\n`,
+    `# syntax=docker/dockerfile:9.8.8@sha256:${'a'.repeat(64)}\nFROM a\n`,
+    '# syntax=docker/dockerfile:9.8.7\nFROM a\n',
+    `# syntax=example/dockerfile:9.8.7@sha256:${'a'.repeat(64)}\nFROM a\n`,
+  ];
+  const results = resolveFixtures([...accepted, ...rejected]);
+  accepted.forEach((source, index) => assert.deepEqual(syntaxViolations(results[index], '9.8.7'), [], source));
+  rejected.forEach((source, index) => assert.notDeepEqual(syntaxViolations(results[accepted.length + index], '9.8.7'), [], source));
+  // Only the runner-built Dockerfiles may omit the directive, and a directive there is checked too.
+  assert.deepEqual(syntaxViolations({ path: runnerFrontend[0], syntax: '' }, '9.8.7'), []);
+  assert.notDeepEqual(syntaxViolations({ path: runnerFrontend[0], syntax: 'docker/dockerfile:9.8.7' }, '9.8.7'), []);
 });
 
 test('every Dockerfile resolves with no BuildKit check warnings', () => {
@@ -185,10 +236,11 @@ test('every image a build pulls is versioned and comes from a trusted registry',
   // neither sees COPY --from or RUN --mount images resolved from them.
   assert.ok(hadolint.trustedRegistries.length > 0);
   const trusted = new Set(hadolint.trustedRegistries);
-  for (const file of repository().files) {
-    assert.ok(file.images.length > 0, `${file.path}: resolves no image`);
-    assert.deepEqual(imageViolations(file, trusted), [], file.path);
-  }
+  const resolved = repository().files;
+  for (const file of resolved) assert.deepEqual(imageViolations(file, trusted), [], file.path);
+  // A Dockerfile built only from scratch pulls nothing, but the repository as a
+  // whole must, or lookups went unrecorded.
+  assert.ok(resolved.some((file) => file.images.length > 0), 'no repository Dockerfile resolves an image');
 });
 
 test('every stage ends as a numeric user and the final stage is not root', () => {
@@ -199,10 +251,14 @@ test('image validation rejects latest, missing, unresolved and malformed version
   // Offline base images have no layers, which the frontend treats as scratch and
   // does not pull: every image below is found because the resolver records each
   // reference the frontend looks up.
+  const unresolvable = [
+    ['FROM ${MISSING}', /base name \(\$\{MISSING\}\) should not be blank/],
+    ['ARG BASE=${BASE}\nFROM ${BASE}', /base name \(\$\{BASE\}\) should not be blank/],
+    ['FROM example:1@sha256:bad', /invalid reference format/],
+  ];
   const rejected = [
     'FROM example', 'FROM example:latest', 'FROM registry:5000/example',
-    'ARG BASE=example:latest\nFROM ${BASE}', 'FROM ${MISSING}',
-    'ARG BASE=${BASE}\nFROM ${BASE}', 'FROM example:1@sha256:bad',
+    'ARG BASE=example:latest\nFROM ${BASE}',
     // Defaults are captured in order, on continuation lines and in multi-value ARGs.
     'ARG TAG=latest\nARG BASE=alpine:${TAG}\nARG TAG=3.21\nFROM ${BASE}',
     'ARG TAG=3.21\nARG X=1 \\\n  TAG=latest\nFROM alpine:${TAG}',
@@ -225,12 +281,14 @@ test('image validation rejects latest, missing, unresolved and malformed version
     'ARG STAGE=build\nFROM alpine:3.21 AS build\nFROM ${STAGE}',
     'FROM scratch',
   ];
-  const results = resolveFixtures([...rejected, ...accepted]);
-  rejected.forEach((source, index) => assert.notDeepEqual(imageViolations(results[index]), [], source));
+  const results = resolveFixtures([...rejected, ...accepted, ...unresolvable.map(([source]) => source)]);
+  rejected.forEach((source, index) => assertRejected(results[index], imageViolations(results[index]), source));
   accepted.forEach((source, index) => assert.deepEqual(imageViolations(results[rejected.length + index]), [], source));
+  const offset = rejected.length + accepted.length;
+  unresolvable.forEach(([source, expected], index) => assertUnresolvable(results[offset + index], expected, source));
   // Stage references and scratch are not images; the frontend normalizes the rest.
-  assert.deepEqual(results.at(-2).images, ['docker.io/library/alpine:3.21']);
-  assert.deepEqual(results.at(-1).images, []);
+  assert.deepEqual(results[offset - 2].images, ['docker.io/library/alpine:3.21']);
+  assert.deepEqual(results[offset - 1].images, []);
   assert.deepEqual(results[rejected.length].images, ['registry:5000/example:1.2']);
 });
 
@@ -243,11 +301,20 @@ test('registries are trusted by the normalized reference the frontend pulls', ()
     'ARG BASE=quay.io/example:1\nFROM ${BASE} AS build\nFROM build',
     'ARG BASE=untrusted.example/meta:1\nFROM ${BASE} AS build\nFROM alpine:3.25',
   ];
+  // The policy rejects what the frontend resolved; given the allowlist, the
+  // resolver refuses the same references before any request.
   const results = resolveFixtures(sources);
+  const enforced = resolveFixtures(sources, { trusted });
   sources.forEach((source, index) => {
     const violations = imageViolations(results[index], trusted);
-    if (index < 6) assert.deepEqual(violations, [], source);
-    else assert.notDeepEqual(violations, [], source);
+    if (index < 6) {
+      assert.deepEqual(violations, [], source);
+      assert.equal(enforced[index].error, undefined, source);
+    } else {
+      assertRejected(results[index], violations, source);
+      assert.ok(violations.every((violation) => violation.endsWith('is not from a trustedRegistries entry in .hadolint.yaml')), source);
+      assertUnresolvable(enforced[index], /registry \S+ is not trusted, so it was not contacted/, source);
+    }
   });
 });
 
@@ -323,6 +390,8 @@ test('USER validation follows the frontend through build arguments, ENV and stag
     'FROM a AS base\nENV U=app\nFROM base\nARG U=10\nUSER ${U}\n',
     // The frontend honours a changed escape character.
     '# escape=`\nFROM a\nENV U=1 `\n  G=2\nUSER ${U}:${G}\n',
+    // A # check comment above an instruction is parsed, not fatal.
+    'FROM a\n# check=error=true\nUSER 1\n',
   ];
   const rejected = [
     'FROM a\nUSER nonroot\n', 'FROM a\nUSER 10:nonroot\n', 'FROM a\nARG U=nonroot\nUSER ${U}\n',
@@ -339,13 +408,29 @@ test('USER validation follows the frontend through build arguments, ENV and stag
     // A builder stage may not end as a named user, or name an undefined variable.
     'FROM a AS build\nUSER app\nFROM b\nUSER 1\n',
     'FROM a AS build\nUSER ${MISSING}\nFROM b\nUSER 1\n',
-    // A # check directive cannot hide an undefined variable.
+    // A # check directive or a # check comment above an instruction cannot hide an undefined variable.
     '# check=skip=UndefinedVar\nFROM a AS build\nUSER ${MISSING}\nFROM b\nUSER 1\n',
     '# check=skip=all\nFROM a\nUSER 1\n',
-    // A stage without a name cannot be resolved on its own.
-    'FROM a\nUSER 1\nFROM b\nCOPY --from=0 /x /x\nUSER 1\n',
+    'FROM a AS build\n# check=skip=UndefinedVar\nUSER ${MISSING}\nFROM b\nUSER 1\n',
+    // Stages resolve with the final build's TARGETSTAGE, here runtime.
+    'FROM a AS stage1000\nARG TARGETSTAGE\nUSER ${TARGETSTAGE#stage}\nFROM b AS runtime\nUSER 1\n',
+    // An unused stage runs its base's ONBUILD triggers only when resolved itself.
+    'FROM a AS base\nONBUILD USER $MISSING\nFROM base AS unused\nFROM b\nUSER 1\n',
   ];
-  const results = resolveFixtures([...accepted, ...rejected]);
+  const unresolvable = [
+    // A stage without a name cannot be resolved on its own.
+    ['FROM a\nUSER 1\nFROM b\nCOPY --from=0 /x /x\nUSER 1\n', /stage 0 has no name/],
+    // A build argument restoring the final TARGETSTAGE would override these.
+    ['ARG TARGETSTAGE=x\nFROM a AS build\nFROM b\nUSER 1\n', /ARG TARGETSTAGE default/],
+    ['FROM a AS build\nARG TARGETSTAGE=x\nUSER 1\nFROM b\nUSER 1\n', /ARG TARGETSTAGE default/],
+    ['FROM a AS base\nONBUILD ARG TARGETSTAGE=x\nFROM base AS child\nFROM b\nUSER 1\n', /ONBUILD trigger naming TARGETSTAGE/],
+  ];
+  const results = resolveFixtures([...accepted, ...rejected, ...unresolvable.map(([source]) => source)]);
   accepted.forEach((source, index) => assert.deepEqual(userViolations(results[index]), [], source));
-  rejected.forEach((source, index) => assert.notDeepEqual(userViolations(results[accepted.length + index]), [], source));
+  rejected.forEach((source, index) => {
+    const file = results[accepted.length + index];
+    assertRejected(file, userViolations(file), source);
+  });
+  const offset = accepted.length + rejected.length;
+  unresolvable.forEach(([source, expected], index) => assertUnresolvable(results[offset + index], expected, source));
 });

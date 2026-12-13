@@ -1,0 +1,102 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/moby/buildkit/client/llb/sourceresolver"
+	digest "github.com/opencontainers/go-digest"
+)
+
+// fakeResolver answers every lookup with one layerless configuration and
+// records what it was asked for, standing in for a registry.
+type fakeResolver struct {
+	config  []byte
+	lookups []string
+}
+
+func (f *fakeResolver) ResolveImageConfig(_ context.Context, ref string, _ sourceresolver.Opt) (string, digest.Digest, []byte, error) {
+	f.lookups = append(f.lookups, ref)
+	return ref, "", f.config, nil
+}
+
+func newFake(t *testing.T, onBuild ...string) *fakeResolver {
+	t.Helper()
+	config, err := json.Marshal(map[string]any{
+		"architecture": "amd64", "os": "linux", "rootfs": map[string]any{"type": "layers"},
+		"config": map[string]any{"OnBuild": onBuild},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fakeResolver{config: config}
+}
+
+func trust(registries ...string) map[string]struct{} {
+	set := map[string]struct{}{}
+	for _, registry := range registries {
+		set[registry] = struct{}{}
+	}
+	return set
+}
+
+func TestUntrustedRegistriesAreNotContacted(t *testing.T) {
+	for _, source := range []string{
+		"FROM untrusted.example/app:1\nUSER 1\n",
+		"FROM alpine:3.25 AS build\nFROM untrusted.example/app:1\nUSER 1\n",
+		"FROM untrusted.example/app:1 AS unused\nFROM alpine:3.25\nUSER 1\n",
+		"FROM alpine:3.25\nCOPY --from=untrusted.example/app:1 /x /x\nUSER 1\n",
+		"FROM alpine:3.25\nRUN --mount=from=untrusted.example/app:1,target=/x true\nUSER 1\n",
+		"ARG BASE=localhost:5000/app:1\nFROM ${BASE}\nUSER 1\n",
+	} {
+		fake := newFake(t)
+		file := resolveFile(context.Background(), []byte(source), fake, trust("docker.io"))
+		if !strings.Contains(file.Error, "is not trusted, so it was not contacted") {
+			t.Errorf("%q: error %q, want an untrusted-registry error", source, file.Error)
+		}
+		for _, ref := range fake.lookups {
+			if !strings.HasPrefix(ref, "docker.io/") {
+				t.Errorf("%q: looked up %s", source, ref)
+			}
+		}
+	}
+}
+
+func TestTrustedRegistriesResolve(t *testing.T) {
+	source := "FROM alpine:3.25\nCOPY --from=gcr.io/distroless/static:nonroot /x /x\nUSER 1\n"
+	fake := newFake(t)
+	file := resolveFile(context.Background(), []byte(source), fake, trust("docker.io", "gcr.io"))
+	if file.Error != "" {
+		t.Fatal(file.Error)
+	}
+	want := []string{"docker.io/library/alpine:3.25", "gcr.io/distroless/static:nonroot"}
+	if strings.Join(file.Images, " ") != strings.Join(want, " ") {
+		t.Errorf("images %v, want %v", file.Images, want)
+	}
+	// Without an allowlist every registry is looked up.
+	if file := resolveFile(context.Background(), []byte(source), newFake(t), nil); file.Error != "" {
+		t.Fatal(file.Error)
+	}
+}
+
+// A base image's ONBUILD trigger can declare an ARG TARGETSTAGE default, which
+// the build argument restoring the final build's TARGETSTAGE would override.
+func TestBaseImageTargetStageTriggers(t *testing.T) {
+	multiStage := "FROM alpine:3.25 AS build\nFROM alpine:3.25\nUSER 1\n"
+	file := resolveFile(context.Background(), []byte(multiStage), newFake(t, "ARG TARGETSTAGE=x"), nil)
+	if !strings.Contains(file.Error, "ONBUILD trigger names TARGETSTAGE") {
+		t.Errorf("error %q, want the TARGETSTAGE trigger error", file.Error)
+	}
+	if len(file.Stages) != 0 {
+		t.Errorf("stages %v reported for an unresolvable file", file.Stages)
+	}
+	// One stage resolves only as the final build, so the trigger cannot diverge.
+	if file := resolveFile(context.Background(), []byte("FROM alpine:3.25\nUSER 1\n"), newFake(t, "ARG TARGETSTAGE=x"), nil); file.Error != "" {
+		t.Error(file.Error)
+	}
+	if file := resolveFile(context.Background(), []byte(multiStage), newFake(t, "RUN true"), nil); file.Error != "" {
+		t.Error(file.Error)
+	}
+}

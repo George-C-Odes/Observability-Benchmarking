@@ -44,6 +44,7 @@ jobs:
           go -C .github/dockerfile-resolver mod verify
           go -C .github/dockerfile-resolver mod tidy -diff
           go -C .github/dockerfile-resolver vet ./...
+          go -C .github/dockerfile-resolver test ./...
           if [[ -n "$(gofmt -l .github/dockerfile-resolver)" ]]; then
             gofmt -l .github/dockerfile-resolver
             echo '::error::Run gofmt -w .github/dockerfile-resolver.'

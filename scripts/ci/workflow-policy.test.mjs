@@ -741,7 +741,7 @@ test('every job that runs the Dockerfile policy test sets up Go from the resolve
   assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the Dockerfile policy test');
   // Workflow Quality also checks the module the test builds.
   const quality = workflow('workflow_quality');
-  for (const check of ['mod verify', 'mod tidy -diff', 'vet ./...']) {
+  for (const check of ['mod verify', 'mod tidy -diff', 'vet ./...', 'test ./...']) {
     assert.ok(quality.includes(`go -C .github/dockerfile-resolver ${check}`), check);
   }
   assert.ok(quality.includes('gofmt -l .github/dockerfile-resolver'));

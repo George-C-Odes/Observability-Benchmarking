@@ -1,10 +1,11 @@
 // Command dockerfile-resolver resolves Dockerfiles with BuildKit's own
 // Dockerfile frontend, without running any build step. It reads the
 // Dockerfiles as JSON on standard input and opens no paths itself. For each
-// file it prints the user every stage ends with, the images the build would
-// pull, the frontend's check warnings and the checks the file's # check
-// directive skips, as JSON on standard output. The repository's Dockerfile
-// policy test applies its rules to that output.
+// file it prints the syntax directive, the user every stage ends with, the
+// images the build would pull, the frontend's check warnings and the checks
+// the file's # check comments skip, as JSON on standard output. With
+// -trusted-registries it looks images up only in those registries. The
+// repository's Dockerfile policy test applies its rules to that output.
 package main
 
 import (
@@ -21,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/distribution/reference"
 	"github.com/moby/buildkit/client/llb"
 	"github.com/moby/buildkit/client/llb/imagemetaresolver"
 	"github.com/moby/buildkit/client/llb/sourceresolver"
@@ -36,15 +38,18 @@ import (
 const (
 	buildkitModule = "github.com/moby/buildkit"
 	maxInputBytes  = 64 << 20
+	targetStageArg = "TARGETSTAGE"
 )
 
-// The docker/dockerfile release line each BuildKit minor release line ships.
-// dockerfile/1.29.0 and v0.35.0 are the same commit:
+// The docker/dockerfile release whose frontend code each BuildKit release
+// contains. dockerfile/1.29.0, dockerfile/1.29.0-labs and v0.35.0 are one
+// commit, and v0.35.1 and v0.35.2 change nothing the frontend runs:
 //
 //	git ls-remote --tags https://github.com/moby/buildkit 'refs/tags/dockerfile/1.29.0^{}' 'refs/tags/v0.35.0^{}'
+//	git diff --stat v0.35.0 v0.35.2 -- frontend/dockerfile frontend/dockerui
 //
-// Add the new pair, checked the same way, when either pin moves to a new minor.
-var frontendReleases = map[string]string{"v0.35": "1.29"}
+// Add each BuildKit release, checked the same way, before go.mod moves to it.
+var frontendReleases = map[string]string{"v0.35.0": "1.29.0", "v0.35.1": "1.29.0", "v0.35.2": "1.29.0"}
 
 // The hosted runners and every image in this repository are linux/amd64.
 var platform = ocispecs.Platform{OS: "linux", Architecture: "amd64"}
@@ -63,6 +68,7 @@ type report struct {
 type fileReport struct {
 	Path       string        `json:"path"`
 	Error      string        `json:"error,omitempty"`
+	Syntax     string        `json:"syntax"`
 	CheckSkips []string      `json:"checkSkips"`
 	Warnings   []string      `json:"warnings"`
 	Stages     []stageReport `json:"stages"`
@@ -89,23 +95,31 @@ func (offlineResolver) ResolveImageConfig(_ context.Context, ref string, _ sourc
 // collector gathers one file's results. BuildKit resolves independent stages
 // concurrently and can report warnings from those goroutines, while
 // imagemetaresolver guards its cache only per reference, so one mutex
-// serializes resolution and guards both sets.
+// serializes resolution and guards every field.
 type collector struct {
 	mu       sync.Mutex
 	next     llb.ImageMetaResolver
+	trusted  map[string]struct{} // nil trusts every registry
 	images   map[string]struct{}
 	warnings map[string]struct{}
+	// A base image has an ONBUILD trigger that names TARGETSTAGE.
+	targetStageTrigger bool
 }
 
-func newCollector(next llb.ImageMetaResolver) *collector {
-	return &collector{next: next, images: map[string]struct{}{}, warnings: map[string]struct{}{}}
+func newCollector(next llb.ImageMetaResolver, trusted map[string]struct{}) *collector {
+	return &collector{next: next, trusted: trusted, images: map[string]struct{}{}, warnings: map[string]struct{}{}}
 }
 
 // ResolveImageConfig records every image the frontend looks up, with the
-// digest the lookup returned, as the frontend pins it.
+// digest the lookup returned, as the frontend pins it. Every lookup, for FROM,
+// COPY --from and RUN --mount alike, passes here, so a registry that is not
+// trusted fails before any request reaches it.
 func (c *collector) ResolveImageConfig(ctx context.Context, ref string, opt sourceresolver.Opt) (string, digest.Digest, []byte, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := c.checkRegistry(ref); err != nil {
+		return "", "", nil, err
+	}
 	resolved, dgst, config, err := c.next.ResolveImageConfig(ctx, ref, opt)
 	if err != nil {
 		return "", "", nil, err
@@ -115,7 +129,33 @@ func (c *collector) ResolveImageConfig(ctx context.Context, ref string, opt sour
 		image += "@" + dgst.String()
 	}
 	c.images[image] = struct{}{}
+	var onBuild struct {
+		Config struct {
+			OnBuild []string `json:"OnBuild"`
+		} `json:"config"`
+	}
+	if json.Unmarshal(config, &onBuild) == nil {
+		for _, trigger := range onBuild.Config.OnBuild {
+			if strings.Contains(trigger, targetStageArg) {
+				c.targetStageTrigger = true
+			}
+		}
+	}
 	return resolved, dgst, config, nil
+}
+
+func (c *collector) checkRegistry(ref string) error {
+	if c.trusted == nil {
+		return nil
+	}
+	named, err := reference.ParseNormalizedNamed(ref)
+	if err != nil {
+		return err
+	}
+	if _, ok := c.trusted[reference.Domain(named)]; !ok {
+		return fmt.Errorf("%s: registry %s is not trusted, so it was not contacted", ref, reference.Domain(named))
+	}
+	return nil
 }
 
 func (c *collector) warn(rule, message string, location []parser.Range) {
@@ -130,9 +170,10 @@ func (c *collector) warn(rule, message string, location []parser.Range) {
 
 func main() {
 	offline := flag.Bool("offline", false, "give base images an empty configuration instead of reading it from their registry")
+	trustedList := flag.String("trusted-registries", "", "comma-separated registries images may come from; any other fails before a request (default: any)")
 	flag.CommandLine.SetOutput(os.Stderr)
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, `usage: dockerfile-resolver [-offline] < [{"path": "...", "source": "..."}, ...]`)
+		fmt.Fprintln(os.Stderr, `usage: dockerfile-resolver [-offline] [-trusted-registries docker.io,...] < [{"path": "...", "source": "..."}, ...]`)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -140,13 +181,22 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(*offline, os.Stdin, os.Stdout); err != nil {
+	var trusted map[string]struct{}
+	if *trustedList != "" {
+		trusted = map[string]struct{}{}
+		for _, registry := range strings.Split(*trustedList, ",") {
+			if registry = strings.TrimSpace(registry); registry != "" {
+				trusted[registry] = struct{}{}
+			}
+		}
+	}
+	if err := run(*offline, trusted, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "dockerfile-resolver:", err)
 		os.Exit(2)
 	}
 }
 
-func run(offline bool, stdin io.Reader, stdout io.Writer) error {
+func run(offline bool, trusted map[string]struct{}, stdin io.Reader, stdout io.Writer) error {
 	buildkit, frontend, err := frontendVersion()
 	if err != nil {
 		return err
@@ -174,7 +224,7 @@ func run(offline bool, stdin io.Reader, stdout io.Writer) error {
 	out := report{Buildkit: buildkit, Frontend: frontend, Files: make([]fileReport, 0, len(inputs))}
 	// Files resolve one at a time; each collector serializes its own file.
 	for _, in := range inputs {
-		file := resolveFile(ctx, []byte(in.Source), resolver)
+		file := resolveFile(ctx, []byte(in.Source), resolver, trusted)
 		file.Path = in.Path
 		out.Files = append(out.Files, file)
 	}
@@ -197,11 +247,7 @@ func frontendVersion() (string, string, error) {
 		if dep.Path != buildkitModule {
 			continue
 		}
-		parts := strings.SplitN(dep.Version, ".", 3)
-		if len(parts) < 2 {
-			return "", "", fmt.Errorf("unexpected %s version %q", buildkitModule, dep.Version)
-		}
-		frontend, ok := frontendReleases[parts[0]+"."+parts[1]]
+		frontend, ok := frontendReleases[dep.Version]
 		if !ok {
 			return "", "", fmt.Errorf("no docker/dockerfile release recorded for %s %s; add it to frontendReleases", buildkitModule, dep.Version)
 		}
@@ -210,40 +256,100 @@ func frontendVersion() (string, string, error) {
 	return "", "", fmt.Errorf("%s is not linked into this binary", buildkitModule)
 }
 
-// checkSkips reports the checks a # check directive turns off, parsed the
-// way the frontend parses it.
-func checkSkips(source []byte) ([]string, error) {
+// checkSkips reports the checks # check comments turn off, parsed the way the
+// frontend parses them: the file's directive, and a # check comment directly
+// above an instruction, which the frontend merges into that instruction's
+// checks.
+func checkSkips(source []byte, root *parser.Node) ([]string, error) {
+	skips := map[string]struct{}{}
 	directive, _, _, _ := parser.ParseDirective("check", source)
-	config, err := linter.ParseLintOptions(directive)
-	if err != nil {
+	if err := addSkips(skips, directive); err != nil {
 		return nil, err
 	}
-	if config.SkipAll {
-		return []string{"all"}, nil
-	}
-	skips := []string{}
-	for _, rule := range config.SkipRules {
-		if rule != "" {
-			skips = append(skips, rule)
+	for _, node := range root.Children {
+		for _, comment := range node.PrevComment {
+			directives := parser.DirectiveParser{}
+			directives.SetComment("") // PrevComment has no leading #
+			d, _ := directives.ParseLine([]byte(comment))
+			if d == nil || d.Name != "check" {
+				continue
+			}
+			options, _, _ := strings.Cut(d.Value, " ")
+			if err := addSkips(skips, options); err != nil {
+				return nil, fmt.Errorf("line %d: %w", node.StartLine, err)
+			}
 		}
 	}
-	return skips, nil
+	return sortedKeys(skips), nil
 }
 
-func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResolver) fileReport {
-	file := fileReport{CheckSkips: []string{}, Warnings: []string{}, Stages: []stageReport{}, Images: []string{}}
-	skips, err := checkSkips(source)
+func addSkips(skips map[string]struct{}, options string) error {
+	config, err := linter.ParseLintOptions(options)
 	if err != nil {
-		file.Error = err.Error()
-		return file
+		return err
 	}
-	file.CheckSkips = skips
+	if config.SkipAll {
+		skips["all"] = struct{}{}
+	}
+	for _, rule := range config.SkipRules {
+		if rule != "" {
+			skips[rule] = struct{}{}
+		}
+	}
+	return nil
+}
+
+// declaresTargetStage reports an ARG TARGETSTAGE with a default, or an ONBUILD
+// trigger that names TARGETSTAGE. A build argument would override either.
+func declaresTargetStage(metaArgs []instructions.ArgCommand, stages []instructions.Stage) bool {
+	defaults := func(arg *instructions.ArgCommand) bool {
+		for _, kv := range arg.Args {
+			if kv.Key == targetStageArg && kv.Value != nil {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range metaArgs {
+		if defaults(&metaArgs[i]) {
+			return true
+		}
+	}
+	for _, stage := range stages {
+		for _, command := range stage.Commands {
+			switch c := command.(type) {
+			case *instructions.ArgCommand:
+				if defaults(c) {
+					return true
+				}
+			case *instructions.OnbuildCommand:
+				if strings.Contains(c.Expression, targetStageArg) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResolver, trusted map[string]struct{}) fileReport {
+	file := fileReport{CheckSkips: []string{}, Warnings: []string{}, Stages: []stageReport{}, Images: []string{}}
+	// The directive docker build reads to choose the frontend image.
+	file.Syntax, _, _, _ = parser.DetectSyntax(source)
 	ast, err := parser.Parse(strings.NewReader(string(source)))
 	if err != nil {
 		file.Error = err.Error()
 		return file
 	}
-	stages, _, err := instructions.Parse(ast.AST, nil)
+	skips, err := checkSkips(source, ast.AST)
+	if err != nil {
+		file.Error = err.Error()
+		return file
+	}
+	file.CheckSkips = skips
+	// The parser merges a # check comment above an instruction into the linter
+	// it is given, so it needs one even though this one reports nothing.
+	stages, metaArgs, err := instructions.Parse(ast.AST, linter.New(&linter.Config{}))
 	if err != nil {
 		file.Error = err.Error()
 		return file
@@ -252,20 +358,33 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 		file.Error = "no FROM instruction"
 		return file
 	}
-	results := newCollector(resolver)
+	// Each stage but the last resolves with itself as the target, which sets
+	// TARGETSTAGE. The final build sets it to the last stage's name, or
+	// "default", and a build argument restores that value exactly unless an
+	// ARG TARGETSTAGE default, which a build argument would override, exists.
+	finalTarget := stages[len(stages)-1].Name
+	if finalTarget == "" {
+		finalTarget = "default"
+	}
+	targetStageDefault := declaresTargetStage(metaArgs, stages)
+	results := newCollector(resolver, trusted)
 	for index, stage := range stages {
 		final := index == len(stages)-1
 		if !final && stage.Name == "" {
 			file.Error = fmt.Sprintf("stage %d has no name, so it cannot be resolved on its own; add AS <name>", index)
 			return file
 		}
-		target := stage.Name
+		target, buildArgs := stage.Name, map[string]string{targetStageArg: finalTarget}
+		if !final && targetStageDefault {
+			file.Error = "stage " + stage.Name + " cannot be resolved as the final build sees it: an ARG TARGETSTAGE default or an ONBUILD trigger naming TARGETSTAGE depends on the target"
+			return file
+		}
 		if final {
 			// An empty target is the last stage. AllStages makes the frontend
 			// resolve and check every stage, as docker build --check does.
-			target = ""
+			target, buildArgs = "", map[string]string{}
 		}
-		user, err := resolveStage(ctx, source, target, final, results)
+		user, err := resolveStage(ctx, source, target, buildArgs, final, results)
 		if err != nil {
 			file.Error = err.Error()
 			return file
@@ -274,22 +393,28 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 	}
 	results.mu.Lock()
 	defer results.mu.Unlock()
+	if len(stages) > 1 && results.targetStageTrigger {
+		file.Error = "a base image's ONBUILD trigger names TARGETSTAGE, which depends on the target, so the stages cannot be resolved as the final build sees them"
+		file.Stages = []stageReport{}
+		return file
+	}
 	file.Images = sortedKeys(results.images)
 	file.Warnings = sortedKeys(results.warnings)
 	return file
 }
 
-func resolveStage(ctx context.Context, source []byte, target string, final bool, results *collector) (string, error) {
+// resolveStage resolves one target. Warnings count from every pass: the final
+// pass checks every stage, but sets up ONBUILD triggers only for the stages its
+// target reaches.
+func resolveStage(ctx context.Context, source []byte, target string, buildArgs map[string]string, final bool, results *collector) (string, error) {
 	targetPlatform := platform
 	result, err := dockerfile2llb.Dockerfile2LLB(ctx, source, dockerfile2llb.ConvertOpt{
-		Config:         dockerui.Config{BuildArgs: map[string]string{}, Target: target},
+		Config:         dockerui.Config{BuildArgs: buildArgs, Target: target},
 		MetaResolver:   results,
 		TargetPlatform: &targetPlatform,
 		AllStages:      final,
 		Warn: func(rule, _, _, message string, location []parser.Range) {
-			if final { // the final pass checks every stage
-				results.warn(rule, message, location)
-			}
+			results.warn(rule, message, location)
 		},
 	})
 	if err != nil {
