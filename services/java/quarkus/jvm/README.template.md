@@ -312,7 +312,7 @@ HTTP server's request and response buffers. No application code changed, but the
 
 #### What changed
 
-| Component            | Quarkus 3.x                 | Quarkus 4 (verified on 4.0.1)          |
+| Component            | Quarkus 3.x                 | Quarkus 4 (verified on 4.0.2)          |
 |----------------------|-----------------------------|----------------------------------------|
 | Vert.x               | 4.x                         | 5.2.3                                  |
 | Netty                | 4.1.x                       | 4.2.20.Final                           |
