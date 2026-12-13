@@ -100,6 +100,9 @@ Renovate adds `action-docs-version` to updates for the shared upload-artifact, d
 CodeQL action wrappers. The relay accepts only full commit SHA pins and version comment changes in
 those wrappers. It renders and publishes [the linting and code quality guide](../../docs/LINTING_AND_CODE_QUALITY.md)
 from the trusted template, using the proposed pins as data. CodeQL subactions update as a group.
+When the CodeQL SHA changes, the relay also regenerates `.github/actions/codeql-action/bundle-lock.json`
+from upstream metadata for that SHA and commits it with the guide. The PR's lock is never read: a lock edit
+without a pin change, or one that differs from the regenerated lock, is refused.
 
 Renovate adds `docker-cli-version` to version updates of the `docker:<X.Y.Z>-cli` image pinned by
 `ARG IMAGE_DOCKER_CLI` in `utils/orchestrator/Dockerfile`; digest-only refreshes are not labeled. Templates read
