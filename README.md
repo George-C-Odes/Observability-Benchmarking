@@ -100,7 +100,7 @@ Perfect for developers, architects, and DevOps engineers looking to make data-dr
 | **Frontend**      | UI Library         | Material UI (MUI)          | 9.6.0      | Component library and theming                                        |
 | **Observability** | Visualization      | Grafana                    | 13.4.0     | Metrics, logs, traces dashboards                                     |
 | **Observability** | Logs               | Loki                       | 3.7.11     | Log aggregation                                                      |
-| **Observability** | Tracing            | Tempo                      | 3.1.1      | Distributed tracing backend                                          |
+| **Observability** | Tracing            | Tempo                      | 3.1.2      | Distributed tracing backend                                          |
 | **Observability** | Metrics            | Mimir                      | 3.2.7      | Long-term metrics storage                                            |
 | **Observability** | Profiling          | Pyroscope                  | 2.5.1      | Continuous CPU and memory profiling                                  |
 | **Observability** | Collection         | Grafana Alloy              | 1.10.2     | Unified telemetry collection pipelines                               |
@@ -114,7 +114,7 @@ Perfect for developers, architects, and DevOps engineers looking to make data-dr
 | **Build**         | Build Tool         | Maven                      | 3.10.2     | Java build and dependency management                                 |
 | **Build**         | Build Tool         | pip-compile                | Latest     | Python dependency pinning and resolution                             |
 | **Build**         | Package Manager    | npm                        | 12.2.3     | Frontend dependency management                                       |
-| **Quality**       | Linter / Formatter | Ruff                       | 0.17.6     | Python linting and code formatting                                   |
+| **Quality**       | Linter / Formatter | Ruff                       | 0.17.7     | Python linting and code formatting                                   |
 | **Quality**       | Linter             | Oxlint                     | 1.97.0     | Next.js dashboard static analysis                                    |
 | **Quality**       | Formatter          | Oxfmt                      | 0.82.0     | Next.js dashboard formatting                                         |
 | **Testing**       | Load Testing       | wrk2                       | Latest     | Deterministic HTTP benchmarking                                      |
