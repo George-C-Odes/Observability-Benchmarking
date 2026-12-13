@@ -1,8 +1,10 @@
 // Command dockerfile-resolver resolves Dockerfiles with BuildKit's own
-// Dockerfile frontend, without running any build step. For each file it prints
-// the user every stage ends with, the images the build would pull and the
-// frontend's check warnings, as JSON on standard output. The repository's
-// Dockerfile policy test applies its rules to that output.
+// Dockerfile frontend, without running any build step. It reads the
+// Dockerfiles as JSON on standard input and opens no paths itself. For each
+// file it prints the user every stage ends with, the images the build would
+// pull, the frontend's check warnings and the checks the file's # check
+// directive skips, as JSON on standard output. The repository's Dockerfile
+// policy test applies its rules to that output.
 package main
 
 import (
@@ -11,10 +13,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"runtime/debug"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/moby/buildkit/client/llb"
@@ -22,14 +26,17 @@ import (
 	"github.com/moby/buildkit/client/llb/sourceresolver"
 	"github.com/moby/buildkit/frontend/dockerfile/dockerfile2llb"
 	"github.com/moby/buildkit/frontend/dockerfile/instructions"
+	"github.com/moby/buildkit/frontend/dockerfile/linter"
 	"github.com/moby/buildkit/frontend/dockerfile/parser"
 	"github.com/moby/buildkit/frontend/dockerui"
-	"github.com/moby/buildkit/solver/pb"
 	digest "github.com/opencontainers/go-digest"
 	ocispecs "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
-const buildkitModule = "github.com/moby/buildkit"
+const (
+	buildkitModule = "github.com/moby/buildkit"
+	maxInputBytes  = 64 << 20
+)
 
 // The docker/dockerfile release line each BuildKit minor release line ships.
 // dockerfile/1.29.0 and v0.35.0 are the same commit:
@@ -42,6 +49,11 @@ var frontendReleases = map[string]string{"v0.35": "1.29"}
 // The hosted runners and every image in this repository are linux/amd64.
 var platform = ocispecs.Platform{OS: "linux", Architecture: "amd64"}
 
+type input struct {
+	Path   string `json:"path"`
+	Source string `json:"source"`
+}
+
 type report struct {
 	Buildkit string       `json:"buildkit"`
 	Frontend string       `json:"frontend"`
@@ -49,11 +61,12 @@ type report struct {
 }
 
 type fileReport struct {
-	Path     string        `json:"path"`
-	Error    string        `json:"error,omitempty"`
-	Warnings []string      `json:"warnings"`
-	Stages   []stageReport `json:"stages"`
-	Images   []string      `json:"images"`
+	Path       string        `json:"path"`
+	Error      string        `json:"error,omitempty"`
+	CheckSkips []string      `json:"checkSkips"`
+	Warnings   []string      `json:"warnings"`
+	Stages     []stageReport `json:"stages"`
+	Images     []string      `json:"images"`
 }
 
 type stageReport struct {
@@ -62,43 +75,95 @@ type stageReport struct {
 	User  string `json:"user"`
 }
 
-// offlineResolver gives every base image an empty configuration, so fixtures
-// resolve without a registry. Repository Dockerfiles use the registry, because
-// a base image's own USER and ENV change the result. The placeholder layer
-// matters: the frontend treats an image without layers as scratch and records
-// no pull for it.
+// offlineResolver gives every base image an empty configuration, without
+// layers, so fixtures resolve without a registry. The frontend treats a
+// layerless image as scratch and records no pull for it, which is why
+// collector records every reference the frontend resolves instead.
 type offlineResolver struct{}
 
 func (offlineResolver) ResolveImageConfig(_ context.Context, ref string, _ sourceresolver.Opt) (string, digest.Digest, []byte, error) {
-	config, err := json.Marshal(ocispecs.Image{
-		Platform: platform,
-		RootFS:   ocispecs.RootFS{Type: "layers", DiffIDs: []digest.Digest{digest.FromString("offline placeholder layer")}},
-	})
+	config, err := json.Marshal(ocispecs.Image{Platform: platform, RootFS: ocispecs.RootFS{Type: "layers"}})
 	return ref, "", config, err
+}
+
+// collector gathers one file's results. BuildKit resolves independent stages
+// concurrently and can report warnings from those goroutines, while
+// imagemetaresolver guards its cache only per reference, so one mutex
+// serializes resolution and guards both sets.
+type collector struct {
+	mu       sync.Mutex
+	next     llb.ImageMetaResolver
+	images   map[string]struct{}
+	warnings map[string]struct{}
+}
+
+func newCollector(next llb.ImageMetaResolver) *collector {
+	return &collector{next: next, images: map[string]struct{}{}, warnings: map[string]struct{}{}}
+}
+
+// ResolveImageConfig records every image the frontend looks up, with the
+// digest the lookup returned, as the frontend pins it.
+func (c *collector) ResolveImageConfig(ctx context.Context, ref string, opt sourceresolver.Opt) (string, digest.Digest, []byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	resolved, dgst, config, err := c.next.ResolveImageConfig(ctx, ref, opt)
+	if err != nil {
+		return "", "", nil, err
+	}
+	image := resolved
+	if dgst != "" && !strings.Contains(image, "@") {
+		image += "@" + dgst.String()
+	}
+	c.images[image] = struct{}{}
+	return resolved, dgst, config, nil
+}
+
+func (c *collector) warn(rule, message string, location []parser.Range) {
+	line := 0
+	if len(location) > 0 {
+		line = location[0].Start.Line
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.warnings[fmt.Sprintf("%d: %s: %s", line, rule, message)] = struct{}{}
 }
 
 func main() {
 	offline := flag.Bool("offline", false, "give base images an empty configuration instead of reading it from their registry")
 	flag.CommandLine.SetOutput(os.Stderr)
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: dockerfile-resolver [-offline] [--] DOCKERFILE...")
+		fmt.Fprintln(os.Stderr, `usage: dockerfile-resolver [-offline] < [{"path": "...", "source": "..."}, ...]`)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	if flag.NArg() == 0 {
+	if flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(*offline, flag.Args()); err != nil {
+	if err := run(*offline, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "dockerfile-resolver:", err)
 		os.Exit(2)
 	}
 }
 
-func run(offline bool, paths []string) error {
+func run(offline bool, stdin io.Reader, stdout io.Writer) error {
 	buildkit, frontend, err := frontendVersion()
 	if err != nil {
 		return err
+	}
+	data, err := io.ReadAll(io.LimitReader(stdin, maxInputBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > maxInputBytes {
+		return fmt.Errorf("input exceeds %d bytes", maxInputBytes)
+	}
+	var inputs []input
+	if err := json.Unmarshal(data, &inputs); err != nil {
+		return fmt.Errorf("input must be a JSON array of {path, source} objects: %w", err)
+	}
+	if len(inputs) == 0 {
+		return errors.New("no Dockerfiles in the input")
 	}
 	var resolver llb.ImageMetaResolver = offlineResolver{}
 	if !offline {
@@ -106,17 +171,14 @@ func run(offline bool, paths []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	out := report{Buildkit: buildkit, Frontend: frontend, Files: []fileReport{}}
-	for _, path := range paths {
-		source, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		file := resolveFile(ctx, source, resolver)
-		file.Path = path
+	out := report{Buildkit: buildkit, Frontend: frontend, Files: make([]fileReport, 0, len(inputs))}
+	// Files resolve one at a time; each collector serializes its own file.
+	for _, in := range inputs {
+		file := resolveFile(ctx, []byte(in.Source), resolver)
+		file.Path = in.Path
 		out.Files = append(out.Files, file)
 	}
-	encoder := json.NewEncoder(os.Stdout)
+	encoder := json.NewEncoder(stdout)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(out)
 }
@@ -148,8 +210,34 @@ func frontendVersion() (string, string, error) {
 	return "", "", fmt.Errorf("%s is not linked into this binary", buildkitModule)
 }
 
+// checkSkips reports the checks a # check directive turns off, parsed the
+// way the frontend parses it.
+func checkSkips(source []byte) ([]string, error) {
+	directive, _, _, _ := parser.ParseDirective("check", source)
+	config, err := linter.ParseLintOptions(directive)
+	if err != nil {
+		return nil, err
+	}
+	if config.SkipAll {
+		return []string{"all"}, nil
+	}
+	skips := []string{}
+	for _, rule := range config.SkipRules {
+		if rule != "" {
+			skips = append(skips, rule)
+		}
+	}
+	return skips, nil
+}
+
 func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResolver) fileReport {
-	file := fileReport{Warnings: []string{}, Stages: []stageReport{}, Images: []string{}}
+	file := fileReport{CheckSkips: []string{}, Warnings: []string{}, Stages: []stageReport{}, Images: []string{}}
+	skips, err := checkSkips(source)
+	if err != nil {
+		file.Error = err.Error()
+		return file
+	}
+	file.CheckSkips = skips
 	ast, err := parser.Parse(strings.NewReader(string(source)))
 	if err != nil {
 		file.Error = err.Error()
@@ -164,8 +252,7 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 		file.Error = "no FROM instruction"
 		return file
 	}
-	images := map[string]struct{}{}
-	warnings := map[string]struct{}{}
+	results := newCollector(resolver)
 	for index, stage := range stages {
 		final := index == len(stages)-1
 		if !final && stage.Name == "" {
@@ -175,54 +262,38 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 		target := stage.Name
 		if final {
 			// An empty target is the last stage. AllStages makes the frontend
-			// dispatch and check every stage, as docker build --check does.
+			// resolve and check every stage, as docker build --check does.
 			target = ""
 		}
-		user, err := resolveStage(ctx, source, target, final, resolver, images, warnings)
+		user, err := resolveStage(ctx, source, target, final, results)
 		if err != nil {
 			file.Error = err.Error()
 			return file
 		}
 		file.Stages = append(file.Stages, stageReport{Name: stage.Name, Final: final, User: user})
 	}
-	file.Images = sortedKeys(images)
-	file.Warnings = sortedKeys(warnings)
+	results.mu.Lock()
+	defer results.mu.Unlock()
+	file.Images = sortedKeys(results.images)
+	file.Warnings = sortedKeys(results.warnings)
 	return file
 }
 
-func resolveStage(ctx context.Context, source []byte, target string, final bool, resolver llb.ImageMetaResolver, images, warnings map[string]struct{}) (string, error) {
+func resolveStage(ctx context.Context, source []byte, target string, final bool, results *collector) (string, error) {
 	targetPlatform := platform
 	result, err := dockerfile2llb.Dockerfile2LLB(ctx, source, dockerfile2llb.ConvertOpt{
 		Config:         dockerui.Config{BuildArgs: map[string]string{}, Target: target},
-		MetaResolver:   resolver,
+		MetaResolver:   results,
 		TargetPlatform: &targetPlatform,
 		AllStages:      final,
 		Warn: func(rule, _, _, message string, location []parser.Range) {
-			if !final {
-				return // the final pass checks every stage
+			if final { // the final pass checks every stage
+				results.warn(rule, message, location)
 			}
-			line := 0
-			if len(location) > 0 {
-				line = location[0].Start.Line
-			}
-			warnings[fmt.Sprintf("%d: %s: %s", line, rule, message)] = struct{}{}
 		},
 	})
 	if err != nil {
 		return "", err
-	}
-	definition, err := result.State.Marshal(ctx)
-	if err != nil {
-		return "", err
-	}
-	for _, raw := range definition.Def {
-		var op pb.Op
-		if err := op.UnmarshalVT(raw); err != nil {
-			return "", err
-		}
-		if image, ok := strings.CutPrefix(op.GetSource().GetIdentifier(), "docker-image://"); ok {
-			images[image] = struct{}{}
-		}
 	}
 	if result.Image == nil {
 		return "", errors.New("the frontend returned no image configuration")

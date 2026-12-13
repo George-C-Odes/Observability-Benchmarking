@@ -2,13 +2,19 @@
 
 `scripts/ci/dockerfile-policy.test.mjs` uses this tool instead of parsing Dockerfiles itself. It runs
 BuildKit's own Dockerfile frontend (`dockerfile2llb`), the code `docker build` runs, without running any build
-step. For each Dockerfile it prints JSON with:
+step. It reads the Dockerfiles as JSON on standard input, so it opens no paths itself. For each Dockerfile it
+prints JSON with:
 
 - `stages`: each stage's name and the user it ends with, after `ARG`, `ENV`, stage inheritance and the base
   image's own `USER`;
-- `images`: every image the build would pull (`FROM`, `COPY --from`, `RUN --mount=from`), normalized, with the
-  digest a registry lookup returned;
-- `warnings`: the frontend's build checks for all stages, as `docker build --check` reports them.
+- `images`: every image reference the frontend looks up (`FROM`, `COPY --from`, `RUN --mount=from`),
+  normalized, with the digest a registry lookup returned. They are recorded at lookup, because the frontend
+  treats a base image without layers as `scratch` and records no pull for it;
+- `warnings`: the frontend's build checks for all stages, as `docker build --check` reports them;
+- `checkSkips`: the checks a `# check=skip=...` directive turns off, which the policy rejects.
+
+BuildKit resolves independent stages concurrently, and its registry resolver guards its cache only per
+reference, so the resolver serializes lookups and warnings behind one mutex.
 
 The policy test applies the repository's rules to that output. The resolver itself enforces no policy.
 
@@ -35,8 +41,10 @@ resolved against their registries, as a build would, so the test also needs netw
 
 ```sh
 go -C .github/dockerfile-resolver build -mod=readonly -trimpath -o /tmp/dockerfile-resolver .
-/tmp/dockerfile-resolver -- services/go/simple/Dockerfile
-/tmp/dockerfile-resolver -offline -- path/to/fixture.Dockerfile
+node -e 'const fs = require("fs"); const path = process.argv[1];
+  process.stdout.write(JSON.stringify([{ path, source: fs.readFileSync(path, "utf8") }]))' \
+  services/go/simple/Dockerfile | /tmp/dockerfile-resolver
+printf '%s' '[{"path": "fixture", "source": "FROM alpine:3.25\nUSER 1\n"}]' | /tmp/dockerfile-resolver -offline
 ```
 
 Workflow Quality also runs `go mod verify`, `go mod tidy -diff`, `go vet` and `gofmt` on this module.

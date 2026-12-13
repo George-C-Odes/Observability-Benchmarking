@@ -298,8 +298,9 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
   Reassess the exclusions if deployment requirements or Checkov's argument handling change.
 - The test does not parse Dockerfiles itself. `.github/dockerfile-resolver` runs BuildKit's own Dockerfile
   frontend, without running any build step, and reports what a build would use: each stage's resulting
-  user, the normalized images it pulls (including base-image configuration read from their registries)
-  and the frontend's check warnings. Its `go.mod` pins the BuildKit release that ships the
+  user, every image reference it looks up (including base-image configuration read from their registries),
+  the frontend's check warnings and any checks a `# check=skip=...` directive turns off, which the test
+  rejects. It reads the Dockerfiles on standard input and opens no paths. Its `go.mod` pins the BuildKit release that ships the
   `docker/dockerfile` release every `# syntax` line pins, and the test fails when they disagree; Renovate
   updates the two in one PR. The test therefore needs Go and network access to the registries.
 - `.github/checkov.yml` excludes generated dependency/build directories while keeping source Dockerfiles

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -51,9 +51,10 @@ function resolver() {
   return binary;
 }
 
-function resolve(paths, { offline = false } = {}) {
-  const result = spawnSync(resolver(), [...(offline ? ['-offline'] : []), '--', ...paths], {
-    cwd: repoRoot, encoding: 'utf8', timeout: 360_000, maxBuffer: 64 * 1024 * 1024,
+// The resolver reads the Dockerfiles as JSON on standard input and opens no paths.
+function resolve(dockerfiles, { offline = false } = {}) {
+  const result = spawnSync(resolver(), offline ? ['-offline'] : [], {
+    cwd: repoRoot, encoding: 'utf8', input: JSON.stringify(dockerfiles), timeout: 360_000, maxBuffer: 64 * 1024 * 1024,
   });
   assert.equal(result.status, 0, result.error?.message ?? result.stderr);
   return JSON.parse(result.stdout);
@@ -64,7 +65,7 @@ function resolve(paths, { offline = false } = {}) {
 let repositoryReport;
 function repository() {
   if (!repositoryReport) {
-    repositoryReport = resolve(files);
+    repositoryReport = resolve(files.map((file) => ({ path: file, source: read(file) })));
     assert.deepEqual(repositoryReport.files.map((file) => file.path), files);
   }
   return repositoryReport;
@@ -72,12 +73,7 @@ function repository() {
 
 // Fixtures give every base image an empty configuration, so they need no registry.
 function resolveFixtures(sources) {
-  const fixturePaths = sources.map((source, index) => {
-    const fixture = path.join(scratch, `fixture-${index}.Dockerfile`);
-    writeFileSync(fixture, source);
-    return fixture;
-  });
-  return resolve(fixturePaths, { offline: true }).files;
+  return resolve(sources.map((source, index) => ({ path: `fixture-${index}`, source })), { offline: true }).files;
 }
 
 // A normalized reference such as docker.io/library/alpine:3.25@sha256:...: the
@@ -112,10 +108,11 @@ function imageViolations(file, trustedRegistries) {
 // not root. Each stage is checked as it ends; the final stage must have a user,
 // set in the Dockerfile or inherited from its base image, and not UID 0. A USER
 // naming an undefined variable resolves to an empty string, so the frontend's
-// UndefinedVar warning counts too.
+// UndefinedVar warning counts too, and a # check directive may not skip checks.
 function userViolations(file) {
   if (file.error) return [`unresolved: ${file.error}`];
-  const violations = file.warnings.filter((warning) => warning.includes(': UndefinedVar: '));
+  const violations = file.checkSkips.map((rule) => `# check directive skips ${rule}`);
+  violations.push(...file.warnings.filter((warning) => warning.includes(': UndefinedVar: ')));
   for (const stage of file.stages) {
     const label = stage.final ? 'final stage' : `stage ${stage.name}`;
     if (stage.user && !/^\d+(?::\d+)?$/.test(stage.user)) violations.push(`${label}: USER resolves to ${stage.user}`);
@@ -177,6 +174,7 @@ test('the resolver runs the Dockerfile frontend release every syntax directive p
 test('every Dockerfile resolves with no BuildKit check warnings', () => {
   for (const file of repository().files) {
     assert.equal(file.error, undefined, `${file.path}: ${file.error}`);
+    assert.deepEqual(file.checkSkips, [], `${file.path}: a # check directive may not skip checks`);
     assert.deepEqual(file.warnings, [], file.path);
     assert.ok(file.stages.at(-1)?.final, file.path);
   }
@@ -198,6 +196,9 @@ test('every stage ends as a numeric user and the final stage is not root', () =>
 });
 
 test('image validation rejects latest, missing, unresolved and malformed versions', () => {
+  // Offline base images have no layers, which the frontend treats as scratch and
+  // does not pull: every image below is found because the resolver records each
+  // reference the frontend looks up.
   const rejected = [
     'FROM example', 'FROM example:latest', 'FROM registry:5000/example',
     'ARG BASE=example:latest\nFROM ${BASE}', 'FROM ${MISSING}',
@@ -240,6 +241,7 @@ test('registries are trusted by the normalized reference the frontend pulls', ()
     'FROM gcr.io/distroless/static:nonroot', 'FROM quay.io:443/example:1',
     'FROM registry:5000/example:1.2', 'FROM localhost/example:1', `FROM quay.io/example/app@sha256:${'a'.repeat(64)}`,
     'ARG BASE=quay.io/example:1\nFROM ${BASE} AS build\nFROM build',
+    'ARG BASE=untrusted.example/meta:1\nFROM ${BASE} AS build\nFROM alpine:3.25',
   ];
   const results = resolveFixtures(sources);
   sources.forEach((source, index) => {
@@ -337,6 +339,9 @@ test('USER validation follows the frontend through build arguments, ENV and stag
     // A builder stage may not end as a named user, or name an undefined variable.
     'FROM a AS build\nUSER app\nFROM b\nUSER 1\n',
     'FROM a AS build\nUSER ${MISSING}\nFROM b\nUSER 1\n',
+    // A # check directive cannot hide an undefined variable.
+    '# check=skip=UndefinedVar\nFROM a AS build\nUSER ${MISSING}\nFROM b\nUSER 1\n',
+    '# check=skip=all\nFROM a\nUSER 1\n',
     // A stage without a name cannot be resolved on its own.
     'FROM a\nUSER 1\nFROM b\nCOPY --from=0 /x /x\nUSER 1\n',
   ];
