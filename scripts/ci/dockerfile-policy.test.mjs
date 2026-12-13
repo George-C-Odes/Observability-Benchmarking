@@ -164,8 +164,8 @@ test('the policy covers every Dockerfile Hadolint lints, and Workflow Quality ru
 test('the resolver runs the Dockerfile frontend release every syntax directive pins', () => {
   const { buildkit, frontend } = repository();
   // The binary reports the BuildKit version it was linked with; go.mod must agree.
-  const required = new RegExp(`^\\s*github\\.com/moby/buildkit ${buildkit.replaceAll('.', '\\.')}$`, 'm');
-  assert.match(read(`${resolverModule}/go.mod`), required);
+  const requirement = `github.com/moby/buildkit ${buildkit}`;
+  assert.ok(read(`${resolverModule}/go.mod`).split(/\r?\n/).some((line) => line.trim() === requirement), requirement);
   for (const file of files) {
     const syntax = /^#\s*syntax\s*=\s*(\S+)/im.exec(read(file))?.[1];
     if (!syntax) continue;
