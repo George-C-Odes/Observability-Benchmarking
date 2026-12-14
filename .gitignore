@@ -205,3 +205,5 @@ apm_modules/
 /build/
 # Personal Claude Code settings; .claude/settings.json is shared.
 .claude/settings.local.json
+# Claude Code runtime lock for scheduled tasks (/loop, cron).
+.claude/scheduled_tasks.lock
