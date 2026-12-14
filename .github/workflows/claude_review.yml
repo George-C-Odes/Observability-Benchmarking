@@ -136,8 +136,11 @@ jobs:
             - Do not edit files, commit, push, approve or request changes.
           # Read, Grep and Glob need no allow rule inside the working directories.
           # Tag mode adds bare ones anyway; the settings above keep them in place.
+          # --effort xhigh: reviews are on demand and short, so trade cost and run time for
+          # deeper reasoning; max is reserved for occasional large or security-sensitive diffs.
           claude_args: >-
             --model claude-opus-5-5
+            --effort xhigh
             --permission-mode default
             --add-dir ${{ runner.temp }}/claude-review
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*)"
