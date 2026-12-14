@@ -1,10 +1,14 @@
-# Sensible default: let Git auto-detect text and normalize it
-* text=auto
+# Default: auto-detect text, store it with LF and check it out with LF on every platform,
+# so core.autocrlf=true does not turn working-tree files into CRLF and scripted edits
+# that search for "\n" do not silently miss. Windows-only scripts below keep CRLF.
+* text=auto eol=lf
 .gitattributes text eol=lf
 
 # Maven wrapper
 mvnw     text eol=lf
 *.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
 
 # Unix shells
 *.sh   text eol=lf

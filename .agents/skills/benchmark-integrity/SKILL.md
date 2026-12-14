@@ -1,6 +1,6 @@
 ---
 name: benchmark-integrity
-description: "Review benchmark target changes for endpoint, telemetry, identity, and resource parity"
+description: "Check benchmark targets for endpoint, telemetry, identity, and resource parity. Use when implementing or reviewing changes under services/, compose/, config/, or utils/wrk2/, and when adding, renaming, or removing a benchmark target."
 ---
 
 # Benchmark Integrity

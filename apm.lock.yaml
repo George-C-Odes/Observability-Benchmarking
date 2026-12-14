@@ -170,7 +170,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
+  content_hash: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
 - kind: project-relative
   target: antigravity
   value: .agents/skills/change-review
@@ -341,7 +341,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:fb5b3f9e5f9e01e23c52645745ca0d831121cfc64cf31bd4f10590482201bd24
+  content_hash: sha256:3d29792f88cb8c6864afa027afbb93e6c831929e0559ad7461743788d8b92fdb
 - kind: project-relative
   target: antigravity
   value: .agents/skills/github-actions-hardening
@@ -422,7 +422,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
+  content_hash: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
 - kind: project-relative
   target: claude
   value: .claude/commands/review-change.md
@@ -557,7 +557,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
+  content_hash: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
 - kind: project-relative
   target: claude
   value: .claude/skills/change-review
@@ -728,7 +728,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:fb5b3f9e5f9e01e23c52645745ca0d831121cfc64cf31bd4f10590482201bd24
+  content_hash: sha256:3d29792f88cb8c6864afa027afbb93e6c831929e0559ad7461743788d8b92fdb
 - kind: project-relative
   target: claude
   value: .claude/skills/github-actions-hardening
@@ -818,7 +818,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
+  content_hash: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
 - kind: project-relative
   target: copilot
   value: .github/instructions/benchmark-services.instructions.md
@@ -944,7 +944,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
+  content_hash: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
 - kind: project-relative
   target: cursor
   value: .cursor/commands/review-change.md
@@ -1171,7 +1171,7 @@ local_deployed_file_hashes:
   .agents/rules/orchestrator.md: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
   .agents/rules/scripts.md: sha256:9bcaa104b363ca364ea3e5d1774d37131f21f7f0301c6f9598465f4eb7f13a6b
   .agents/rules/workflows.md: sha256:9e3e1e700804960b8b366aaf31a29938bf245eae10a43a541f18f347b3daeae3
-  .agents/skills/benchmark-integrity/SKILL.md: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
+  .agents/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
   .agents/skills/change-review/SKILL.md: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
   .agents/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .agents/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5
@@ -1186,8 +1186,8 @@ local_deployed_file_hashes:
   .agents/skills/ci-report-safety/references/10-helper-quality-gate.md: sha256:11cf751700717174336f30fec7e1329fb714e127c794d026ee2f40902122b571
   .agents/skills/ci-report-safety/references/11-validation-evidence.md: sha256:6038e176c59815b059b6211f83fb8a48699e425482092964a126465d96f6be79
   .agents/skills/dashboard-web-guidance/SKILL.md: sha256:f3d2320522cabda701d323f981fed15f664c0adce3961c1e859601970d16cd62
-  .agents/skills/focused-validation/SKILL.md: sha256:fb5b3f9e5f9e01e23c52645745ca0d831121cfc64cf31bd4f10590482201bd24
-  .claude/agents/repository-reviewer.md: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
+  .agents/skills/focused-validation/SKILL.md: sha256:3d29792f88cb8c6864afa027afbb93e6c831929e0559ad7461743788d8b92fdb
+  .claude/agents/repository-reviewer.md: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
   .claude/commands/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
   .claude/commands/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
   .claude/rules/benchmark-services.md: sha256:14cad1a11590d776b6991b19cf9cf3c731d8748a6e59ec46069678d99ed13724
@@ -1201,7 +1201,7 @@ local_deployed_file_hashes:
   .claude/rules/orchestrator.md: sha256:1626ff07874fb2891b2926a9664a56276c536e739b3b9bcedb71f340caebdfb2
   .claude/rules/scripts.md: sha256:39e22ca306b8043181054d87db4b955b57999c53a696659eb45f412eadc15789
   .claude/rules/workflows.md: sha256:c04d42dd4e03524f03798f9ed4184a1db8f9e2feed2437544534fe4a2c57cea2
-  .claude/skills/benchmark-integrity/SKILL.md: sha256:1c49bc8c1b5d6c6e571839293461451f21d26383a732541e0c187af085415205
+  .claude/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
   .claude/skills/change-review/SKILL.md: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
   .claude/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .claude/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5
@@ -1216,9 +1216,9 @@ local_deployed_file_hashes:
   .claude/skills/ci-report-safety/references/10-helper-quality-gate.md: sha256:11cf751700717174336f30fec7e1329fb714e127c794d026ee2f40902122b571
   .claude/skills/ci-report-safety/references/11-validation-evidence.md: sha256:6038e176c59815b059b6211f83fb8a48699e425482092964a126465d96f6be79
   .claude/skills/dashboard-web-guidance/SKILL.md: sha256:f3d2320522cabda701d323f981fed15f664c0adce3961c1e859601970d16cd62
-  .claude/skills/focused-validation/SKILL.md: sha256:fb5b3f9e5f9e01e23c52645745ca0d831121cfc64cf31bd4f10590482201bd24
+  .claude/skills/focused-validation/SKILL.md: sha256:3d29792f88cb8c6864afa027afbb93e6c831929e0559ad7461743788d8b92fdb
   .codex/agents/repository-reviewer.toml: sha256:2644ec19e1ebb65c4903bdde14e02efcc2c34017a613fc011341e9a86e29445b
-  .cursor/agents/repository-reviewer.md: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
+  .cursor/agents/repository-reviewer.md: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
   .cursor/commands/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
   .cursor/commands/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
   .cursor/rules/benchmark-services.mdc: sha256:0f283544092558cbb3daff4cf5d696efb4d70cef2bbd63d717ae07f365f4c2e9
@@ -1232,7 +1232,7 @@ local_deployed_file_hashes:
   .cursor/rules/orchestrator.mdc: sha256:0c53dc70c8d01ab60e85323b399e0f2f5b5c83e44033772182dc4f03ee0d5f56
   .cursor/rules/scripts.mdc: sha256:2740a37a2282554fc6d706057b19d50492059fcc41285d37eaed57094ec75a49
   .cursor/rules/workflows.mdc: sha256:16852714dd02c716d970eb4d02d2cbda46c8d4b505bb52c85b9612431587e7cd
-  .github/agents/repository-reviewer.agent.md: sha256:a7518c9e94af837c50b1ccbf693867122a2cf6e4b7f10821fe800220dcda3e4d
+  .github/agents/repository-reviewer.agent.md: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
   .github/instructions/benchmark-services.instructions.md: sha256:eecfe34cdaab4766412b5a8358cd0293cac72d42b7c206428334f095f419d6f5
   .github/instructions/containers.instructions.md: sha256:e172b07ec8abba525eaf6f4baf11909632b662a196c5bf4dddc7bae717d6c90e
   .github/instructions/dashboard-ui.instructions.md: sha256:bb4805067daa2a836d5330c65e8cef9c76b1cfa9cf5843feb19965b23b50ace6
