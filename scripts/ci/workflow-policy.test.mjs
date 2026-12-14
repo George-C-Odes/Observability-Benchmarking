@@ -378,6 +378,7 @@ test('Claude review stays label-only, read-only and limited to same-repository P
   // bare ones regardless. git diff/log/show accept --output, which writes runner files.
   assert.equal(inputs.claude_args, [
     '--model claude-opus-5-5',
+    '--effort xhigh',
     '--permission-mode default',
     '--add-dir ${{ runner.temp }}/claude-review',
     '--allowedTools "mcp__github_inline_comment__create_inline_comment,'
