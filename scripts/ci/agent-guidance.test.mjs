@@ -5,6 +5,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
+
+import { apmDeploymentPrefixes, renderedOutputs } from '../agent-hooks/guard-generated.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(join(root, file), 'utf8').replaceAll('\r\n', '\n');
@@ -150,6 +153,23 @@ test('the placeholder check covers every placeholder form and spares real redire
 test('copyable shell blocks in authored guidance contain no <placeholder> tokens', () => {
   const placeholders = authored.flatMap((file) => placeholderLines(read(file)).map((line) => `${file}: ${line}`));
   assert.deepEqual(placeholders, []);
+});
+
+// CodeRabbit reviews sources, not generated copies. Its exclusions must track the set the
+// generated-file hook protects: a missing entry spends review on copies, and an extra one
+// hides hand-written files from review.
+const byPath = (a, b) => a.localeCompare(b);
+
+test('CodeRabbit excludes exactly the generated files and reads rules from .apm/', () => {
+  const config = parseYaml(read('.coderabbit.yaml'));
+  const filters = config.reviews.path_filters;
+  const inclusions = filters.filter((filter) => !filter.startsWith('!'));
+  assert.deepEqual(inclusions, [], 'An inclusion pattern would narrow every review to the listed paths');
+  const expected = [...renderedOutputs().keys(), 'apm.lock.yaml', ...apmDeploymentPrefixes.map((prefix) => `${prefix}**`)];
+  assert.deepEqual(filters.map((filter) => filter.slice(1)).toSorted(byPath), expected.toSorted(byPath));
+  // The filters keep the deployed rule copies out of CodeRabbit's checkout.
+  assert.ok(config.knowledge_base.code_guidelines.filePatterns.includes('.apm/instructions/*.instructions.md'));
+  assert.ok(readdirSync(join(root, '.apm/instructions')).some((name) => name.endsWith('.instructions.md')));
 });
 
 test('the Copilot entry point stays within its review budget', () => {

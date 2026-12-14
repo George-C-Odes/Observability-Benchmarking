@@ -31,7 +31,7 @@ Each fact has one owner, named in the router. Path-specific instructions load au
 | Docs site                             | `docs/README.md`, `docs/STRUCTURE.md`                                                | `.apm/instructions/docs-site.instructions.md`                                |
 | Agent guidance or APM package         | `docs/AGENT_KIT.md`                                                                  | `docs/AGENT_KIT.md`; `node --test scripts/ci/agent-guidance.test.mjs`        |
 
-Skills: `change-review` for reviews, `focused-validation` to choose checks, `benchmark-integrity` for parity work, `dashboard-web-guidance` for browser behavior in the dashboard.
+Skills: `change-review` for reviews, `review-feedback` to work through comments others left on a pull request, `focused-validation` to choose checks, `benchmark-integrity` for parity work, `dashboard-web-guidance` for browser behavior in the dashboard.
 
 ## Non-negotiable contracts
 

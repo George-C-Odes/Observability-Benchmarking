@@ -18,4 +18,4 @@ go vet ./...
 golangci-lint run
 ```
 
-Run `go mod tidy` only when imports change, then inspect `go.mod` and `go.sum`.
+Run `go mod tidy` only when imports change, then inspect `go.mod` and `go.sum`. When dependencies change, CI also runs dependency review on the pull request and `govulncheck` in Go quality: build the locked scanner as `.github/go-tools/README.md` describes and run it from the changed module before pushing.

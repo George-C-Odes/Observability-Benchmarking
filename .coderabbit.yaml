@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review settings. Everything not set here keeps CodeRabbit's defaults.
+reviews:
+  # Generated files are not reviewed: their sources (the *.template.md files and .apm/)
+  # are, and CI fails when a generated copy drifts from its source. The list must equal
+  # the set scripts/agent-hooks/guard-generated.mjs protects, plus the lockfile;
+  # scripts/ci/agent-guidance.test.mjs enforces that.
+  path_filters:
+    # APM lockfile and deployments (python scripts/upgrade-apm.py).
+    - '!apm.lock.yaml'
+    - '!.agents/**'
+    - '!.claude/agents/**'
+    - '!.claude/commands/**'
+    - '!.claude/rules/**'
+    - '!.claude/skills/**'
+    - '!.codex/agents/**'
+    - '!.cursor/agents/**'
+    - '!.cursor/commands/**'
+    - '!.cursor/rules/**'
+    - '!.github/agents/**'
+    - '!.github/instructions/**'
+    - '!.github/prompts/**'
+    # Ignored APM cache; never part of a pull request.
+    - '!apm_modules/**'
+    # Rendered from scripts/readmes/render-readmes.manifest.json.
+    - '!README.md'
+    - '!docs/architecture.md'
+    - '!docs/benchmarking.md'
+    - '!docs/index.html'
+    - '!docs/LINTING_AND_CODE_QUALITY.md'
+    - '!docs/SECURITY.md'
+    - '!docs/TESTING.md'
+    - '!docs/tools-technologies.md'
+    - '!integration-tests/README.md'
+    - '!services/README.md'
+    - '!services/go/enhanced/README.md'
+    - '!services/go/simple/README.md'
+    - '!services/java/dropwizard/jvm/README.md'
+    - '!services/java/helidon/README.md'
+    - '!services/java/javalin/jvm/README.md'
+    - '!services/java/micronaut/README.md'
+    - '!services/java/pekko/jvm/README.md'
+    - '!services/java/quarkus/jvm/README.md'
+    - '!services/java/quarkus/native/README.md'
+    - '!services/java/spark/jvm/README.md'
+    - '!services/java/spring/jvm/netty/README.md'
+    - '!services/java/spring/jvm/tomcat/README.md'
+    - '!services/java/spring/native/netty/README.md'
+    - '!services/java/spring/native/tomcat/README.md'
+    - '!services/java/vertx/jvm/README.md'
+    - '!services/python/django/README.md'
+    - '!services/python/django/gunicorn/ASGI/README.md'
+    - '!services/python/django/gunicorn/WSGI/README.md'
+    - '!utils/nextjs-dash/README.md'
+    - '!utils/orchestrator/README.md'
+knowledge_base:
+  code_guidelines:
+    # The default patterns already include AGENTS.md and .github/copilot-instructions.md.
+    # Path filters keep the deployed rule copies out of the review checkout, so read the
+    # path-scoped rules from their .apm/ sources.
+    filePatterns:
+      - '.apm/instructions/*.instructions.md'
