@@ -198,7 +198,7 @@ quota. The workflow file is not part of the key; bump the `qodana-v2` prefix to
 discard caches deliberately.
 See [the workflow review](WORKFLOW_REVIEW.md) for measured Java startup costs,
 remaining priorities and rollout checks, and the
-[optimization plan](WORKFLOW_OPTIMIZATION_PLAN.md) for phased follow-up work.
+archived [optimization plan](WORKFLOW_OPTIMIZATION_PLAN.md) for the completed phased follow-up.
 
 Django and Snyk pip cache keys enumerate their consumed inputs, excluding unrelated
 workflow-validator and documentation changes. Python Qodana checks out only one

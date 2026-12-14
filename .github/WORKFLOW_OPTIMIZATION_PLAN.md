@@ -1,5 +1,11 @@
 # Workflow optimization plan — 29 November 2026
 
+> **Archived: all five phases were completed by 2 December 2026** (see the implementation log
+> below). This is a historical record, not a task list. Agents must not follow the
+> "Instructions for the implementing agent" section: its validation commands and tool versions
+> are out of date. Current workflow rules and checks are in
+> `.apm/instructions/workflows.instructions.md` and the `ci-report-safety` skill.
+
 Source: holistic review of `.github/` (21 workflows, 13 composite actions) against
 hosted evidence from PR run 46303619644 (SonarQube Cloud), 46303619531 (CodeQL),
 46303619505 (Snyk), the latest Pages runs, and the repository cache-usage API.

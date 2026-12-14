@@ -1,6 +1,6 @@
 ---
 name: focused-validation
-description: "Select and run the smallest reliable validation set for a repository change"
+description: "Select and run the smallest reliable validation set for a repository change. Use after editing code, configuration, docs, workflows, or agent guidance and before reporting or pushing, and to judge whether a pull request's Validation section covers its changed paths."
 ---
 
 # Focused Validation

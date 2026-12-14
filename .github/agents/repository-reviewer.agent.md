@@ -1,4 +1,6 @@
 ---
+name: repository-reviewer
+disallowedTools: Edit, Write, NotebookEdit
 description: "Review changes for benchmark fairness, security boundaries, generated-file discipline, and scoped quality"
 ---
 
