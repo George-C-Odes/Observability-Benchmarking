@@ -160,16 +160,32 @@ test('copyable shell blocks in authored guidance contain no <placeholder> tokens
 // hides hand-written files from review.
 const byPath = (a, b) => a.localeCompare(b);
 
-test('CodeRabbit excludes exactly the generated files and reads rules from .apm/', () => {
-  const config = parseYaml(read('.coderabbit.yaml'));
-  const filters = config.reviews.path_filters;
+test('CodeRabbit excludes exactly the generated files', () => {
+  const filters = parseYaml(read('.coderabbit.yaml')).reviews.path_filters;
   const inclusions = filters.filter((filter) => !filter.startsWith('!'));
   assert.deepEqual(inclusions, [], 'An inclusion pattern would narrow every review to the listed paths');
   const expected = [...renderedOutputs().keys(), 'apm.lock.yaml', ...apmDeploymentPrefixes.map((prefix) => `${prefix}**`)];
   assert.deepEqual(filters.map((filter) => filter.slice(1)).toSorted(byPath), expected.toSorted(byPath));
-  // The filters keep the deployed rule copies out of CodeRabbit's checkout.
-  assert.ok(config.knowledge_base.code_guidelines.filePatterns.includes('.apm/instructions/*.instructions.md'));
-  assert.ok(readdirSync(join(root, '.apm/instructions')).some((name) => name.endsWith('.instructions.md')));
+});
+
+// The filters keep the deployed rule copies out of CodeRabbit's checkout, so it reads the
+// .apm/ sources. A string entry scopes a guideline to its own directory, so each source
+// needs an object entry that applies it where its front matter does.
+test('CodeRabbit applies each .apm/ instruction to the paths its applyTo names', () => {
+  const sources = readdirSync(join(root, '.apm/instructions'))
+    .filter((name) => name.endsWith('.instructions.md'))
+    .map((name) => `.apm/instructions/${name}`);
+  assert.ok(sources.length > 0);
+  const expected = sources.map((file) => {
+    const applyTo = /^applyTo: "([^"\n]+)"$/m.exec(read(file))?.[1];
+    assert.ok(applyTo, `${file} declares no applyTo`);
+    return { files: file, applyTo };
+  });
+  const entries = parseYaml(read('.coderabbit.yaml')).knowledge_base.code_guidelines.filePatterns;
+  const mapped = entries.filter((entry) => typeof entry !== 'string' && entry.files.startsWith('.apm/'));
+  assert.deepEqual(mapped.toSorted((a, b) => byPath(a.files, b.files)), expected.toSorted((a, b) => byPath(a.files, b.files)));
+  const unscoped = entries.filter((entry) => typeof entry === 'string' && entry.startsWith('.apm/'));
+  assert.deepEqual(unscoped, [], 'A string entry applies a guideline only inside its own directory');
 });
 
 test('the Copilot entry point stays within its review budget', () => {

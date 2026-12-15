@@ -22,7 +22,7 @@ Checkov (`.github/workflows/checkov.yml`) also scans every Dockerfile with `.git
 
 ```bash
 docker build -t obbench-checkov .github/actions/checkov
-docker run --rm -v "$PWD:/src:ro" -w /tmp obbench-checkov --directory /src --framework dockerfile --config-file /src/.github/checkov.yml --compact --quiet
+docker run --rm -e CKV_IGNORE_HIDDEN_DIRECTORIES=false -v "$PWD:/src:ro" -w /tmp obbench-checkov --directory /src --framework dockerfile --config-file /src/.github/checkov.yml --compact --quiet
 ```
 
-The working directory `/tmp` receives the report file that the config writes. In Git Bash, prefix the command with `MSYS_NO_PATHCONV=1` and mount `$(pwd -W)` instead of `$PWD`.
+Checkov skips hidden directories by default; the variable keeps the action Dockerfiles under `.github/` in the scan, as CI does. The working directory `/tmp` receives the report file that the config writes. In Git Bash, prefix the command with `MSYS_NO_PATHCONV=1` and mount `$(pwd -W)` instead of `$PWD`.

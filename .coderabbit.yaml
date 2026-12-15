@@ -57,6 +57,29 @@ knowledge_base:
   code_guidelines:
     # The default patterns already include AGENTS.md and .github/copilot-instructions.md.
     # Path filters keep the deployed rule copies out of the review checkout, so read the
-    # path-scoped rules from their .apm/ sources.
+    # path-scoped rules from their .apm/ sources. A plain string entry would scope each
+    # rule to .apm/instructions/ itself, so map every file to its own applyTo globs. The
+    # agent-guidance test requires one entry per instruction file, equal to its front matter.
     filePatterns:
-      - '.apm/instructions/*.instructions.md'
+      - files: '.apm/instructions/benchmark-services.instructions.md'
+        applyTo: 'services/**, compose/**, config/**, utils/wrk2/**'
+      - files: '.apm/instructions/containers.instructions.md'
+        applyTo: '**/Dockerfile, **/Dockerfile.*, **/*.Dockerfile'
+      - files: '.apm/instructions/dashboard-ui.instructions.md'
+        applyTo: 'utils/nextjs-dash/**/*.ts, utils/nextjs-dash/**/*.tsx, utils/nextjs-dash/**/*.css'
+      - files: '.apm/instructions/django-services.instructions.md'
+        applyTo: 'services/python/**'
+      - files: '.apm/instructions/docs-site.instructions.md'
+        applyTo: 'docs/*.html, docs/*.md, docs/_layouts/**, docs/_includes/**, docs/_data/**, docs/assets/**, docs/style.css, docs/_config.yml'
+      - files: '.apm/instructions/go-services.instructions.md'
+        applyTo: 'services/go/**'
+      - files: '.apm/instructions/java-services.instructions.md'
+        applyTo: 'services/java/**'
+      - files: '.apm/instructions/nextjs-dash.instructions.md'
+        applyTo: 'utils/nextjs-dash/**'
+      - files: '.apm/instructions/orchestrator.instructions.md'
+        applyTo: 'utils/orchestrator/**'
+      - files: '.apm/instructions/scripts.instructions.md'
+        applyTo: 'scripts/**'
+      - files: '.apm/instructions/workflows.instructions.md'
+        applyTo: '.github/workflows/**, .github/actions/**'

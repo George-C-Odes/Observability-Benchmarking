@@ -18,16 +18,20 @@ Feedback for the current head arrives in four places. Read all of them:
 
 Skip resolved threads and threads whose latest reply already records a resolution, so nothing is answered twice. Group comments that share a root cause, also when different bots raised them.
 
+Without `--paginate`, each call returns only its first page: 30 items for REST, the `first` count for GraphQL. The thread query pages through every thread and reads up to 100 comments per thread, the API's maximum.
+
 ```bash
 # Set PR to the pull request number first, for example: PR=687
-gh api graphql -F owner='{owner}' -F name='{repo}' -F pr="$PR" -f query='
-  query($owner: String!, $name: String!, $pr: Int!) {
+gh api graphql --paginate -F owner='{owner}' -F name='{repo}' -F pr="$PR" -f query='
+  query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
     repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
-      reviewThreads(first: 100) { nodes { isResolved isOutdated path line
-        comments(first: 50) { nodes { databaseId author { login } body } } } } } } }' \
+      reviewThreads(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved isOutdated path line
+          comments(first: 100) { nodes { databaseId author { login } body } } } } } } }' \
   --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)'
-gh api "repos/{owner}/{repo}/pulls/$PR/reviews" --jq '.[] | select(.body != "") | {id, by: .user.login, state, body}'
-gh api "repos/{owner}/{repo}/issues/$PR/comments" --jq '.[] | {id, by: .user.login, body}'
+gh api --paginate "repos/{owner}/{repo}/pulls/$PR/reviews" --jq '.[] | select(.body != "") | {id, by: .user.login, state, body}'
+gh api --paginate "repos/{owner}/{repo}/issues/$PR/comments" --jq '.[] | {id, by: .user.login, body}'
 gh pr checks "$PR"
 ```
 

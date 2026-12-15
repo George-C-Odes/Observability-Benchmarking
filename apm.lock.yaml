@@ -71,7 +71,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:7d113d55d44bfe428a943fc34c0074e34194e676f4ced33197cef549055b479c
+  content_hash: sha256:a3fd203ab05db1daaf1e4dade55ec68aa69580dfd33cd03822ee066672f9a073
 - kind: project-relative
   target: antigravity
   value: .agents/rules/dashboard-ui.md
@@ -107,7 +107,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:97771c835f9b1f2ca7cc02977f61604c528aa75392b543907c9095bee4a35ea1
+  content_hash: sha256:4c8566b8babf05af2935d7b9ef5d7bb8cd8b070da0705518d8ed87ef0aa81c7a
 - kind: project-relative
   target: antigravity
   value: .agents/rules/java-services.md
@@ -152,7 +152,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:9e3e1e700804960b8b366aaf31a29938bf245eae10a43a541f18f347b3daeae3
+  content_hash: sha256:470518478e640e610dde968c22780a0206d8caad51444e0b53eb071e1318335c
 - kind: project-relative
   target: antigravity
   value: .agents/skills/benchmark-integrity
@@ -431,7 +431,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:d5f5912d56a7d1dddcf69065690f71744201c037a05473a8b8ffbe6a702d13fa
+  content_hash: sha256:bbb66db9ca39d107ddbe110b9d931d0266979cf1da8dec6e6c77ad3a5b26799f
 - kind: project-relative
   target: claude
   value: .claude/agents/repository-reviewer.md
@@ -476,7 +476,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:9819e2c2775b0766f166c0e2fb428c639a40c9000b54ebbbff6ae707ef7ce2d3
+  content_hash: sha256:c0d119c4512e9e31c8d8e1a43a02a426a685e5278eea8925421cc3922ec57059
 - kind: project-relative
   target: claude
   value: .claude/rules/dashboard-ui.md
@@ -512,7 +512,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:e6f28be375d31dfcc112e78eb7ba19ea50bc47a88fe58e14ff626096557e8ff8
+  content_hash: sha256:9c392b59fdf7fbf21442bf75a70a263e323d5efcf5963980aa2614e829ab3f2a
 - kind: project-relative
   target: claude
   value: .claude/rules/java-services.md
@@ -557,7 +557,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:c04d42dd4e03524f03798f9ed4184a1db8f9e2feed2437544534fe4a2c57cea2
+  content_hash: sha256:41216c9002314cfdbdfcbcdb64617e2a22786aa798e352144c27141c5699cd79
 - kind: project-relative
   target: claude
   value: .claude/skills/benchmark-integrity
@@ -836,7 +836,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:d5f5912d56a7d1dddcf69065690f71744201c037a05473a8b8ffbe6a702d13fa
+  content_hash: sha256:bbb66db9ca39d107ddbe110b9d931d0266979cf1da8dec6e6c77ad3a5b26799f
 - kind: project-relative
   target: codex
   value: .codex/agents/repository-reviewer.toml
@@ -872,7 +872,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:660fa837b01919f2ddbd1a66877861ed6642737340108627c8f6b0d3961a3a00
+  content_hash: sha256:82fcc5ea98b90e5f3b5ad5dd87076ae957f9c6332ea188448d0e1497851e72ff
 - kind: project-relative
   target: copilot
   value: .github/instructions/dashboard-ui.instructions.md
@@ -908,7 +908,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:400bcea7f696667929590968019853bbdc495cc5aeec1a34b33ef5483e18b0fa
+  content_hash: sha256:0a6f3cfe93ea8a1376ea8cc6a0059cbeff806696af80f05dc030249558796b81
 - kind: project-relative
   target: copilot
   value: .github/instructions/java-services.instructions.md
@@ -953,7 +953,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:4686fccae722ff2d3b88a19f6e2cd7d00451caca95c0e08f8cb09905878b2995
+  content_hash: sha256:bead4e75ea396e90f6d8d3c72c3d7465413c0b474987720e4b4f801e54fa2ac9
 - kind: project-relative
   target: copilot
   value: .github/prompts/review-change.prompt.md
@@ -1016,7 +1016,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:0bde425efdf24d2d05f07e7a53a730d9a524ce993e2e9d2d5483350ec064361e
+  content_hash: sha256:683b4a158b121bbb6c002eb03e5d33ddef69b47822497e9cecfe5b589e25db47
 - kind: project-relative
   target: cursor
   value: .cursor/rules/dashboard-ui.mdc
@@ -1052,7 +1052,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:02f0c8c0c1b0762594843a2f46f19b1e33ca21bcd3a960d3401f69f96f137982
+  content_hash: sha256:747c83bd0b20ffb433a6e252e2e607c5dab70695c6fc1fa00eb20c98b8b0a6f0
 - kind: project-relative
   target: cursor
   value: .cursor/rules/java-services.mdc
@@ -1097,7 +1097,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:16852714dd02c716d970eb4d02d2cbda46c8d4b505bb52c85b9612431587e7cd
+  content_hash: sha256:958fb39afccb210d33daf0298e87516fad213c7d604a2fb74d307486845a1a6e
 local_deployed_files:
 - .agents/rules/benchmark-services.md
 - .agents/rules/containers.md
@@ -1201,16 +1201,16 @@ local_deployed_files:
 - .github/prompts/validate-change.prompt.md
 local_deployed_file_hashes:
   .agents/rules/benchmark-services.md: sha256:f82f1e19bb2314c292501c3b52df52e32db78fe13f00f81beb618d7362db28ab
-  .agents/rules/containers.md: sha256:7d113d55d44bfe428a943fc34c0074e34194e676f4ced33197cef549055b479c
+  .agents/rules/containers.md: sha256:a3fd203ab05db1daaf1e4dade55ec68aa69580dfd33cd03822ee066672f9a073
   .agents/rules/dashboard-ui.md: sha256:c5b6c5198e395a3aedf2ead397de148b6ffe0b40f395458a8575d8b3b12e610d
   .agents/rules/django-services.md: sha256:91604a6310c161092ae858907e101037a72076cad1c0dfd3335ed24be1d89302
   .agents/rules/docs-site.md: sha256:80cdd244f075ab2b0ee8aceb16a518e2ea4ee2d9473837f6ed802515768ae509
-  .agents/rules/go-services.md: sha256:97771c835f9b1f2ca7cc02977f61604c528aa75392b543907c9095bee4a35ea1
+  .agents/rules/go-services.md: sha256:4c8566b8babf05af2935d7b9ef5d7bb8cd8b070da0705518d8ed87ef0aa81c7a
   .agents/rules/java-services.md: sha256:d7916a99ee591070e7da38872941adb5fde810556ec733e31cbb99be0f1764bf
   .agents/rules/nextjs-dash.md: sha256:6b3b9114572774caff703b8c33c20c200343fe65242fdcd71395d3b108c35e61
   .agents/rules/orchestrator.md: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
   .agents/rules/scripts.md: sha256:9bcaa104b363ca364ea3e5d1774d37131f21f7f0301c6f9598465f4eb7f13a6b
-  .agents/rules/workflows.md: sha256:9e3e1e700804960b8b366aaf31a29938bf245eae10a43a541f18f347b3daeae3
+  .agents/rules/workflows.md: sha256:470518478e640e610dde968c22780a0206d8caad51444e0b53eb071e1318335c
   .agents/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
   .agents/skills/change-review/SKILL.md: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
   .agents/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
@@ -1227,21 +1227,21 @@ local_deployed_file_hashes:
   .agents/skills/ci-report-safety/references/11-validation-evidence.md: sha256:6038e176c59815b059b6211f83fb8a48699e425482092964a126465d96f6be79
   .agents/skills/dashboard-web-guidance/SKILL.md: sha256:f3d2320522cabda701d323f981fed15f664c0adce3961c1e859601970d16cd62
   .agents/skills/focused-validation/SKILL.md: sha256:2f37252f9e88267e20dae10db48befbd9745ba41b91a76b8764cf53b67d1246f
-  .agents/skills/review-feedback/SKILL.md: sha256:d5f5912d56a7d1dddcf69065690f71744201c037a05473a8b8ffbe6a702d13fa
+  .agents/skills/review-feedback/SKILL.md: sha256:bbb66db9ca39d107ddbe110b9d931d0266979cf1da8dec6e6c77ad3a5b26799f
   .claude/agents/repository-reviewer.md: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
   .claude/commands/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
   .claude/commands/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
   .claude/rules/benchmark-services.md: sha256:14cad1a11590d776b6991b19cf9cf3c731d8748a6e59ec46069678d99ed13724
-  .claude/rules/containers.md: sha256:9819e2c2775b0766f166c0e2fb428c639a40c9000b54ebbbff6ae707ef7ce2d3
+  .claude/rules/containers.md: sha256:c0d119c4512e9e31c8d8e1a43a02a426a685e5278eea8925421cc3922ec57059
   .claude/rules/dashboard-ui.md: sha256:499dfa0e68ae4be8caa75e30affa5d4eaad3f9b215bcfdd49f4e47b461175b5e
   .claude/rules/django-services.md: sha256:c217df11133793b23f797a6b478ffe625028b799c7f9faa4a91e854b31108af0
   .claude/rules/docs-site.md: sha256:ae0a1c32cf01b908d15f2b6adc05fb26b9778748ae56a7a9cf219b610c00a086
-  .claude/rules/go-services.md: sha256:e6f28be375d31dfcc112e78eb7ba19ea50bc47a88fe58e14ff626096557e8ff8
+  .claude/rules/go-services.md: sha256:9c392b59fdf7fbf21442bf75a70a263e323d5efcf5963980aa2614e829ab3f2a
   .claude/rules/java-services.md: sha256:707cda9d7ab72c40f845d000a7630801734e5c171cee8c83f6278801c4ced57b
   .claude/rules/nextjs-dash.md: sha256:c66bafc45a7c6dfa9de7d5055d91322424cb03aec0a643d0dc84201f3ded5ebe
   .claude/rules/orchestrator.md: sha256:1626ff07874fb2891b2926a9664a56276c536e739b3b9bcedb71f340caebdfb2
   .claude/rules/scripts.md: sha256:39e22ca306b8043181054d87db4b955b57999c53a696659eb45f412eadc15789
-  .claude/rules/workflows.md: sha256:c04d42dd4e03524f03798f9ed4184a1db8f9e2feed2437544534fe4a2c57cea2
+  .claude/rules/workflows.md: sha256:41216c9002314cfdbdfcbcdb64617e2a22786aa798e352144c27141c5699cd79
   .claude/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
   .claude/skills/change-review/SKILL.md: sha256:cb862c3caafc27811da133a90aac0b4027f56b751bc608714e6e3a9e5ab5bdb4
   .claude/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
@@ -1258,33 +1258,33 @@ local_deployed_file_hashes:
   .claude/skills/ci-report-safety/references/11-validation-evidence.md: sha256:6038e176c59815b059b6211f83fb8a48699e425482092964a126465d96f6be79
   .claude/skills/dashboard-web-guidance/SKILL.md: sha256:f3d2320522cabda701d323f981fed15f664c0adce3961c1e859601970d16cd62
   .claude/skills/focused-validation/SKILL.md: sha256:2f37252f9e88267e20dae10db48befbd9745ba41b91a76b8764cf53b67d1246f
-  .claude/skills/review-feedback/SKILL.md: sha256:d5f5912d56a7d1dddcf69065690f71744201c037a05473a8b8ffbe6a702d13fa
+  .claude/skills/review-feedback/SKILL.md: sha256:bbb66db9ca39d107ddbe110b9d931d0266979cf1da8dec6e6c77ad3a5b26799f
   .codex/agents/repository-reviewer.toml: sha256:2644ec19e1ebb65c4903bdde14e02efcc2c34017a613fc011341e9a86e29445b
   .cursor/agents/repository-reviewer.md: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
   .cursor/commands/review-change.md: sha256:feda1662148dcdd87dcd8360c62554c61324d6fcf1564f8de31b69f0e51a69f4
   .cursor/commands/validate-change.md: sha256:96dd24435ed70072df04e92f87d5dc798061d58fc4a1730955c42d86a7496b10
   .cursor/rules/benchmark-services.mdc: sha256:0f283544092558cbb3daff4cf5d696efb4d70cef2bbd63d717ae07f365f4c2e9
-  .cursor/rules/containers.mdc: sha256:0bde425efdf24d2d05f07e7a53a730d9a524ce993e2e9d2d5483350ec064361e
+  .cursor/rules/containers.mdc: sha256:683b4a158b121bbb6c002eb03e5d33ddef69b47822497e9cecfe5b589e25db47
   .cursor/rules/dashboard-ui.mdc: sha256:682ee2f3ecf41b2c78cd928d2836dfacf02f3e6c133f1c07b2cf50b43e5f01e5
   .cursor/rules/django-services.mdc: sha256:eabb7fe7ee6b9ba6816207d61535a26d7b5aaeb3ea4abcf1d68f064250598318
   .cursor/rules/docs-site.mdc: sha256:226118ac7823fd826ad239c41f6267bfa5a11b676042967054c7120f7469ef0b
-  .cursor/rules/go-services.mdc: sha256:02f0c8c0c1b0762594843a2f46f19b1e33ca21bcd3a960d3401f69f96f137982
+  .cursor/rules/go-services.mdc: sha256:747c83bd0b20ffb433a6e252e2e607c5dab70695c6fc1fa00eb20c98b8b0a6f0
   .cursor/rules/java-services.mdc: sha256:3a710e48872d032babb8c9ce4cbf0aa2f2e54de817e446f95d3e4491eea1d06c
   .cursor/rules/nextjs-dash.mdc: sha256:bc1a5cd5acf0897b952fabd1baa8b1bfb0eaf23971525179173adad72d900f10
   .cursor/rules/orchestrator.mdc: sha256:0c53dc70c8d01ab60e85323b399e0f2f5b5c83e44033772182dc4f03ee0d5f56
   .cursor/rules/scripts.mdc: sha256:2740a37a2282554fc6d706057b19d50492059fcc41285d37eaed57094ec75a49
-  .cursor/rules/workflows.mdc: sha256:16852714dd02c716d970eb4d02d2cbda46c8d4b505bb52c85b9612431587e7cd
+  .cursor/rules/workflows.mdc: sha256:958fb39afccb210d33daf0298e87516fad213c7d604a2fb74d307486845a1a6e
   .github/agents/repository-reviewer.agent.md: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
   .github/instructions/benchmark-services.instructions.md: sha256:eecfe34cdaab4766412b5a8358cd0293cac72d42b7c206428334f095f419d6f5
-  .github/instructions/containers.instructions.md: sha256:660fa837b01919f2ddbd1a66877861ed6642737340108627c8f6b0d3961a3a00
+  .github/instructions/containers.instructions.md: sha256:82fcc5ea98b90e5f3b5ad5dd87076ae957f9c6332ea188448d0e1497851e72ff
   .github/instructions/dashboard-ui.instructions.md: sha256:bb4805067daa2a836d5330c65e8cef9c76b1cfa9cf5843feb19965b23b50ace6
   .github/instructions/django-services.instructions.md: sha256:b2aec9668476a4c4237accbf4f1786431f8f735d39a7d1238d7f12e91a5ff309
   .github/instructions/docs-site.instructions.md: sha256:a3ed19545defb38d48aacf2b9f00ccbd45c7a2bddd61cc625412f0ee82d74a71
-  .github/instructions/go-services.instructions.md: sha256:400bcea7f696667929590968019853bbdc495cc5aeec1a34b33ef5483e18b0fa
+  .github/instructions/go-services.instructions.md: sha256:0a6f3cfe93ea8a1376ea8cc6a0059cbeff806696af80f05dc030249558796b81
   .github/instructions/java-services.instructions.md: sha256:a9590aa8a90088be085c7bfe0801f19404f506e86231c1b79fd54b09d331a4a8
   .github/instructions/nextjs-dash.instructions.md: sha256:d4e9d754fb5c596334c3f5bccb26324f784415cbe46646c308303a51077a240e
   .github/instructions/orchestrator.instructions.md: sha256:ea7431cd84442985477461622b7b20cb560fc2f73698f84161a585d0249433ff
   .github/instructions/scripts.instructions.md: sha256:1810a7dbeca218cd78bb3b7e35b569f02f466b6e7a1dc40d4b95f6b6601eaef5
-  .github/instructions/workflows.instructions.md: sha256:4686fccae722ff2d3b88a19f6e2cd7d00451caca95c0e08f8cb09905878b2995
+  .github/instructions/workflows.instructions.md: sha256:bead4e75ea396e90f6d8d3c72c3d7465413c0b474987720e4b4f801e54fa2ac9
   .github/prompts/review-change.prompt.md: sha256:3cf45b6626bbf9e53ae00281deef6bd790840c411220bbc7e6796696571786c2
   .github/prompts/validate-change.prompt.md: sha256:057bfb7cf15608a921e29ccc99ee5f12615e8305da40168e730aee22a6ffbba4
