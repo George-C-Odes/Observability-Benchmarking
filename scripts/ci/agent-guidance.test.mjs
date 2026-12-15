@@ -5,6 +5,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
+
+import { apmDeploymentPrefixes, renderedOutputs } from '../agent-hooks/guard-generated.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(join(root, file), 'utf8').replaceAll('\r\n', '\n');
@@ -150,6 +153,127 @@ test('the placeholder check covers every placeholder form and spares real redire
 test('copyable shell blocks in authored guidance contain no <placeholder> tokens', () => {
   const placeholders = authored.flatMap((file) => placeholderLines(read(file)).map((line) => `${file}: ${line}`));
   assert.deepEqual(placeholders, []);
+});
+
+// Splits fenced shell blocks into whole commands: a command continues past a line that
+// ends in a backslash or leaves a single-quoted string open, as a GraphQL query does.
+function shellCommands(markdown) {
+  const commands = [];
+  for (const [, body] of markdown.matchAll(/^```(?:bash|sh|shell|powershell|pwsh|console)\n([\s\S]*?)^```/gm)) {
+    let current = '';
+    for (const line of body.split('\n')) {
+      if (current === '' && line.trimStart().startsWith('#')) continue;
+      current += `${line}\n`;
+      if ((current.split("'").length - 1) % 2 === 0 && !line.endsWith('\\')) {
+        if (current.trim()) commands.push(current.trim());
+        current = '';
+      }
+    }
+    if (current.trim()) commands.push(current.trim());
+  }
+  return commands;
+}
+
+// `gh api` returns one page unless told to paginate: 30 REST items, or the `first` count of a
+// GraphQL connection. A listing that stops there misses the rest without any error.
+function unpaginatedListCalls(markdown) {
+  return shellCommands(markdown).filter((command) => {
+    if (!/\bgh api\b/.test(command) || command.includes('--paginate')) return false;
+    if (/(?:--method|-X) (?:POST|PUT|PATCH|DELETE)\b/.test(command)) return false;
+    if (/\bgh api graphql\b/.test(command)) return /\b(?:first|last): /.test(command);
+    const path = /\b((?:repos|orgs|users)\/[^\s"'?]+)/.exec(command)?.[1] ?? '';
+    return /^[a-z][a-z-]*s$/.test(path.split('/').at(-1));
+  });
+}
+
+test('the pagination check covers REST and GraphQL listings and spares single reads and writes', () => {
+  const block = (command) => `\`\`\`bash\n${command}\n\`\`\`\n`;
+  for (const command of [
+    'gh api "repos/{owner}/{repo}/pulls/$PR/reviews" --jq \'.[]\'',
+    'gh api repos/{owner}/{repo}/code-scanning/alerts',
+    '$comments = gh api "repos/o/r/issues/1/comments" --jq .',
+    "gh api graphql -f query='\n  query { repository(owner: \"o\", name: \"r\") {\n    pullRequests(first: 100) { nodes { id } } } }' \\\n  --jq '.data'",
+  ]) {
+    assert.deepEqual(unpaginatedListCalls(block(command)), [command], command);
+  }
+  for (const command of [
+    'gh api --paginate "repos/{owner}/{repo}/issues/$PR/comments" --jq \'.[]\'',
+    "gh api graphql --paginate -f query='\n  query($endCursor: String) { viewer {\n    repositories(first: 100, after: $endCursor) { nodes { id } } } }'",
+    'gh api "repos/github/awesome-copilot/commits/$ref" --jq .sha',
+    'gh api --method POST "repos/{owner}/{repo}/pulls/$PR/comments/$ID/replies" -f body="$BODY"',
+    'gh api repos/{owner}/{repo}/actions/cache/usage',
+  ]) {
+    assert.deepEqual(unpaginatedListCalls(block(command)), [], command);
+  }
+});
+
+test('gh api listings in authored guidance read every page', () => {
+  const calls = authored.flatMap((file) => unpaginatedListCalls(read(file)).map((command) => `${file}: ${command.split('\n')[0]}`));
+  assert.deepEqual(calls, [], 'Add --paginate; a GraphQL query also needs $endCursor and pageInfo');
+});
+
+// A local scan that differs from CI passes on the laptop and fails in CI. Each expectation is
+// read from the workflow, so changing a scan there fails here until the guidance follows.
+const workflowSteps = (file) => Object.values(parseYaml(read(file)).jobs).flatMap((job) => job.steps ?? []);
+
+test('local scanner commands in the guidance scan what CI scans', () => {
+  const checkovJob = Object.values(parseYaml(read('.github/workflows/checkov.yml')).jobs)
+    .find((job) => job.steps?.some((step) => step.uses === './.github/actions/checkov'));
+  const scan = checkovJob.steps.find((step) => step.uses === './.github/actions/checkov');
+  const local = read(instruction('containers')).split('\n').find((line) => line.startsWith('docker run') && line.includes('obbench-checkov'));
+  assert.ok(local, `${instruction('containers')} must give the local Checkov command`);
+  for (const [name, value] of Object.entries(scan.env ?? {})) assert.ok(local.includes(`-e ${name}=${value}`), `The local Checkov command must set ${name}=${value}, as CI does`);
+  assert.ok(checkovJob.strategy.matrix.include.length > 0);
+  for (const { framework, directory } of checkovJob.strategy.matrix.include) {
+    const target = `--directory ${directory === '.' ? '/src' : `/src/${directory}`} --framework ${framework}`;
+    assert.ok(authored.some((file) => read(file).includes(target)), `No guidance runs Checkov with ${target}`);
+  }
+
+  const zizmor = workflowSteps('.github/workflows/workflow_quality.yml').filter((step) => step.run?.startsWith('zizmor '));
+  assert.ok(zizmor.length > 0);
+  for (const step of zizmor) assert.ok(read(instruction('workflows')).includes(step.run.trim()), `${instruction('workflows')} must run \`${step.run.trim()}\``);
+
+  // The line that runs the built scanner, not the one that builds it with `-o`.
+  const scannerRuns = workflowSteps('.github/workflows/go_quality.yml')
+    .map((step) => /^\s*"[^"\n]*\/govulncheck" (\S.*)$/m.exec(step.run ?? '')?.[1].trim())
+    .filter(Boolean);
+  assert.ok(scannerRuns.length > 0);
+  for (const patterns of scannerRuns) {
+    assert.ok(read(instruction('go-services')).includes(`/tmp/govulncheck ${patterns}`), `${instruction('go-services')} must run govulncheck with ${patterns}`);
+  }
+});
+
+// CodeRabbit reviews sources, not generated copies. Its exclusions must track the set the
+// generated-file hook protects: a missing entry spends review on copies, and an extra one
+// hides hand-written files from review.
+const byPath = (a, b) => a.localeCompare(b);
+
+test('CodeRabbit excludes exactly the generated files', () => {
+  const filters = parseYaml(read('.coderabbit.yaml')).reviews.path_filters;
+  const inclusions = filters.filter((filter) => !filter.startsWith('!'));
+  assert.deepEqual(inclusions, [], 'An inclusion pattern would narrow every review to the listed paths');
+  const expected = [...renderedOutputs().keys(), 'apm.lock.yaml', ...apmDeploymentPrefixes.map((prefix) => `${prefix}**`)];
+  assert.deepEqual(filters.map((filter) => filter.slice(1)).toSorted(byPath), expected.toSorted(byPath));
+});
+
+// The filters keep the deployed rule copies out of CodeRabbit's checkout, so it reads the
+// .apm/ sources. A string entry scopes a guideline to its own directory, so each source
+// needs an object entry that applies it where its front matter does.
+test('CodeRabbit applies each .apm/ instruction to the paths its applyTo names', () => {
+  const sources = readdirSync(join(root, '.apm/instructions'))
+    .filter((name) => name.endsWith('.instructions.md'))
+    .map((name) => `.apm/instructions/${name}`);
+  assert.ok(sources.length > 0);
+  const expected = sources.map((file) => {
+    const applyTo = /^applyTo: "([^"\n]+)"$/m.exec(read(file))?.[1];
+    assert.ok(applyTo, `${file} declares no applyTo`);
+    return { files: file, applyTo };
+  });
+  const entries = parseYaml(read('.coderabbit.yaml')).knowledge_base.code_guidelines.filePatterns;
+  const mapped = entries.filter((entry) => typeof entry !== 'string' && entry.files.startsWith('.apm/'));
+  assert.deepEqual(mapped.toSorted((a, b) => byPath(a.files, b.files)), expected.toSorted((a, b) => byPath(a.files, b.files)));
+  const unscoped = entries.filter((entry) => typeof entry === 'string' && entry.startsWith('.apm/'));
+  assert.deepEqual(unscoped, [], 'A string entry applies a guideline only inside its own directory');
 });
 
 test('the Copilot entry point stays within its review budget', () => {

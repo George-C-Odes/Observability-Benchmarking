@@ -13,7 +13,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const manifestPath = 'scripts/readmes/render-readmes.manifest.json';
 
 // Deployed by `python scripts/upgrade-apm.py` from `.apm/`; see docs/AGENT_KIT.md.
-const apmDeploymentPrefixes = [
+// Also the generated set that .coderabbit.yaml excludes from review (agent-guidance test).
+export const apmDeploymentPrefixes = Object.freeze([
   '.agents/',
   '.claude/agents/',
   '.claude/commands/',
@@ -27,7 +28,7 @@ const apmDeploymentPrefixes = [
   '.github/instructions/',
   '.github/prompts/',
   'apm_modules/',
-];
+]);
 
 function toPosix(relative) {
   return relative.split(path.sep).join('/');

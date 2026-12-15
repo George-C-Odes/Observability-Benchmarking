@@ -25,6 +25,7 @@ go -C .github/go-tools mod verify
 go -C .github/go-tools build -mod=readonly -o /tmp/govulncheck golang.org/x/vuln/cmd/govulncheck
 ```
 
-Run the resulting binary from the service module being scanned. Scanner versions
+Run the resulting binary as `/tmp/govulncheck ./...` from the service module being
+scanned; without a package pattern it exits with an error. Scanner versions
 and build dependencies are locked; the vulnerability database remains current.
 The workflows retain their existing advisory `continue-on-error` behavior.

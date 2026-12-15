@@ -18,4 +18,4 @@ go vet ./...
 golangci-lint run
 ```
 
-Run `go mod tidy` only when imports change, then inspect `go.mod` and `go.sum`.
+Run `go mod tidy` only when imports change, then inspect `go.mod` and `go.sum`. Go quality runs `govulncheck` on every change under `services/go/`, because a source edit can start calling a vulnerable function; when dependencies change, dependency review also runs on the pull request. Build the locked scanner as `.github/go-tools/README.md` describes, then run `/tmp/govulncheck ./...` from the changed module before pushing. Without a package pattern it scans nothing and exits with an error.
