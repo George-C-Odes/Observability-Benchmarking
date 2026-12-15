@@ -18,7 +18,7 @@ Feedback for the current head arrives in four places. Read all of them:
 
 Skip resolved threads and threads whose latest reply already records a resolution, so nothing is answered twice. Group comments that share a root cause, also when different bots raised them.
 
-Without `--paginate`, each call returns only its first page: 30 items for REST, the `first` count for GraphQL. The thread query pages through every thread and reads up to 100 comments per thread, the API's maximum.
+Without `--paginate`, each call returns only its first page: 30 items for REST, the `first` count for GraphQL. `gh` follows one cursor per query, so the thread query pages through the threads and reads the first 100 comments of each, the API's page maximum.
 
 ```bash
 # Set PR to the pull request number first, for example: PR=687
@@ -27,12 +27,24 @@ gh api graphql --paginate -F owner='{owner}' -F name='{repo}' -F pr="$PR" -f que
     repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
       reviewThreads(first: 100, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { isResolved isOutdated path line
-          comments(first: 100) { nodes { databaseId author { login } body } } } } } } }' \
+        nodes { id isResolved isOutdated path line
+          comments(first: 100) { totalCount nodes { databaseId author { login } body } } } } } } }' \
   --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)'
 gh api --paginate "repos/{owner}/{repo}/pulls/$PR/reviews" --jq '.[] | select(.body != "") | {id, by: .user.login, state, body}'
 gh api --paginate "repos/{owner}/{repo}/issues/$PR/comments" --jq '.[] | {id, by: .user.login, body}'
 gh pr checks "$PR"
+```
+
+A thread whose `totalCount` is over 100 has later comments, its latest reply among them. Read all of its comments by the thread's `id`:
+
+```bash
+gh api graphql --paginate -F id="$THREAD_ID" -f query='
+  query($id: ID!, $endCursor: String) {
+    node(id: $id) { ... on PullRequestReviewThread {
+      comments(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { databaseId author { login } body } } } } }' \
+  --jq '.data.node.comments.nodes[]'
 ```
 
 ## 2. Verify before changing anything

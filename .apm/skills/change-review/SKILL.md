@@ -58,6 +58,8 @@ Report a finding only when all are true:
 
 Apply the sibling-search contract from `AGENTS.md` and report siblings together with the finding.
 
+Judge each location the PR adds on its own. The same construct elsewhere in the repository does not make a new copy acceptable: code scanning raises one alert per location, so the new copy is introduced by this PR. When a changed path's instruction file names a scanner rule (Checkov, Semgrep, Hadolint, zizmor, or the script quality gate), a new construct that rule flags is a finding; name the scanner and rule.
+
 Do not report formatting handled by existing tools, broad refactor preferences, intentional thin-service design, pre-existing defects unrelated to the diff, generic best-practice advice, or missing tests without a specific unprotected behavior. Do not invent findings to fill categories.
 
 ## Severity
