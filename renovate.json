@@ -245,7 +245,7 @@
       "prBodyNotes": ["Framework Version Sync runs `python scripts/upgrade-apm.py` and adds the refreshed `apm.lock.yaml` to this PR. Review the lockfile diff and confirm the matching APM release includes the Linux binary used by CI."]
     },
     {
-      "description": "Review the Modern Web Guidance CLI pin together with its upstream skill revision.",
+      "description": "Modern Web Guidance CLI pin; the trusted relay refreshes the deployed skill copies and lockfile hashes. Upstream skill link updates go in a follow-up PR.",
       "matchManagers": ["custom.regex"],
       "matchFileNames": [".apm/skills/dashboard-web-guidance/SKILL.md"],
       "matchPackageNames": ["modern-web-guidance"],

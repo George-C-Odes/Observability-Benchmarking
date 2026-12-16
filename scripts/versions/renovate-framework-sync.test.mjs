@@ -1589,6 +1589,16 @@ test('web guidance relay copies the bumped skill, rehashes only its lock records
   assert.equal(writes.length, 6);
 });
 
+test('web guidance relay is a no-op when the labeled PR leaves the pin unchanged', async (t) => {
+  const { prepare: prepareRelay, output, stateFile } = webGuidanceFixture(t, { onWrite: (route) => assert.fail(route) });
+  await prepareRelay();
+  assert.match(readFileSync(output, 'utf8'), /^changed=false\r?\npython_locks=false/m);
+  const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+  assert.deepEqual(state.changed, []);
+  assert.equal(state.files, undefined);
+  await publish('synthetic-test-token');
+});
+
 test('web guidance relay rejects other edits before writing anything', async (t) => {
   const { change, reset, bump, skill, current, next, base, prepare: prepareRelay, mock, output, stateFile } = webGuidanceFixture(t);
   const bumped = bump();
