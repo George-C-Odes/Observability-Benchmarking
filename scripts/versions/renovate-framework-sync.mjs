@@ -17,6 +17,7 @@ import { observabilityCompose, observabilityVersionKeys, validateObservabilityCh
 import { formatPmdLock, pmdLock, pmdPom, pmdVersionKey, readPmdVersion, resolvePmdDigest, validatePmdChange } from './sync-pmd-version.mjs';
 import { resolveReleaseLock } from '../ci/github-release-asset.mjs';
 import { formatReleaseLock, parseReleaseToolPins, releaseLockPaths, releaseToolsPath } from '../ci/release-lock.mjs';
+import { refreshWebGuidanceLock, validateWebGuidanceChange, webGuidanceDeployments, webGuidanceSkill, webGuidanceVersionKey } from './sync-web-guidance-version.mjs';
 
 import { readNodeVersion } from './sync-node-versions.mjs';
 import { dashboardPackageVersions, imageTemplateVariables, readDashboardPackageVersions } from './image-tags.mjs';
@@ -40,6 +41,7 @@ const relayCommitMessages = {
   pmd: 'chore: relay the PMD version to its CI lock and docs',
   releaseTools: 'chore: relay release tool versions to their CI locks',
   apm: 'chore: refresh the APM package lockfile',
+  webGuidance: 'chore: refresh the deployed web guidance skill and APM lockfile',
   pythonLock: 'chore: regenerate Python locks and docs for Renovate pins',
 };
 
@@ -489,6 +491,34 @@ async function prepareApm(baseTree, headTree, token) {
   return { changed: original === apmVersion ? [] : ['apm-cli'], apmVersion };
 }
 
+async function prepareWebGuidance(baseTree, headTree, token) {
+  const generated = [...webGuidanceDeployments, apmLock];
+  // The generated copies and lockfile stay allowed so a repeat run accepts the relay's own commit;
+  // publication still refuses to overwrite any PR edit to them.
+  validateFrameworkTree(baseTree.entries, headTree.entries, new Set([webGuidanceSkill, ...generated]));
+  const base = await readBlob(baseTree, webGuidanceSkill, token);
+  const head = await readBlob(headTree, webGuidanceSkill, token);
+  if (!validateWebGuidanceChange(base, head)) {
+    // Without a pin change nothing is regenerated, so no generated-file edit may ride along.
+    for (const file of generated) {
+      if (headTree.entries.get(file)?.sha !== baseTree.entries.get(file)?.sha) {
+        throw new Error(`Refusing an edit to ${file} without a modern-web-guidance version change`);
+      }
+    }
+    return { changed: [] };
+  }
+  // APM deploys the source byte for byte; a base that differs has no trustworthy hash to replace.
+  for (const file of webGuidanceDeployments) {
+    if (baseTree.entries.get(file)?.sha !== baseTree.entries.get(webGuidanceSkill)?.sha) {
+      throw new Error(`Base deployment is not a copy of the skill source: ${file}`);
+    }
+  }
+  const lock = refreshWebGuidanceLock(await readBlob(baseTree, apmLock, token), base, head);
+  const files = selectGeneratedUpdates([...webGuidanceDeployments.map((file) => ({ file, content: head })),
+    { file: apmLock, content: lock }], baseTree.entries, headTree.entries);
+  return { changed: files.length ? [webGuidanceVersionKey] : [], files };
+}
+
 async function preparePythonLocks(baseTree, headTree, token) {
   // Generated paths stay allowed so a repeat run accepts the relay's own commit;
   // publication still refuses to overwrite any PR edit to them.
@@ -530,6 +560,7 @@ export async function prepare(event, token, route = 'env') {
   else if (route === 'pmd') prepared = await preparePmd(baseTree, headTree, token);
   else if (route === 'releaseTools') prepared = await prepareReleaseTools(baseTree, headTree, token);
   else if (route === 'pythonLock') prepared = await preparePythonLocks(baseTree, headTree, token);
+  else if (route === 'webGuidance') prepared = await prepareWebGuidance(baseTree, headTree, token);
   else prepared = await prepareVersionInputs(baseTree, headTree, route, token);
   const { changed } = prepared;
   writeFileSync(statePath(), JSON.stringify({ number: event.number, baseSha, headSha: pr.head.sha, ref: pr.head.ref, route, ...prepared }));
@@ -557,7 +588,7 @@ function generatedApmLock(version) {
 function generatedFiles(state) {
   if (state.route === 'apm') return [generatedApmLock(state.apmVersion)];
   if (state.route === 'dockerCli' || state.route === 'observability') return state.docs;
-  if (['actions', 'pmd', 'releaseTools'].includes(state.route)) return state.files;
+  if (['actions', 'pmd', 'releaseTools', 'webGuidance'].includes(state.route)) return state.files;
   return [...new Set(state.route === 'nextjs' ? generatedNextjsPaths() : generatedFrameworkPaths())].map((file) => ({
     file, content: readFileSync(resolveRepoPath(file), 'utf8'),
   }));
@@ -604,6 +635,7 @@ export const syncRoutes = Object.freeze([
   ['pmd-version', 'pmd'],
   ['release-tool-version', 'release-tools'],
   ['python-lock', 'python-lock'],
+  ['web-guidance-version', 'web-guidance'],
 ]);
 
 /** Returns the single route for the PR's labels, or 'none'. Only literal route names are returned. */
@@ -626,9 +658,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (mode === 'prepare-pmd') await prepare(event, process.env.GH_TOKEN, 'pmd');
     else if (mode === 'prepare-release-tools') await prepare(event, process.env.GH_TOKEN, 'releaseTools');
     else if (mode === 'prepare-python-lock') await prepare(event, process.env.GH_TOKEN, 'pythonLock');
+    else if (mode === 'prepare-web-guidance') await prepare(event, process.env.GH_TOKEN, 'webGuidance');
     else if (mode === 'relay-python-lock') relayPythonLocks();
     else if (mode === 'publish') await publish(process.env.GH_TOKEN);
-    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs route|prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-observability|prepare-pmd|prepare-release-tools|prepare-python-lock|relay-python-lock|publish');
+    else throw new Error('Usage: node scripts/versions/renovate-framework-sync.mjs route|prepare|prepare-nextjs|prepare-actions|prepare-apm|prepare-docker-cli|prepare-observability|prepare-pmd|prepare-release-tools|prepare-python-lock|prepare-web-guidance|relay-python-lock|publish');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

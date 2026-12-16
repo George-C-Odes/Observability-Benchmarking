@@ -213,6 +213,7 @@ test('complete CLI relays changed env values, detects drift read-only, and is re
     'scripts/versions/docker-cli-version.mjs',
     'scripts/versions/observability-versions.mjs',
     'scripts/versions/sync-pmd-version.mjs',
+    'scripts/versions/sync-web-guidance-version.mjs',
     'scripts/versions/django-lock-versions.mjs',
     'scripts/versions/python-lock-relay.mjs',
     'scripts/readmes/render-readmes.mjs',

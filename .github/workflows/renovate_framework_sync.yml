@@ -26,7 +26,8 @@ jobs:
        contains(github.event.pull_request.labels.*.name, 'pmd-version') ||
        contains(github.event.pull_request.labels.*.name, 'release-tool-version') ||
        contains(github.event.pull_request.labels.*.name, 'observability-version') ||
-       contains(github.event.pull_request.labels.*.name, 'docker-cli-version'))
+       contains(github.event.pull_request.labels.*.name, 'docker-cli-version') ||
+       contains(github.event.pull_request.labels.*.name, 'web-guidance-version'))
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -128,6 +129,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/versions/renovate-framework-sync.mjs prepare-python-lock
 
+      # Deployed copies and lockfile hashes derive from the validated skill source; no APM CLI runs here.
+      - name: Validate Renovate web guidance pin and refresh its deployed copies
+        if: steps.route.outputs.name == 'web-guidance'
+        id: web_guidance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/versions/renovate-framework-sync.mjs prepare-web-guidance
+
       - name: Select Python runtime
         if: steps.proposal.outputs.changed == 'true' || steps.python_lock.outputs.changed == 'true'
         id: python
@@ -179,7 +188,8 @@ jobs:
           steps.pmd.outputs.changed == 'true' ||
           steps.docker_cli_docs.outputs.changed == 'true' ||
           steps.observability_docs.outputs.changed == 'true' ||
-          steps.release_tools.outputs.changed == 'true'
+          steps.release_tools.outputs.changed == 'true' ||
+          steps.web_guidance.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           # Required to trigger the usual path-scoped CI on the generated commit.
