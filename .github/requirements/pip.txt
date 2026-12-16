@@ -8,6 +8,6 @@
 
 
 # The following packages are considered to be unsafe in a requirements file:
-pip==26.3 \
-    --hash=sha256:f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13
+pip==26.3.1 \
+    --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb
     # via -r .github/requirements/pip.in

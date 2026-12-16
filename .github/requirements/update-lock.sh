@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 # Bootstrap from the hash-pinned input so changing pip.in can repair a stale pip.txt.
-echo 'Installing hash-verified pip 26.3...'
+echo 'Installing the hash-verified pip pinned in pip.in...'
 python -m pip install --upgrade --require-hashes --only-binary=:all: --no-deps \
   --requirement .github/requirements/pip.in
 

@@ -605,7 +605,10 @@ test('workflow executes only trusted base scripts, keeps credentials scoped, and
   const requirements = compilerLock.replaceAll(/\\\r?\n[\t ]*/g, ' ').split(/\r?\n/).filter((line) => /^[a-z]/i.test(line));
   assert.ok(requirements.length > 1, 'The compiler lock must include transitive dependencies');
   assert.ok(requirements.every((line) => /^[a-z0-9-]+==\S+ +--hash=sha256:[a-f0-9]{64}(?: |$)/i.test(line)));
-  assert.match(compilerLock, /^pip-tools==7\.6\.2 /m);
+  // The python-ci.ps1 Upgrade action moves this pin; check the lock follows its input, not one release.
+  const compilerPin = readFileSync(resolveRepoPath('.github/requirements/lock-compiler.in'), 'utf8').match(/^pip-tools==\S+$/m);
+  assert.ok(compilerPin, 'lock-compiler.in must pin pip-tools exactly');
+  assert.ok(requirements.some((line) => line.startsWith(`${compilerPin[0]} `)), `The compiler lock must resolve ${compilerPin[0]}`);
   const helper = readFileSync(resolveRepoPath('scripts/versions/renovate-framework-sync.mjs'), 'utf8');
   assert.match(helper, /force: false/);
   assert.ok(helper.includes('parents: [state.headSha]'));
