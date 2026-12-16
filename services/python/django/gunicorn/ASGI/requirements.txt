@@ -6,7 +6,7 @@
 #
 --only-binary :all:
 
-asgiref==3.13.0
+asgiref==3.14.0
     # via
     #   django
     #   opentelemetry-instrumentation-asgi
@@ -18,7 +18,7 @@ django==6.1.4
     # via -r services/python/django/gunicorn/ASGI/requirements.in
 googleapis-common-protos==1.76.0
     # via opentelemetry-exporter-otlp-proto-grpc
-grpcio==1.86.0
+grpcio==1.86.1
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.in
     #   opentelemetry-exporter-otlp-proto-grpc
@@ -107,7 +107,7 @@ typing-extensions==4.16.0
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-uvicorn==0.57.0
+uvicorn==0.58.0
     # via -r services/python/django/gunicorn/ASGI/requirements.in
 wrapt==2.5.2
     # via opentelemetry-instrumentation
