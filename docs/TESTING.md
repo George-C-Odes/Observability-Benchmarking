@@ -574,7 +574,7 @@ React: 19.3.1
 TypeScript: 7.0.2
 Vitest: 5.1.2
 @vitest/coverage-v8: 5.1.2
-Oxlint: 1.97.0
+Oxlint: 1.98.0
 Oxfmt: 0.83.0
 ```
 

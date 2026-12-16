@@ -170,7 +170,7 @@ Some environments terminate long-lived HTTP connections.
 - **Material-UI (MUI)**: v9.6.0
 - **TypeScript**: v7.0.2
 - **Vitest / coverage-v8**: v5.1.2
-- **Oxlint**: v1.97.0
+- **Oxlint**: v1.98.0
 - **Oxfmt**: v0.83.0
 - **Node.js**: v26.15.0
 
