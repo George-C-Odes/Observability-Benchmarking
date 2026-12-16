@@ -1,31 +1,31 @@
 {
-  "actionSha": "819595899d1cfe1cc8699600736abce75d59edb3",
+  "actionSha": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
   "defaults": {
-    "cliVersion": "2.27.6",
-    "bundleVersion": "codeql-bundle-v2.27.6"
+    "cliVersion": "2.27.7",
+    "bundleVersion": "codeql-bundle-v2.27.7"
   },
   "release": {
-    "tag_name": "codeql-bundle-v2.27.6",
+    "tag_name": "codeql-bundle-v2.27.7",
     "assets": [
       {
         "name": "codeql-bundle-java-linux64.tar.zst",
-        "id": 772595320,
-        "digest": "sha256:8682d0809eb607a4f08bd2038bde129463908bb8465dda9ae3f790b45b84e599"
+        "id": 833156491,
+        "digest": "sha256:9796271edcf3707a876d7c72bd89c15b126bc95d1e0d23997bf2f3283bf7e309"
       },
       {
         "name": "codeql-bundle-python-linux64.tar.zst",
-        "id": 772595380,
-        "digest": "sha256:1e7d6480d37634a2d3e205c59ae3ecf665e849ac1234f100f42376bc91b17d36"
+        "id": 833157083,
+        "digest": "sha256:b64de518545115d428d2acce0f500bf9e34e29f29f92c782863cce59e4f290e8"
       },
       {
         "name": "codeql-bundle-go-linux64.tar.zst",
-        "id": 772594962,
-        "digest": "sha256:518c5c2797288c133f5f55126f5f456b9f5ad059ba326413171c7bf139ad23d5"
+        "id": 833156360,
+        "digest": "sha256:2061b1a25d8584518de74adc79b5e37c60a68da2c428428596fd8c2784bcb168"
       },
       {
         "name": "codeql-bundle-javascript-linux64.tar.zst",
-        "id": 772595340,
-        "digest": "sha256:872a02eaa11b6ed6dac33796d1b964827d12ab93582db5479de579ea8f6a3539"
+        "id": 833156666,
+        "digest": "sha256:89ebdf1db6e4ef18e0e7a0112e04f085b5e01b75ac5341121ce75caab654b680"
       }
     ]
   }

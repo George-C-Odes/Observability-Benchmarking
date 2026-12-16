@@ -75,7 +75,7 @@ runs:
 
     - name: Initialize CodeQL
       if: ${{ inputs.phase == 'init' }}
-      uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         languages: ${{ inputs.languages }}
         build-mode: ${{ inputs.build-mode }}
@@ -84,14 +84,14 @@ runs:
     # Honor callers that run analysis or uploads after an earlier step failed.
     - name: Perform CodeQL Analysis
       if: ${{ always() && steps.validate.outcome == 'success' && inputs.phase == 'analyze' }}
-      uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         category: ${{ inputs.category }}
         output: ${{ inputs.output }}
 
     - name: Upload SARIF
       if: ${{ always() && steps.validate.outcome == 'success' && inputs.phase == 'upload-sarif' }}
-      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         sarif_file: ${{ inputs.sarif_file }}
         category: ${{ inputs.category }}
