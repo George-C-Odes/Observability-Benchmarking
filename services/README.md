@@ -240,9 +240,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
   -f services/java/vertx/jvm/Dockerfile `
-  -t vertx-jvm:5.2.3-java25 `
-  --build-arg VERTX_VERSION=5.2.3 `
-  --build-arg BUILDKIT_BUILD_NAME=vertx-jvm:5.2.3-java25 `
+  -t vertx-jvm:5.2.4-java25 `
+  --build-arg VERTX_VERSION=5.2.4 `
+  --build-arg BUILDKIT_BUILD_NAME=vertx-jvm:5.2.4-java25 `
   --load `
   services/java
 ```
