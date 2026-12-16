@@ -162,6 +162,16 @@ scripts disabled, and verifies the generated lockfile records the new version be
 Generation and publication use separate runners. Publication uses the existing sync token, checks that the PR head
 still matches the generation input, and writes only `apm.lock.yaml`. APM CLI updates require manual review.
 
+Renovate adds `web-guidance-version` to Modern Web Guidance CLI updates, which change only the pinned
+`npx ... modern-web-guidance@<X.Y.Z> search` line in `.apm/skills/dashboard-web-guidance/SKILL.md`. APM deploys that
+skill byte for byte to `.agents/skills/` and `.claude/skills/` and records each copy's SHA-256 in `apm.lock.yaml`, so
+`apm install --frozen` fails until both follow the source. The relay accepts only a stable version change on that
+one line, then copies the proposed source to both deployments and replaces only their four recorded hashes in the
+trusted base lockfile. No APM CLI runs in the privileged job; the **APM package** job validates the published commit
+with the pinned CLI. Generated-file edits without a version change, and PR edits that differ from the generated
+files, are refused. If a future APM release deploys the skill elsewhere, the relay fails instead of guessing.
+Regression tests: `node --test scripts/versions/sync-web-guidance-version.test.mjs`.
+
 1. Renovate proposes an env update and labels the PR `framework-version`.
 2. **Framework Version Sync** (`renovate_framework_sync.yml`) runs the **trusted base revision's** scripts.
    It accepts only open `renovate[bot]` PRs from this repository under `renovate/`, validates that the env changed

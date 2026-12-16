@@ -245,13 +245,15 @@
       "prBodyNotes": ["Framework Version Sync runs `python scripts/upgrade-apm.py` and adds the refreshed `apm.lock.yaml` to this PR. Review the lockfile diff and confirm the matching APM release includes the Linux binary used by CI."]
     },
     {
-      "description": "Review the Modern Web Guidance CLI pin together with its upstream skill revision.",
+      "description": "Modern Web Guidance CLI pin; the trusted relay refreshes the deployed skill copies and lockfile hashes. Upstream skill link updates go in a follow-up PR.",
       "matchManagers": ["custom.regex"],
       "matchFileNames": [".apm/skills/dashboard-web-guidance/SKILL.md"],
       "matchPackageNames": ["modern-web-guidance"],
       "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/",
+      "addLabels": ["web-guidance-version"],
+      "rebaseWhen": "behind-base-branch",
       "automerge": false,
-      "prBodyNotes": ["Review the upstream release, update the skill's link to the matching full commit SHA, and verify search and retrieval with the proposed npm version. Run `python scripts/upgrade-apm.py` from the repository root and commit the reviewed `apm.lock.yaml` and deployed skill copies (`.agents/skills/`, `.claude/skills/`) to this PR."]
+      "prBodyNotes": ["Framework Version Sync copies the updated skill to `.agents/skills/` and `.claude/skills/` and refreshes their hashes in `apm.lock.yaml` on this PR. Review the upstream release and verify search and retrieval with the proposed npm version. If the upstream skill changed, update the skill's link to the matching full commit SHA in a follow-up PR, running `python scripts/upgrade-apm.py` there."]
     },
     {
       "description": "Maven distributions follow compose/.env; retain independent wrapper tooling updates.",
