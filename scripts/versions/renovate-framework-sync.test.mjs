@@ -1515,6 +1515,20 @@ test('Renovate routes only Modern Web Guidance pin bumps to the deployed-copy re
   assert.doesNotMatch(step, /apm|python|secrets\./, 'The privileged route runs no APM CLI and holds no write token');
 });
 
+// The relay accepts only the version change, so any guidance that mentions the upstream
+// link or the APM upgrade for this skill must send that work to a separate follow-up PR.
+const webGuidanceManualStep = /upgrade[- ]apm|upgrade script|skill link|update its link|upstream skill (?:reference|revision|commit)/i;
+
+test('web guidance docs and the Renovate note keep the link update out of the relayed PR', () => {
+  const [rule] = config.packageRules.filter((entry) => entry.addLabels?.includes('web-guidance-version'));
+  const kit = readFileSync(resolveRepoPath('docs/AGENT_KIT.md'), 'utf8').split(/\r?\n/)
+    .filter((line) => /Modern Web Guidance|dashboard-web-guidance/.test(line));
+  const guidance = [rule.description, ...rule.prBodyNotes, ...kit].filter((text) => webGuidanceManualStep.test(text));
+  // Guard against a vacuous pass if the guidance is renamed or moved.
+  assert.ok(guidance.length >= 3, 'Expected the Renovate note and AGENT_KIT.md to describe the manual link step');
+  for (const text of guidance) assert.match(text, /follow-up PR/, text);
+});
+
 function webGuidanceFixture(t, { onWrite } = {}) {
   const blobs = new Map();
   const fixture = publicationFixture(t, (route, options) => {
