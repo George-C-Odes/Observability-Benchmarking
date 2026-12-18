@@ -131,7 +131,7 @@ bundle update --all --jobs 1
 
 ### Windows setup (verified with `ridk enable`)
 
-Jekyll depends on gems with native C extensions (`eventmachine`, `http_parser.rb`, `json`, `wdm`).
+Jekyll depends on gems with native C extensions (`bigdecimal`, `eventmachine`, `http_parser.rb`, `json`, `wdm`).
 On Windows, the simplest reliable setup is:
 
 1. Install a UCRT Ruby build (`RubyInstaller x64-ucrt` or Scoop Ruby)
@@ -162,8 +162,12 @@ ridk enable
 # 3. Verify the toolchain is available in this shell
 where.exe make
 gcc --version          # should show x86_64-w64-mingw32
-make --version         # should show "Built for x86_64-pc-msys"
+make --version         # should show "Built for x86_64-pc-msys" (or "x86_64-pc-cygwin" on newer MSYS2)
 ```
+
+> **Scoop update note:** `scoop update msys2` installs a fresh MSYS2 base into a new version folder, without the
+> pacman packages installed earlier. After every MSYS2 update, re-run the step 1 toolchain command, or native gem
+> builds fail with `You have to install development tools first`.
 
 > **Antivirus note:** Some antivirus software (e.g. Windows Defender, Bitdefender)
 > may block `cc1.exe` from reading temporary source files during native gem
@@ -214,7 +218,14 @@ where.exe make
 make --version
 ```
 
-If `make` is still missing, re-run the MSYS2 toolchain install command from the setup section.
+If `make` is still missing, re-run the MSYS2 toolchain install command from the setup section. This is expected after
+`scoop update msys2`, which replaces the toolchain packages with a fresh base install.
+
+**`cannot load such file -- bigdecimal (LoadError)`** (or another former standard-library gem, such as `logger`)
+— Since Ruby 3.4 these are bundled gems rather than default gems, so Bundler only loads them when the lockfile
+includes them. Liquid 4.0.4 requires `bigdecimal`; it used to arrive transitively through `google-protobuf`, which
+dropped that dependency in 4.37.0. List such gems directly in `docs/Gemfile` (as `logger` and `bigdecimal` are),
+then run `bundle install`. This affects the CI build too, not only Windows.
 
 **`cc1.exe: fatal error: ... Permission denied`**
 — Your antivirus is blocking the compiler from reading temporary source files.
@@ -225,7 +236,7 @@ Add an exclusion for your Ruby gems directory (e.g. `%USERPROFILE%\scoop\persist
 Ruby's mkmf generates Makefiles with POSIX-style paths (`/C/Users/...`) that
 only the POSIX make from `usr\bin` can process. Make sure
 `ridk enable` has run successfully, `%USERPROFILE%\scoop\apps\msys2\current\usr\bin` is on your PATH, and that
-`make --version` shows **`Built for x86_64-pc-msys`** (not `x86_64-w64-mingw32`).
+`make --version` shows **`Built for x86_64-pc-msys`** or, on newer MSYS2, **`x86_64-pc-cygwin`** (not `x86_64-w64-mingw32` or `Windows32`).
 
 **`checking for -lcrypto... not found` (OpenSSL)**
 — Install the OpenSSL development package:
