@@ -25,7 +25,7 @@ A high-performance REST service implementation built with Quarkus 4.0.2 running 
 
 | Stage   | Image                                                        |
 |---------|--------------------------------------------------------------|
-| Build   | `maven:3.10.2-eclipse-temurin-25-noble`                      |
+| Build   | `maven:3.10.3-eclipse-temurin-25-noble`                      |
 | Runtime | `gcr.io/distroless/base-debian13:nonroot` + jlink custom JRE |
 
 This Docker image uses a multi-stage build:
