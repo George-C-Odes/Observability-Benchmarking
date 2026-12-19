@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 from pathlib import Path
 from unittest import TestCase, mock
 
+import bump_pins
 from bump_pins import INPUTS, apply_releases, bump, parse_report, read_pins, resolve_with_pip
 
 _OLD = "a" * 64
@@ -100,3 +103,31 @@ class BumpPinsTests(TestCase):
             self.assertEqual(argv[1:], fixed.split(), days)
             env = run.call_args.kwargs["env"]
             self.assertEqual((env["PATH"], env.get("PIP_UPLOADED_PRIOR_TO")), ("x", expected), days)
+
+    def test_main_rejects_a_negative_age_before_any_lookup(self) -> None:
+        with (
+            mock.patch("bump_pins.bump") as run_bump,
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            bump_pins.main(["--min-age-days", "-1"])
+        self.assertEqual(raised.exception.code, 2)
+        run_bump.assert_not_called()
+
+    def test_main_bumps_the_script_directory_and_reports_the_moves(self) -> None:
+        for changes, expected in (
+            (["pip.in: pip 26.3 -> 26.3.1"], "pip.in: pip 26.3 -> 26.3.1\n"),
+            ([], "All exact pins are at their newest aged release.\n"),
+        ):
+            output = io.StringIO()
+            with (
+                mock.patch("bump_pins.bump", return_value=changes) as run_bump,
+                contextlib.redirect_stdout(output),
+            ):
+                self.assertEqual(bump_pins.main(["--min-age-days", "7"]), 0)
+            directory, days, resolver, _ = run_bump.call_args.args
+            self.assertEqual(
+                (directory, days, resolver),
+                (Path(bump_pins.__file__).resolve().parent, 7, resolve_with_pip),
+            )
+            self.assertEqual(output.getvalue(), expected)

@@ -144,6 +144,14 @@ test('coordinator owns all triggers, passes only Codecov to tests and reserves S
   assert.match(coverageConfig, /^patch = subprocess\r?$/m);
   assert.match(coordinator, /COVERAGE_RCFILE: \$\{\{ github\.workspace \}\}\/\.github\/ci-tooling\.coveragerc/);
   assert.match(coordinator, /python -m coverage combine\r?\n +python -m coverage xml/);
+  // Each Python CI helper outside scripts/ needs its tests run under coverage and its source included.
+  for (const [tests, source] of [
+    ['-s services/python/django/gunicorn -p test_sync_build_locks.py', 'services/python/django/gunicorn/sync_build_locks.py'],
+    ['-s .github/requirements -p test_bump_pins.py', '.github/requirements/bump_pins.py'],
+  ]) {
+    assert.ok(coordinator.includes(`python -m coverage run --parallel-mode -m unittest discover ${tests}\n`), `Measure ${source}`);
+    assert.ok(coverageConfig.includes(`\${GITHUB_WORKSPACE?}/${source}\n`), `Include ${source}`);
+  }
   assert.match(coordinator, /files: \.sonar\/ci-tooling\.lcov\.info,\.sonar\/ci-tooling\.cobertura\.xml/);
   for (const file of ['java_coverage', 'go_coverage', 'django_python_coverage', 'nextjs_dash_quality']) {
     const workflow = readFileSync(new URL(`../../.github/workflows/${file}.yml`, import.meta.url), 'utf8');

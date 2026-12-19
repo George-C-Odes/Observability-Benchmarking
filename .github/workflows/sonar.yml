@@ -124,6 +124,7 @@ jobs:
           done
           python -m coverage run --parallel-mode -m unittest discover -s integration-tests -p test_runner.py -k PayloadTests
           python -m coverage run --parallel-mode -m unittest discover -s services/python/django/gunicorn -p test_sync_build_locks.py
+          python -m coverage run --parallel-mode -m unittest discover -s .github/requirements -p test_bump_pins.py
           python -m coverage combine
           python -m coverage xml -o .sonar/ci-tooling.cobertura.xml
       - name: Require complete coverage inputs and prepare scanner configuration
