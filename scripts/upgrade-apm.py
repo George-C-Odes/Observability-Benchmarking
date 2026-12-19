@@ -48,6 +48,15 @@ def runtime_paths(root):
     )
 
 
+def has_pip(python):
+    # A runtime whose site-packages was removed keeps its launchers but cannot import pip.
+    probe = subprocess.run(
+        [str(python), "-m", "pip", "--version"], check=False, timeout=60,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    return probe.returncode == 0
+
+
 def ensure_cli(root, python, apm, version):
     try:
         installed = importlib.metadata.version("apm-cli")
@@ -294,7 +303,9 @@ def main():
     if sys.version_info < (3, 11):
         raise ValueError("APM requires Python 3.11 or newer")
     if Path(sys.prefix).resolve() != runtime.resolve():
-        if not python.is_file():
+        if not python.is_file() or not has_pip(python):
+            # Creating over an existing runtime keeps its files and restores pip with ensurepip.
+            print(f"Preparing the repository APM environment at {runtime}.", flush=True)
             venv.EnvBuilder(with_pip=True).create(runtime)
         run([python, Path(__file__).resolve()], ROOT)
         return
