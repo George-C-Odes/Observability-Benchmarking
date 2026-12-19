@@ -883,7 +883,7 @@ Testing Framework Versions:
 - Spring Boot: 4.2.0
 - Quarkus: 4.0.2
 - Micronaut: 5.3.0
-- Helidon: 4.5.7
+- Helidon: 4.5.8
 - Spark: 3.0.5
 - Javalin: 7.3.0
 - Dropwizard: 5.0.2
