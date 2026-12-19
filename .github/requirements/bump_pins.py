@@ -65,7 +65,7 @@ def resolve_with_pip(names: list[str], min_age_days: int) -> dict[str, Release]:
     if min_age_days:
         env["PIP_UPLOADED_PRIOR_TO"] = f"P{min_age_days}D"
     completed = subprocess.run(  # noqa: S603
-        [*command, *names], check=True, capture_output=True, text=True, timeout=300, env=env
+        [*command, *names], check=True, stdout=subprocess.PIPE, text=True, timeout=300, env=env
     )
     return parse_report(completed.stdout)
 

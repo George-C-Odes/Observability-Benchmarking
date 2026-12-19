@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import subprocess
 import tempfile
 from pathlib import Path
 from unittest import TestCase, mock
@@ -102,6 +103,9 @@ class BumpPinsTests(TestCase):
             argv = run.call_args.args[0]
             self.assertEqual(argv[1:], fixed.split(), days)
             env = run.call_args.kwargs["env"]
+            # Only stdout carries the report; pip's errors must reach the terminal.
+            self.assertEqual(run.call_args.kwargs["stdout"], subprocess.PIPE, days)
+            self.assertFalse({"stderr", "capture_output"} & run.call_args.kwargs.keys(), days)
             self.assertEqual((env["PATH"], env.get("PIP_UPLOADED_PRIOR_TO")), ("x", expected), days)
 
     def test_main_rejects_a_negative_age_before_any_lookup(self) -> None:
