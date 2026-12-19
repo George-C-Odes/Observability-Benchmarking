@@ -31,7 +31,7 @@
     "@mui/icons-material": "9.6.0",
     "@mui/material": "9.6.0",
     "@mui/material-nextjs": "9.6.0",
-    "next": "16.5.2",
+    "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1"
@@ -47,7 +47,7 @@
     "jsdom": "^31.3.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }
