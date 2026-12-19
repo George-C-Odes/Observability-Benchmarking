@@ -16,11 +16,11 @@ GEM
     ffi (1.17.4-x64-mingw-ucrt)
     ffi (1.17.4-x86_64-linux-gnu)
     forwardable-extended (2.6.0)
-    google-protobuf (4.37.0)
+    google-protobuf (4.37.1)
       rake (~> 13.3)
-    google-protobuf (4.37.0-x64-mingw-ucrt)
+    google-protobuf (4.37.1-x64-mingw-ucrt)
       rake (~> 13.3)
-    google-protobuf (4.37.0-x86_64-linux-gnu)
+    google-protobuf (4.37.1-x86_64-linux-gnu)
       rake (~> 13.3)
     http_parser.rb (0.8.1)
     i18n (1.15.2)
@@ -114,9 +114,9 @@ CHECKSUMS
   ffi (1.17.4-x64-mingw-ucrt) sha256=f6ff9618cfccc494138bddade27aa06c74c6c7bc367a1ea1103d80c2fcb9ed35
   ffi (1.17.4-x86_64-linux-gnu) sha256=9d3db14c2eae074b382fa9c083fe95aec6e0a1451da249eab096c34002bc752d
   forwardable-extended (2.6.0) sha256=1bec948c469bbddfadeb3bd90eb8c85f6e627a412a3e852acfd7eaedbac3ec97
-  google-protobuf (4.37.0) sha256=405b47025fdb1cd733a5d9fe5e44d8221efa8ee0b3fc58830c4239bff63a6834
-  google-protobuf (4.37.0-x64-mingw-ucrt) sha256=5f1839b9e0030c0e6487282ff43e958aee9d6cd708e45c73b1b70b46ac96cfad
-  google-protobuf (4.37.0-x86_64-linux-gnu) sha256=53aeb6985838d39d7ef07afe046adac0b8d7f140b66db829c1a93583b2432596
+  google-protobuf (4.37.1) sha256=51d3eb0a10ca20ce61eb2eaafcf6a0c8c506e0ae6952dc81bf7ba9ff9532f48a
+  google-protobuf (4.37.1-x64-mingw-ucrt) sha256=8d1d76527e4cb3d4bb416680d36c3961ddc8edde0fd551ce3a1a91101b2a0dc4
+  google-protobuf (4.37.1-x86_64-linux-gnu) sha256=dbfec358670257ab0aa7f4455404e88b5253d592af8c84b8243161d7d420c1ea
   http_parser.rb (0.8.1) sha256=9ae8df145b39aa5398b2f90090d651c67bd8e2ebfe4507c966579f641e11097a
   i18n (1.15.2) sha256=00f9eb62412fe593b2a65a97daa75300d37abb8f7202ec748e94b6d46a9dd1b5
   jekyll (4.4.1) sha256=4c1144d857a5b2b80d45b8cf5138289579a9f8136aadfa6dd684b31fe2bc18c1
