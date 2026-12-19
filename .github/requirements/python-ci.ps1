@@ -91,17 +91,22 @@ set -euo pipefail
 install_compiler() {
   echo 'Installing the hash-verified pip pinned in pip.in and the compiler lock...'
   python -m pip install --upgrade --require-hashes --only-binary=:all: --no-deps --requirement .github/requirements/pip.in
-  python -m pip install --require-hashes --only-binary=:all: --constraint .github/requirements/lock-compiler.in --requirement .github/requirements/lock-compiler.txt
+  # lock-only drops the lock-compiler.in constraint: an Upgrade stopped between bump_pins.py and the relock
+  # leaves that input ahead of its lock, and the hash-locked lock alone is still a consistent compiler.
+  local constraint=(--constraint .github/requirements/lock-compiler.in)
+  if [ "${1:-}" = lock-only ]; then constraint=(); fi
+  python -m pip install --require-hashes --only-binary=:all: "${constraint[@]}" --requirement .github/requirements/lock-compiler.txt
   python -m pip --version
 }
-install_compiler
 
 '@
         if ($Action -eq 'Upgrade') {
             # pip-compile --upgrade keeps == pins, so first move the exact pins in pip.in, lock-compiler.in, build.in,
             # coverage.in and qodana.in to their newest aged release. Then refresh the compiler lock, reinstall the
             # moved installer and compiler, and regenerate the inventories with them.
+            # The first install uses the lock alone, so rerunning Upgrade recovers from an interrupted run.
             $containerCommand = $bootstrap + @"
+install_compiler lock-only
 python .github/requirements/bump_pins.py --min-age-days $MinReleaseAgeDays
 python -m piptools compile --generate-hashes --allow-unsafe --strip-extras --pip-args='--only-binary :all:' \
   --output-file=.github/requirements/lock-compiler.txt .github/requirements/lock-compiler.in --upgrade
@@ -113,6 +118,7 @@ bash .github/requirements/update-lock.sh --upgrade
             # Same invocation as runtimeLockCompileArgs in scripts/versions/python-lock-relay.mjs, plus --upgrade
             # (omitted from the header). Linux output keeps the committed form the Renovate relay reproduces.
             $containerCommand = $bootstrap + @'
+install_compiler
 for variant in WSGI ASGI; do
   python -m piptools compile --upgrade --strip-extras --pip-args='--only-binary :all:' \
     --output-file="services/python/django/gunicorn/$variant/requirements.txt" \

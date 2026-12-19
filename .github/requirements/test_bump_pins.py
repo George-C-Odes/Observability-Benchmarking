@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, mock
 
-from bump_pins import INPUTS, apply_releases, bump, parse_report, read_pins
+from bump_pins import INPUTS, apply_releases, bump, parse_report, read_pins, resolve_with_pip
 
 _OLD = "a" * 64
 _OLD_SDIST = "b" * 64
@@ -80,3 +80,23 @@ class BumpPinsTests(TestCase):
             )
             self.assertEqual((root / "lock-compiler.in").read_bytes(), b"pip-tools==7.7.0\n")
             self.assertEqual((root / "build.in").read_bytes(), b"wheel==0.48.0\n")
+
+    def test_pip_gets_a_fixed_argv_and_the_age_only_through_its_environment(self) -> None:
+        item = {
+            "metadata": {"name": "pip", "version": "26.3.1"},
+            "download_info": {"archive_info": {"hashes": {"sha256": _NEW}}},
+        }
+        completed = mock.Mock(stdout=json.dumps({"install": [item]}))
+        inherited = {"PATH": "x", "PIP_UPLOADED_PRIOR_TO": "P99D"}
+        fixed = "-m pip install --dry-run --quiet --ignore-installed --no-deps"
+        fixed += " --only-binary :all: --report - pip"
+        for days, expected in ((2, "P2D"), (0, None)):
+            with (
+                mock.patch.dict("bump_pins.os.environ", inherited, clear=True),
+                mock.patch("bump_pins.subprocess.run", return_value=completed) as run,
+            ):
+                self.assertEqual(resolve_with_pip(["pip"], days), {"pip": ("26.3.1", _NEW)})
+            argv = run.call_args.args[0]
+            self.assertEqual(argv[1:], fixed.split(), days)
+            env = run.call_args.kwargs["env"]
+            self.assertEqual((env["PATH"], env.get("PIP_UPLOADED_PRIOR_TO")), ("x", expected), days)

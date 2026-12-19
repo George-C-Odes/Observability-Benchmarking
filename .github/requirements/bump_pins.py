@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -58,11 +59,13 @@ def resolve_with_pip(names: list[str], min_age_days: int) -> dict[str, Release]:
     """Ask pip for the newest wheel of each package uploaded at least min_age_days ago."""
     command = [sys.executable, "-m", "pip", "install", "--dry-run", "--quiet", "--ignore-installed"]
     command += ["--no-deps", "--only-binary", ":all:", "--report", "-"]
+    # The age travels as pip's own PIP_UPLOADED_PRIOR_TO setting, so the argv holds only fixed
+    # options and the regex-checked pins of the repository's own input files. 0 clears it.
+    env = {key: value for key, value in os.environ.items() if key != "PIP_UPLOADED_PRIOR_TO"}
     if min_age_days:
-        command += ["--uploaded-prior-to", f"P{min_age_days}D"]
-    # A fixed pip argv; the names are the regex-checked pins of the repository's own input files.
+        env["PIP_UPLOADED_PRIOR_TO"] = f"P{min_age_days}D"
     completed = subprocess.run(  # noqa: S603
-        [*command, *names], check=True, capture_output=True, text=True, timeout=300
+        [*command, *names], check=True, capture_output=True, text=True, timeout=300, env=env
     )
     return parse_report(completed.stdout)
 

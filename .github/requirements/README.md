@@ -204,7 +204,9 @@ least `-MinReleaseAgeDays` days ago (default 2, matching Renovate's PyPI `minimu
 wait) and never moves a pin backwards. It rewrites `pip.in`'s wheel hash with the version, so the bootstrap stays
 hash-checked. Django, Gunicorn, and Ruff are not touched: they follow `compose/.env`. Transitive dependencies
 resolved by `--upgrade` have no release-age wait. Review the moved pins in the diff before committing, as with
-any Renovate PR; an input comment that names a version (such as `qodana.in`'s) may need a manual edit.
+any Renovate PR; an input comment that names a version (such as `qodana.in`'s) may need a manual edit. If a run
+stops before the compiler relock, run Upgrade again: its first install uses the hash-locked `lock-compiler.txt`
+alone, so a moved `lock-compiler.in` pin does not block it.
 
 ```powershell
 pwsh -NoProfile -NoExit -File .github/requirements/python-ci.ps1 -Action Upgrade -MinReleaseAgeDays 7
