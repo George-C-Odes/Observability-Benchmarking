@@ -304,6 +304,30 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(run.call_args_list[2].args[0], [executable, "--version"])
         refresh.assert_called_once_with(self.root, executable, "0.36.1")
 
+    def test_host_launch_repairs_a_runtime_without_pip_before_reentering(self):
+        runtime, python, _ = apm.runtime_paths(self.root)
+        python.parent.mkdir(parents=True)
+        python.touch()
+        for pip_exit, repaired in ((0, False), (1, True)):
+            with (
+                patch.object(apm, "ROOT", self.root),
+                patch.object(apm.sys, "argv", ["upgrade-apm.py"]),
+                patch.object(apm.sys, "prefix", str(self.root / "host")),
+                patch.object(apm, "read_pin", return_value="0.36.1"),
+                patch.object(apm.subprocess, "run", return_value=SimpleNamespace(returncode=pip_exit)) as probe,
+                patch.object(apm.venv, "EnvBuilder") as builder,
+                patch.object(apm, "run") as reenter,
+                patch("builtins.print"),
+            ):
+                apm.main()
+            self.assertEqual(probe.call_args.args[0], [str(python), "-m", "pip", "--version"])
+            if repaired:
+                builder.assert_called_once_with(with_pip=True)
+                builder.return_value.create.assert_called_once_with(runtime)
+            else:
+                builder.assert_not_called()
+            reenter.assert_called_once_with([python, Path(apm.__file__).resolve()], self.root)
+
     def test_cli_must_report_the_exact_pinned_version(self):
         _, python, executable = apm.runtime_paths(self.root)
         executable.parent.mkdir(parents=True)

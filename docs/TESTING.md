@@ -305,7 +305,7 @@ Build and test with Docker to ensure the correct Java version. Docker builds run
 
 ```
 Go: 1.27.5+
-Fiber: v3.7.0
+Fiber: v3.8.0
 OpenTelemetry: Latest stable
 ```
 
@@ -569,9 +569,9 @@ python -m coverage report -m
 
 ```
 Node.js: 22.12+
-Next.js: 16.5.2
+Next.js: 16.5.3
 React: 19.3.1
-TypeScript: 7.0.2
+TypeScript: 7.1.2
 Vitest: 5.1.2
 @vitest/coverage-v8: 5.1.2
 Oxlint: 1.98.0

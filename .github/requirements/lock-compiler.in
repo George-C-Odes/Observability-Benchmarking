@@ -1,3 +1,3 @@
 # Compiler executed before a privileged Renovate publication; lock every dependency.
-pip-tools==7.6.2
+pip-tools==7.7.0
 

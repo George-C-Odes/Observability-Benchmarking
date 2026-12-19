@@ -83,17 +83,21 @@ jobs:
         if: (!cancelled() && steps.dependencies.outcome == 'success')
         run: python -m unittest discover -s services/python/django/gunicorn -p test_sync_build_locks.py -v
 
+      - name: Test Python CI pin bump helper
+        if: (!cancelled() && steps.dependencies.outcome == 'success')
+        run: python -m unittest discover -s .github/requirements -p test_bump_pins.py -v
+
       - name: Test Qodana helpers
         if: (!cancelled() && steps.dependencies.outcome == 'success')
         run: python -m unittest discover -s scripts/scanners -p test_qodana_python.py -v
 
       - name: Lint CI helpers
         if: (!cancelled() && steps.dependencies.outcome == 'success')
-        run: python -m ruff check --config services/python/django/gunicorn/common/pyproject.toml services/python/django/gunicorn/*.py scripts/scanners/run-qodana-python.py scripts/scanners/qodana-python-report.py scripts/scanners/test_qodana_python.py
+        run: python -m ruff check --config services/python/django/gunicorn/common/pyproject.toml services/python/django/gunicorn/*.py .github/requirements/*.py scripts/scanners/run-qodana-python.py scripts/scanners/qodana-python-report.py scripts/scanners/test_qodana_python.py
 
       - name: Check CI helper formatting
         if: (!cancelled() && steps.dependencies.outcome == 'success')
-        run: python -m ruff format --check --config services/python/django/gunicorn/common/pyproject.toml services/python/django/gunicorn/*.py scripts/scanners/run-qodana-python.py scripts/scanners/qodana-python-report.py scripts/scanners/test_qodana_python.py
+        run: python -m ruff format --check --config services/python/django/gunicorn/common/pyproject.toml services/python/django/gunicorn/*.py .github/requirements/*.py scripts/scanners/run-qodana-python.py scripts/scanners/qodana-python-report.py scripts/scanners/test_qodana_python.py
 
   qodana:
     name: Qodana Python (Django)

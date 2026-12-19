@@ -202,3 +202,12 @@ test('a Ruff-only bump updates both dev pins and the hashed CI inventory without
   assert.ok(syncDjangoVersions(options).every(({ changed }) => !changed));
   assert.equal(run.mock.callCount(), 2);
 });
+
+test('compiler guidance names the lock-compiler.in pin instead of a pip-tools version', () => {
+  // The Python CI Upgrade action moves that pin; a copied version goes stale on the next bump.
+  for (const file of ['scripts/versions/sync-django-versions.mjs', 'scripts/guides/versions.md']) {
+    const text = readFileSync(file, 'utf8');
+    assert.doesNotMatch(text, /pip-tools\W{0,3}\d/, `${file} must not hard-code a pip-tools version`);
+    assert.ok(text.includes('pip-tools release pinned in'), `${file} must point at lock-compiler.in`);
+  }
+});

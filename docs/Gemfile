@@ -3,6 +3,9 @@ source "https://rubygems.org"
 gem "jekyll", "~> 4.4.1"
 gem "webrick", "~> 1.9.2"
 gem "logger", "~> 1.7.0"
+# liquid 4.0.4 requires bigdecimal, a bundled (not default) gem since Ruby 3.4;
+# google-protobuf no longer pulls it in transitively.
+gem "bigdecimal", "~> 4.1"
 gem "wdm", "~> 0.2.0", platforms: :windows
 
 group :jekyll_plugins do

@@ -15,7 +15,7 @@ The bootstrap also constrains that install with `pip.in`, so a changed pip pin
 cannot silently use an outdated bootstrap lock.
 
 `lock-compiler.in` and its generated `lock-compiler.txt` independently pin and hash
-pip-tools 7.6.2 and its complete compiler dependency set. Framework Version Sync
+the pip-tools release pinned there and its complete compiler dependency set. Framework Version Sync
 installs this wheel-only lock from the trusted base revision before regeneration;
 no unpinned compiler dependencies run in the job that later receives the publication token.
 The compiler lock is not part of the Django runtime inventory or its Docker projections.
@@ -87,7 +87,7 @@ compiled elsewhere cannot match the relay's regeneration. Do not run plain `pip-
 lock-derived docs. After a manual `pip-compile`, run that sync yourself.
 
 After changing runtime/development pins, `build.in`, `coverage.in`, `qodana.in`, or `pip.in`,
-regenerate both locks from the repository root on Linux with Python 3.13 and pip-tools 7.6.2.
+regenerate both locks from the repository root on Linux with Python 3.13 and the pip-tools release from `lock-compiler.in`.
 Use a virtualenv for the compiler:
 
 ```bash
@@ -99,7 +99,7 @@ python -m pip install --require-hashes --only-binary=:all: \
 bash .github/requirements/update-lock.sh
 ```
 
-`update-lock.sh` first upgrades pip to 26.3 using the hash-pinned `pip.in`, then
+`update-lock.sh` first installs the pip release hash-pinned in `pip.in`, then
 compiles both inventories and refreshes the Docker projections. Using the input
 for this bootstrap permits regeneration when the generated `pip.txt` is stale.
 
@@ -131,7 +131,8 @@ The projection includes only runtime and local build dependencies, never Ruff,
 coverage, or Qodana-only tooling. Docker installs only the selected variant's
 requirements, constrained by these hashes, and bootstraps the same verified pip.
 `--upgrade` does not loosen explicit
-`==` pins: change the corresponding inputs first. When upgrading Django, regenerate
+`==` pins: change the corresponding inputs first. **`[upgrade] Python CI`** does this for the exact pins in
+`pip.in`, `lock-compiler.in`, `build.in`, `coverage.in`, and `qodana.in` (see below). When upgrading Django, regenerate
 its runtime/development requirements before regenerating the CI inventory.
 
 Existing runtime pins remain the installation contract; Django and Gunicorn framework pins are relayed
@@ -161,7 +162,7 @@ directory, following the existing Django install/upgrade naming convention:
 |-------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | [`[install] Python CI`](../../.run/%5Binstall%5D%20Python%20CI.run.xml) | Install hash-verified pip, the compiler lock (pip-tools and its dependencies), and the tools from `build.in`, `coverage.in`, and `qodana.in`; finish with `pip check`. | PowerShell 7 and Python of the `PYTHON_VERSION` minor on the IDE process's `PATH`, preferably from a virtualenv. |
 | [`[install] Django G`](../../.run/%5Binstall%5D%20Django%20G.run.xml) | Install hash-verified pip, both runtime locks' exact pins except Pyroscope (no Windows wheels), the editable common package, and the Ruff pin from `requirements-dev.txt` used by the `[lint] Django G` configurations; finish with `pip check`. | Same as `[install] Python CI`. |
-| [`[upgrade] Python CI`](../../.run/%5Bupgrade%5D%20Python%20CI.run.xml) | Regenerate both locks with `update-lock.sh --upgrade` in a disposable Linux `python:<PYTHON_VERSION>-slim-bookworm` container (the Django Dockerfiles' base) using the hash-verified compiler lock. | PowerShell 7 and a running Docker daemon configured for Linux containers. |
+| [`[upgrade] Python CI`](../../.run/%5Bupgrade%5D%20Python%20CI.run.xml) | In a disposable Linux `python:<PYTHON_VERSION>-slim-bookworm` container (the Django Dockerfiles' base), move the exact pins in `pip.in`, `lock-compiler.in`, `build.in`, `coverage.in`, and `qodana.in` to their newest release at least two days old (`bump_pins.py`), refresh `lock-compiler.txt`, reinstall the moved pip and compiler, then regenerate both locks with `update-lock.sh --upgrade`. | PowerShell 7 and a running Docker daemon configured for Linux containers. |
 | [`[upgrade] Django G`](../../.run/%5Bupgrade%5D%20Django%20G.run.xml) | Upgrade the WSGI and ASGI runtime locks within their `requirements.in` ranges in the same container, using the relay's `runtimeLockCompileArgs` invocation plus `--upgrade`, then run `update-lock.sh` for the hash inventory and Docker projections. | Same as `[upgrade] Python CI`. |
 
 These configurations run `.github/requirements/python-ci.ps1` as a script file in a
@@ -180,7 +181,7 @@ Confirm **Script options** is `-Action Install`, `-Action InstallDjango`, `-Acti
 without this option PowerShell prompts for the mandatory action.
 The Debian-based upgrade image provides Bash; the Alpine image does not include it.
 
-Every operation explicitly upgrades to hash-verified pip 26.3 before installing
+Every operation explicitly upgrades to the hash-verified pip pinned in `pip.in` before installing
 anything else. The container bootstraps from `pip.in`, and `update-lock.sh` also
 performs that bootstrap when invoked directly.
 
@@ -197,6 +198,23 @@ the generated files are written back to the repository without exposing host Git
 it does not install anything into the host Python environment. Linux compilation
 is required for the full inventory, including Pyroscope; Git Bash with a Windows
 Python interpreter is not a substitute.
+
+`[upgrade] Python CI` bumps pins with `bump_pins.py`, which asks pip for each package's newest wheel uploaded at
+least `-MinReleaseAgeDays` days ago (default 2, matching Renovate's PyPI `minimumReleaseAge`; `0` disables the
+wait) and never moves a pin backwards. It rewrites `pip.in`'s wheel hash with the version, so the bootstrap stays
+hash-checked. Django, Gunicorn, and Ruff are not touched: they follow `compose/.env`. Transitive dependencies
+resolved by `--upgrade` have no release-age wait. Review the moved pins in the diff before committing, as with
+any Renovate PR; an input comment that names a version (such as `qodana.in`'s) may need a manual edit. If a run
+stops before the compiler relock, run Upgrade again: its first install uses the hash-locked `lock-compiler.txt`
+alone, so a moved `lock-compiler.in` pin does not block it.
+
+```powershell
+pwsh -NoProfile -NoExit -File .github/requirements/python-ci.ps1 -Action Upgrade -MinReleaseAgeDays 7
+```
+
+Both upgrade configurations keep pip's and pip-tools' caches in the Docker volume `obbench-python-ci-cache`, so
+repeat runs reuse downloaded wheels; installs still verify every hash. Remove it with
+`docker volume rm obbench-python-ci-cache` to start clean.
 
 After changing source pins, run **`[upgrade] Python CI`**, then
 **`[install] Python CI`** to install the updated auxiliary tools locally. The exact
@@ -243,7 +261,7 @@ The unmodified Qodana 2026.2 image also bundles `virtualenv` requiring
 `platformdirs>=4.4,<5` alongside `platformdirs==3.10.0`. `qodana.in` pins a
 compatible wheel in the shared inventory so `pip check` remains enabled. The updated
 image also bundles `pipenv==2026.10.6`, which requires `virtualenv>=21.14.9`,
-alongside `virtualenv==21.14.6`; the same input pins `virtualenv==21.14.13`
+alongside `virtualenv==21.14.6`; the same input pins `virtualenv>=21.14.13`
 to repair that mismatch through the hash-verified installer and include the fixes for
 [GHSA-cx6f-vjhg-g3cc](https://github.com/advisories/GHSA-cx6f-vjhg-g3cc) and
 [GHSA-4f8h-vr72-p32c](https://github.com/advisories/GHSA-4f8h-vr72-p32c). This

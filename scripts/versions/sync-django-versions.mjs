@@ -69,7 +69,7 @@ export function runCompiler(command, args, workspace) {
     cwd: workspace, stdio: 'inherit', timeout: 10 * 60 * 1000, shell: false,
   });
   if (result.error || result.status !== 0) {
-    throw new Error(`Lock regeneration failed (${command}); use Linux with Python and pip-tools 7.6.2`, { cause: result.error });
+    throw new Error(`Lock regeneration failed (${command}); use Linux with Python and the pip-tools release pinned in .github/requirements/lock-compiler.in`, { cause: result.error });
   }
 }
 
@@ -111,7 +111,7 @@ export function syncDjangoVersions({
   const staleLocks = changedFrameworks.length > 0 || lockedVersion(originalFiles.get(ciLock), ruff) !== versions.RUFF_VERSION;
   if (check) {
     if (staleLocks || files.some(({ original, content }) => original !== content)) {
-      throw new Error('Django, Gunicorn, or Ruff versions are out of date. Run node scripts/versions/sync-framework-versions.mjs on Linux with pip-tools 7.6.2');
+      throw new Error('Django, Gunicorn, or Ruff versions are out of date. Run node scripts/versions/sync-framework-versions.mjs on Linux with the pip-tools release pinned in .github/requirements/lock-compiler.in');
     }
   } else {
     // Check the compiler before changing inputs. Never substitute a version into existing hashes.

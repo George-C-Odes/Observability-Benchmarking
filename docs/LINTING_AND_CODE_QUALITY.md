@@ -728,7 +728,7 @@ The `utils/nextjs-dash` module (Next.js / React / TypeScript) has its own qualit
 
 1. **Oxfmt 0.83.0** — verifies deterministic formatting with `oxfmt --check .`.
 2. **Oxlint 1.98.0** — checks the module root with warnings denied.
-3. **TypeScript 7.0.2** — runs the native strict checker through the supported `tsc --noEmit` command.
+3. **TypeScript 7.1.2** — runs the native strict checker through the supported `tsc --noEmit` command.
 4. **Vitest 5.1.2** — runs separate Node and jsdom suites.
 5. **Production build** — runs `next build` as a smoke test for import and configuration regressions.
 
@@ -763,7 +763,7 @@ writes changes, while `npm run format:check` only verifies the current tree.
 - `"moduleResolution": "bundler"`
 - `"jsx": "react-jsx"`
 
-The `npm run typecheck` script runs `tsc --noEmit` to catch type errors without producing output files. With `typescript@7.0.2`, `tsc` invokes the stable native checker.
+The `npm run typecheck` script runs `tsc --noEmit` to catch type errors without producing output files. With `typescript@7.1.2`, `tsc` invokes the stable native checker.
 
 #### Running Quality Checks Locally
 
