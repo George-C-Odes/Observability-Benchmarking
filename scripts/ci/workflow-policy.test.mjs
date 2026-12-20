@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
@@ -746,6 +746,24 @@ test('every job that runs the Dockerfile policy test sets up Go from the resolve
     assert.ok(quality.includes(`go -C .github/dockerfile-resolver ${check}`), check);
   }
   assert.ok(quality.includes('gofmt -l .github/dockerfile-resolver'));
+});
+
+// Renovate's go get leaves stale go.sum entries, and records no module checksums in a
+// module without Go source (.github/go-tools, PR #689); only go mod tidy fixes both.
+test('Renovate tidies every tracked Go module after updates', () => {
+  const { packageRules } = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));
+  // A rule narrowed by package, dependency type or update type would skip other updates.
+  const tidies = packageRules.filter((rule) => rule.postUpdateOptions?.includes('gomodTidy')
+    && rule.matchManagers?.includes('gomod') && rule.enabled !== false
+    && Object.keys(rule).every((key) => ['description', 'matchManagers', 'matchFileNames', 'postUpdateOptions'].includes(key)));
+  const listing = spawnSync('git', ['ls-files', '--', '*go.mod'], { cwd: root, encoding: 'utf8' });
+  assert.equal(listing.status, 0);
+  const goModules = listing.stdout.split('\n').filter((file) => basename(file) === 'go.mod');
+  assert.ok(goModules.length >= 4, 'Expected the Go services, CI tools and Dockerfile resolver modules');
+  for (const file of goModules) {
+    assert.ok(tidies.some(({ matchFileNames }) => matchFileNames?.some((pattern) => posix.matchesGlob(file, pattern))),
+      `${file} needs a Renovate gomod rule with postUpdateOptions ["gomodTidy"]`);
+  }
 });
 
 // Replaces Semgrep's excluded npm-missing-minimum-release-age rule with the Renovate npm age.
