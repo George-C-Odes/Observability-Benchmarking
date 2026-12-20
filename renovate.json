@@ -463,6 +463,12 @@
       "enabled": false
     },
     {
+      "description": "The CI tools module has no Go source, so Renovate's go get records no module checksums and the readonly govulncheck build fails; go mod tidy adds them.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": [".github/go-tools/go.mod"],
+      "postUpdateOptions": ["gomodTidy"]
+    },
+    {
       "description": "The Dockerfile resolver must run the docker/dockerfile release the Dockerfiles pin, so both update in one PR.",
       "matchPackageNames": ["docker/dockerfile", "github.com/moby/buildkit"],
       "groupName": "Dockerfile frontend",
