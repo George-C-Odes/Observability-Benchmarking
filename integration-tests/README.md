@@ -178,7 +178,7 @@ The runner loads and prints framework versions from `compose/.env`:
 | Spring Boot     | 4.2.0   |
 | Quarkus         | 4.0.2   |
 | Micronaut       | 5.3.0   |
-| Helidon SE & MP | 4.5.7   |
+| Helidon SE & MP | 4.5.8   |
 | Spark           | 3.0.5   |
 | Javalin         | 7.3.0   |
 | Dropwizard      | 5.0.2   |
