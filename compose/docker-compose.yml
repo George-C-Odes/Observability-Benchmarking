@@ -1469,12 +1469,12 @@ services:
 
   vertx-jvm:
     profiles: ["${DOCKER_PROF_VERTX_JVM:-skip}"]
-    image: vertx-jvm:5.2.4-java25
+    image: vertx-jvm:5.2.5-java25
     build:
       context: ../services/java
       dockerfile: vertx/jvm/Dockerfile
       args:
-        BUILDKIT_BUILD_NAME: vertx-jvm:5.2.4-java25
+        BUILDKIT_BUILD_NAME: vertx-jvm:5.2.5-java25
         VERTX_VERSION: ${VERTX_VERSION}
     container_name: vertx-jvm
     ports:
