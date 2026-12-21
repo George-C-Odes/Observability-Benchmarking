@@ -117,6 +117,11 @@ test('release-age gates preserve registry policies and scope GitHub tags to CPyt
   assert.deepEqual(githubTags[0].matchPackageNames, ['python/cpython']);
   assert.equal(githubTags[0].minimumReleaseAge, '2 days');
   assert.equal(githubTags[0].minimumReleaseAgeBehaviour, 'timestamp-required');
+  const agent = ageRules.filter(({ matchDatasources }) => matchDatasources?.includes('github-release-attachments'));
+  assert.equal(agent.length, 1);
+  assert.deepEqual(agent[0].matchPackageNames, [otelAgentPackage]);
+  assert.equal(agent[0].minimumReleaseAge, registry.minimumReleaseAge);
+  assert.equal(agent[0].minimumReleaseAgeBehaviour, 'timestamp-required');
 });
 
 test('only active version values may change, preserving local settings and comments', () => {
@@ -1351,16 +1356,77 @@ test('Observability relay rejects edits outside the image versions and digests b
   assert.ok(mock.mock.calls.every(({ arguments: [, options] }) => options.method === 'GET'));
 });
 
+const otelAgentPackage = 'open-telemetry/opentelemetry-java-instrumentation';
+
+// Literal forms of the patterns in the agent's replacement template; an unlisted pattern fails the test.
+const otelAgentPatterns = {
+  '^': /^/g,
+  '^v': /^v/g,
+  'OTEL_JAVA_AGENT_SHA256=[a-f0-9]+': /OTEL_JAVA_AGENT_SHA256=[a-f0-9]+/g,
+  'OTEL_JAVA_AGENT_VERSION=[0-9.]+': /OTEL_JAVA_AGENT_VERSION=[0-9.]+/g,
+};
+
+// Evaluates Renovate's nested `replace find with context` helper calls, innermost first.
+function renderAgentReplacement(template, values) {
+  const call = /\(?replace '([^']*)' ('[^']*'|\w+) (\w+)\)?/;
+  const scope = { ...values };
+  let expression = template.replace(/^\{\{\{|\}\}\}$/g, '');
+  for (let step = 0; call.test(expression); step += 1) {
+    expression = expression.replace(call, (_, find, replacement, context) => {
+      assert.ok(Object.hasOwn(otelAgentPatterns, find), `Unlisted template pattern: ${find}`);
+      const value = replacement.startsWith("'") ? replacement.slice(1, -1) : scope[replacement];
+      scope[`step${step}`] = scope[context].replace(otelAgentPatterns[find], value);
+      return `step${step}`;
+    });
+  }
+  return scope[expression];
+}
+
 // Instrumentation calls the SDK's unstable incubator API, so a lone SDK bump can fail at runtime (PR #734).
-test('Renovate updates the OpenTelemetry Java SDK and instrumentation BOMs in one PR', () => {
-  const boms = ['io.opentelemetry:opentelemetry-bom', 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom'];
-  const rules = config.packageRules.filter(({ matchPackageNames }) => boms.some((bom) => matchPackageNames?.includes(bom)));
+test('Renovate updates the OpenTelemetry Java SDK, instrumentation and agent in one PR', () => {
+  const packages = ['io.opentelemetry:opentelemetry-bom', 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom', otelAgentPackage];
+  const rules = config.packageRules.filter(({ matchPackageNames, groupName }) => groupName && packages.some((name) => matchPackageNames?.includes(name)));
   assert.equal(rules.length, 1);
   const { description, prBodyNotes, ...rule } = rules[0];
   assert.ok(description);
   assert.match(prBodyNotes.join(' '), /otelSdkVersion/);
-  // Exact match: any further matcher would let one BOM update leave the group.
-  assert.deepEqual(rule, { matchManagers: ['maven'], matchPackageNames: boms, groupName: 'OpenTelemetry Java' });
+  // Exact match: any further matcher would let one update leave the group.
+  assert.deepEqual(rule, { matchManagers: ['maven', 'custom.regex'], matchPackageNames: packages, groupName: 'OpenTelemetry Java' });
+});
+
+test('Renovate updates every Java agent version together with its SHA-256', () => {
+  const managers = config.customManagers.filter(({ depNameTemplate }) => depNameTemplate === otelAgentPackage);
+  assert.equal(managers.length, 1);
+  const [manager] = managers;
+  // This datasource resolves the asset digest, but only for exact tags such as v2.34.0.
+  assert.equal(manager.datasourceTemplate, 'github-release-attachments');
+  assert.equal(manager.currentValueTemplate, 'v{{{agentVersion}}}');
+  assert.equal(manager.managerFilePatterns.length, 1);
+  const filePattern = new RegExp(manager.managerFilePatterns[0].slice(1, -1));
+  const listing = childProcess.spawnSync('git', ['grep', '-lE', '^ARG OTEL_JAVA_AGENT_VERSION=', '--', '*Dockerfile*'], { cwd: resolveRepoPath('.'), encoding: 'utf8' });
+  assert.equal(listing.status, 0);
+  const files = listing.stdout.trim().split('\n');
+  assert.ok(files.length >= 6, 'Expected every agent-based JVM service');
+  const digest = 'ab'.repeat(32);
+  for (const file of files) {
+    assert.match(file, filePattern);
+    const source = readFileSync(resolveRepoPath(file), 'utf8').replaceAll('\r\n', '\n');
+    const expected = source
+      .replace(/^(ARG OTEL_JAVA_AGENT_VERSION=).*$/m, '$199.0.1')
+      .replace(/^(ARG OTEL_JAVA_AGENT_SHA256=).*$/m, `$1${digest}`);
+    for (const eol of ['\n', '\r\n']) {
+      const content = source.replaceAll('\n', eol);
+      const matches = [...content.matchAll(new RegExp(manager.matchStrings[0], 'g'))];
+      assert.equal(matches.length, 1, file);
+      const [{ 0: replaceString, groups }] = matches;
+      assert.ok(content.includes(`ARG OTEL_JAVA_AGENT_VERSION=${groups.agentVersion}${eol}`), file);
+      assert.ok(content.includes(`ARG OTEL_JAVA_AGENT_SHA256=${groups.currentDigest}${eol}`), file);
+      const updated = renderAgentReplacement(manager.autoReplaceStringTemplate, { replaceString, newValue: 'v99.0.1', newDigest: digest });
+      assert.equal(content.replace(replaceString, () => updated), expected.replaceAll('\n', eol), file);
+      const disabled = content.replace('ARG OTEL_JAVA_AGENT_VERSION=', '# ARG OTEL_JAVA_AGENT_VERSION=');
+      assert.doesNotMatch(disabled, new RegExp(manager.matchStrings[0]));
+    }
+  }
 });
 
 const pmdDocs = ['README.md', 'docs/LINTING_AND_CODE_QUALITY.md'];

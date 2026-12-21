@@ -206,6 +206,19 @@
     },
     {
       "customType": "regex",
+      "description": "OpenTelemetry Java agent version and its release asset SHA-256. The datasource looks up exact tags, so the bare Dockerfile version gains a v for the lookup and loses it on replacement.",
+      "managerFilePatterns": ["/^services\\/java\\/[^/]+\\/jvm\\/Dockerfile$/"],
+      "matchStrings": [
+        "(?:^|\\r?\\n)ARG OTEL_JAVA_AGENT_VERSION=(?<agentVersion>[0-9]+\\.[0-9]+\\.[0-9]+)\\r?\\n(?:(?:#|ARG OTEL_PYROSCOPE_)[^\\n]*\\n)*ARG OTEL_JAVA_AGENT_SHA256=(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "currentValueTemplate": "v{{{agentVersion}}}",
+      "autoReplaceStringTemplate": "{{{replace 'OTEL_JAVA_AGENT_SHA256=[a-f0-9]+' (replace '^' 'OTEL_JAVA_AGENT_SHA256=' newDigest) (replace 'OTEL_JAVA_AGENT_VERSION=[0-9.]+' (replace '^v' 'OTEL_JAVA_AGENT_VERSION=' newValue) replaceString)}}}",
+      "depNameTemplate": "open-telemetry/opentelemetry-java-instrumentation",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "Qodana Community linter images pinned by tag and digest in the root (JVM) and Django (Python) configs.",
       "managerFilePatterns": ["/^qodana\\.yaml$/", "/^services\\/python\\/django\\/qodana\\.yaml$/"],
       "matchStrings": [
@@ -475,11 +488,15 @@
       "prBodyNotes": ["Add the new BuildKit release to `frontendReleases` in `.github/dockerfile-resolver/main.go` with the exact `docker/dockerfile` release whose frontend code it contains, checked with the commands in its comment. `scripts/ci/dockerfile-policy.test.mjs` fails until the syntax pins, go.mod and that pair agree."]
     },
     {
-      "description": "OpenTelemetry Java instrumentation is compiled against one SDK minor and uses its unstable incubator API, so both BOMs update in one PR.",
-      "matchManagers": ["maven"],
-      "matchPackageNames": ["io.opentelemetry:opentelemetry-bom", "io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom"],
+      "description": "OpenTelemetry Java instrumentation is compiled against one SDK minor and uses its unstable incubator API, so both BOMs update in one PR, with the Java agent built from the same instrumentation release.",
+      "matchManagers": ["maven", "custom.regex"],
+      "matchPackageNames": [
+        "io.opentelemetry:opentelemetry-bom",
+        "io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom",
+        "open-telemetry/opentelemetry-java-instrumentation"
+      ],
       "groupName": "OpenTelemetry Java",
-      "prBodyNotes": ["Merge only when the instrumentation release was built against this SDK minor: compare `otelSdkVersion` in `dependencyManagement/build.gradle.kts` at the instrumentation release tag. If this PR bumps only the SDK, wait for the matching instrumentation release. Native modules are not covered by the coverage jobs."]
+      "prBodyNotes": ["Merge only when the instrumentation release was built against this SDK minor: compare `otelSdkVersion` in `dependencyManagement/build.gradle.kts` at the instrumentation release tag. If this PR bumps only the SDK, wait for the matching instrumentation release. Native modules are not covered by the coverage jobs.", "The Java agent version and SHA-256 update in the six JVM Dockerfiles. Update the OpenTelemetry Distribution version in `README.template.md` and `docs/tools-technologies.template.md` by hand, then run `node scripts/readmes/render-readmes.mjs`."]
     },
     {
       "description": "Go/Python Docker tag versions follow the env ARG defaults; retain digest updates and other base images.",
@@ -535,6 +552,13 @@
       "description": "Let CPython releases age without delaying unrelated GitHub Action version updates.",
       "matchDatasources": ["github-tags"],
       "matchPackageNames": ["python/cpython"],
+      "minimumReleaseAge": "2 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required"
+    },
+    {
+      "description": "Let OpenTelemetry Java agent releases age like the Maven artifacts of the same release.",
+      "matchDatasources": ["github-release-attachments"],
+      "matchPackageNames": ["open-telemetry/opentelemetry-java-instrumentation"],
       "minimumReleaseAge": "2 days",
       "minimumReleaseAgeBehaviour": "timestamp-required"
     },
