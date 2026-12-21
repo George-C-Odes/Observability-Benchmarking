@@ -122,3 +122,13 @@ test('missing env values and malformed Dockerfiles prevent writes to the entire 
     if (file !== malformed) assert.equal(readFileSync(file, 'utf8'), original);
   }
 });
+
+test('Django Dockerfiles name no Python minor outside the synchronized ARG default', () => {
+  // The sync rewrites only the ARG, so a literal such as bin/pip3.13 silently stops matching on the next minor.
+  for (const variant of ['ASGI', 'WSGI']) {
+    const lines = readFileSync(resolveRepoPath(`services/python/django/gunicorn/${variant}/Dockerfile`), 'utf8').split(/\r?\n/);
+    const literals = lines.filter((line) => !line.startsWith('ARG PYTHON_VERSION=') && /\b(?:pip|python|cp)-?3\.?\d+/i.test(line));
+    assert.deepEqual(literals, [], variant);
+    assert.ok(lines.some((line) => line.includes('/bin/pip3.* ')), `${variant} must strip pip's versioned launcher`);
+  }
+});

@@ -9,6 +9,7 @@ import {
   frameworkVersionKeys, generatedFrameworkPaths, syncFrameworkVersions, syncPythonDefault, syncSonarPythonVersion,
 } from './sync-framework-versions.mjs';
 import { syncNextjsTags } from './sync-nextjs-tags.mjs';
+import { compiledLocks } from './sync-django-versions.mjs';
 import { temporaryDirectory } from '../test-helpers.mjs';
 import { dashboardPackageVersions } from './image-tags.mjs';
 
@@ -250,6 +251,11 @@ test('complete CLI relays changed env values, detects drift read-only, and is re
     .replace(/^MAVEN_VERSION:.*$/m, 'MAVEN_VERSION: 3.99.1')
     .replace(/^PYTHON_VERSION:.*$/m, 'PYTHON_VERSION: 3.14.99');
   writeFileSync(envPath, source);
+  // The CLI launches no compiler here, so the locks must already carry the new Python minor.
+  for (const file of compiledLocks) {
+    const lock = path.join(workspace, file);
+    writeFileSync(lock, readFileSync(lock, 'utf8').replace(/(pip-compile with Python )\d+\.\d+/, '$13.14'));
+  }
   const dashboardManifestPath = path.join(workspace, 'utils/nextjs-dash/package.json');
   const dashboardManifest = JSON.parse(readFileSync(dashboardManifestPath, 'utf8'));
   const dashboardVersions = {};

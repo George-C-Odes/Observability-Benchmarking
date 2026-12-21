@@ -52,7 +52,7 @@ RUN --network=none /opt/build-venv/bin/python -m pip wheel \
       ${VENV_PATH}/bin/opentelemetry-instrument \
       ${VENV_PATH}/bin/pip \
       ${VENV_PATH}/bin/pip3 \
-      ${VENV_PATH}/bin/pip3.13 \
+      ${VENV_PATH}/bin/pip3.* \
       ${VENV_PATH}/bin/sqlformat && \
     python -m compileall -q ${VENV_PATH}
 

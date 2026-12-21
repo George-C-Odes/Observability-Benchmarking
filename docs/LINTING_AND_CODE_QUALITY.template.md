@@ -375,7 +375,7 @@ The workflow uses `docker run` directly instead of the `JetBrains/qodana-action`
 
 **Why the bootstrap is critical:** Qodana needs installed dependencies to resolve imports accurately. Its bootstrap uses the same hash inventory as the Django checks and Snyk, with `--require-hashes --only-binary :all:` for third-party packages and local build tools. The common package is built from a temporary copy with `--no-deps --no-build-isolation --no-index`, so builds cannot fetch unverified dependencies or leave build artifacts in the checkout. Pyroscope requirements remain filtered out of this analysis-only environment. Missing shared files, hashes, or compatible wheels fail the bootstrap; there is no unhashed fallback.
 
-**Python version mismatch:** The analyzer's bundled Python can be older than the project's declared `requires-python >= 3.13`. The bootstrap sets `PIP_IGNORE_REQUIRES_PYTHON=1` only in this analysis environment. Packages are installed for import resolution and type inference; the Django runtime tests continue using Python 3.13.
+**Python version mismatch:** The analyzer's bundled Python can be older than the project's declared `requires-python >= 3.13`. The bootstrap sets `PIP_IGNORE_REQUIRES_PYTHON=1` only in this analysis environment. Packages are installed for import resolution and type inference; the Django runtime tests continue using Python {{PYTHON_VERSION}}.
 
 #### Quality Gate
 

@@ -87,11 +87,13 @@ compiled elsewhere cannot match the relay's regeneration. Do not run plain `pip-
 lock-derived docs. After a manual `pip-compile`, run that sync yourself.
 
 After changing runtime/development pins, `build.in`, `coverage.in`, `qodana.in`, or `pip.in`,
-regenerate both locks from the repository root on Linux with Python 3.13 and the pip-tools release from `lock-compiler.in`.
+regenerate both locks from the repository root on Linux with the Python minor of
+`PYTHON_VERSION` in `compose/.env` (pip-compile records it in each lock's header) and the pip-tools release from
+`lock-compiler.in`.
 Use a virtualenv for the compiler:
 
 ```bash
-python3.13 -m venv .venv-python-ci
+python3 -m venv .venv-python-ci   # python3 must be PYTHON_VERSION's minor
 source .venv-python-ci/bin/activate
 python -m pip install --require-hashes --only-binary=:all: \
   --requirement .github/requirements/lock-compiler.txt \
@@ -234,7 +236,7 @@ the call operator and quote the path:
 ## Exercise the shared CI installer
 
 To exercise the shared installer from the repository root in a clean Linux
-Python 3.13 virtualenv:
+virtualenv on the Python minor of `PYTHON_VERSION`:
 
 ```bash
 export REQUIREMENTS=$'services/python/django/gunicorn/WSGI/requirements.txt\nservices/python/django/gunicorn/WSGI/requirements-dev.txt\n.github/requirements/coverage.in'
