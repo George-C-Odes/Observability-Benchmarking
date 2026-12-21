@@ -475,6 +475,13 @@
       "prBodyNotes": ["Add the new BuildKit release to `frontendReleases` in `.github/dockerfile-resolver/main.go` with the exact `docker/dockerfile` release whose frontend code it contains, checked with the commands in its comment. `scripts/ci/dockerfile-policy.test.mjs` fails until the syntax pins, go.mod and that pair agree."]
     },
     {
+      "description": "OpenTelemetry Java instrumentation is compiled against one SDK minor and uses its unstable incubator API, so both BOMs update in one PR.",
+      "matchManagers": ["maven"],
+      "matchPackageNames": ["io.opentelemetry:opentelemetry-bom", "io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom"],
+      "groupName": "OpenTelemetry Java",
+      "prBodyNotes": ["Merge only when the instrumentation release was built against this SDK minor: compare `otelSdkVersion` in `dependencyManagement/build.gradle.kts` at the instrumentation release tag. If this PR bumps only the SDK, wait for the matching instrumentation release. Native modules are not covered by the coverage jobs."]
+    },
+    {
       "description": "Go/Python Docker tag versions follow the env ARG defaults; retain digest updates and other base images.",
       "matchManagers": ["dockerfile"],
       "matchFileNames": ["services/go/**/Dockerfile", "services/python/django/**/Dockerfile"],

@@ -1351,6 +1351,18 @@ test('Observability relay rejects edits outside the image versions and digests b
   assert.ok(mock.mock.calls.every(({ arguments: [, options] }) => options.method === 'GET'));
 });
 
+// Instrumentation calls the SDK's unstable incubator API, so a lone SDK bump can fail at runtime (PR #734).
+test('Renovate updates the OpenTelemetry Java SDK and instrumentation BOMs in one PR', () => {
+  const boms = ['io.opentelemetry:opentelemetry-bom', 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom'];
+  const rules = config.packageRules.filter(({ matchPackageNames }) => boms.some((bom) => matchPackageNames?.includes(bom)));
+  assert.equal(rules.length, 1);
+  const { description, prBodyNotes, ...rule } = rules[0];
+  assert.ok(description);
+  assert.match(prBodyNotes.join(' '), /otelSdkVersion/);
+  // Exact match: any further matcher would let one BOM update leave the group.
+  assert.deepEqual(rule, { matchManagers: ['maven'], matchPackageNames: boms, groupName: 'OpenTelemetry Java' });
+});
+
 const pmdDocs = ['README.md', 'docs/LINTING_AND_CODE_QUALITY.md'];
 
 test('Renovate routes only orchestrator PMD engine bumps to the lock and doc relay', () => {
