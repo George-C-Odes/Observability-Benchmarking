@@ -254,7 +254,7 @@ test('complete CLI relays changed env values, detects drift read-only, and is re
   // The CLI launches no compiler here, so the locks must already carry the new Python minor.
   for (const file of compiledLocks) {
     const lock = path.join(workspace, file);
-    writeFileSync(lock, readFileSync(lock, 'utf8').replace(/(pip-compile with Python )\d+\.\d+/, '$13.14'));
+    writeFileSync(lock, readFileSync(lock, 'utf8').replace(/pip-compile with Python \d+\.\d+/, 'pip-compile with Python 3.14'));
   }
   const dashboardManifestPath = path.join(workspace, 'utils/nextjs-dash/package.json');
   const dashboardManifest = JSON.parse(readFileSync(dashboardManifestPath, 'utf8'));
