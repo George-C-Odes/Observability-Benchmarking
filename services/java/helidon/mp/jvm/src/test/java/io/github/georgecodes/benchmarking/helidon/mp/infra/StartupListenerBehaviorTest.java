@@ -7,6 +7,15 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.common.CompletableResultCode;
+import io.opentelemetry.sdk.metrics.InstrumentType;
+import io.opentelemetry.sdk.metrics.SdkMeterProvider;
+import io.opentelemetry.sdk.metrics.data.AggregationTemporality;
+import io.opentelemetry.sdk.metrics.data.DoublePointData;
+import io.opentelemetry.sdk.metrics.data.MetricData;
+import io.opentelemetry.sdk.metrics.export.MetricExporter;
+import io.opentelemetry.sdk.metrics.export.PeriodicMetricReader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,8 +23,11 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,6 +86,37 @@ class StartupListenerBehaviorTest {
         if (existing != null) {
             assertSame(existing, appender);
         }
+    }
+
+    /**
+     * The other tests use a no-op OpenTelemetry, which skips the instrumentation library's calls into the
+     * SDK's incubator API. Only a real SDK exposes incompatible SDK and instrumentation versions.
+     */
+    @Test
+    void startupExportsMicrometerMetricsThroughRealSdk() {
+        var exporter = new CapturingMetricExporter();
+        var reader = PeriodicMetricReader.builder(exporter).build();
+        var provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
+        try (var telemetry = OpenTelemetrySdk.builder().setMeterProvider(provider).build()) {
+            new StartupListener(telemetry, new MicrometerMetricsAdapter()).onStartup(new Object());
+            var counter = Metrics.globalRegistry.counter("startup.bridge.test");
+            try {
+                counter.increment(3);
+                assertTrue(reader.forceFlush().join(10, TimeUnit.SECONDS).isSuccess());
+            } finally {
+                Metrics.globalRegistry.remove(counter);
+            }
+        } finally {
+            OpenTelemetryAppender.install(OpenTelemetry.noop());
+        }
+
+        var values = exporter.exported.stream()
+                .filter(metric -> metric.getName().equals("startup.bridge.test"))
+                .flatMap(metric -> metric.getDoubleSumData().getPoints().stream())
+                .map(DoublePointData::getValue)
+                .distinct()
+                .toList();
+        assertEquals(List.of(3.0), values);
     }
 
     @Test
@@ -156,5 +199,30 @@ class StartupListenerBehaviorTest {
         Field field = StartupListener.class.getDeclaredField("MICROMETER_BRIDGED");
         field.setAccessible(true);
         return (AtomicBoolean) field.get(null);
+    }
+
+    private static final class CapturingMetricExporter implements MetricExporter {
+        private final List<MetricData> exported = new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableResultCode export(Collection<MetricData> metrics) {
+            exported.addAll(metrics);
+            return CompletableResultCode.ofSuccess();
+        }
+
+        @Override
+        public CompletableResultCode flush() {
+            return CompletableResultCode.ofSuccess();
+        }
+
+        @Override
+        public CompletableResultCode shutdown() {
+            return CompletableResultCode.ofSuccess();
+        }
+
+        @Override
+        public AggregationTemporality getAggregationTemporality(InstrumentType instrumentType) {
+            return AggregationTemporality.CUMULATIVE;
+        }
     }
 }

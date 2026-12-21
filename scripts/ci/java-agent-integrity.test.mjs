@@ -145,6 +145,19 @@ test('all six services use the same reviewed artifact pins', () => {
   for (const value of pins) assert.deepEqual(value, pins[0]);
 });
 
+test('agent and in-process instrumentation use one OpenTelemetry release', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const listing = spawnSync('git', ['grep', '-hoE', '^ARG OTEL_JAVA_AGENT_VERSION=[^[:space:]]+|<opentelemetry.instrumentation.version>[^<]+', '--', 'services/java'], { cwd: root, encoding: 'utf8' });
+  assert.equal(listing.status, 0);
+  const lines = listing.stdout.trim().split('\n');
+  const versions = (prefix) => lines.filter((line) => line.startsWith(prefix)).map((line) => line.slice(prefix.length).trim());
+  const agents = versions('ARG OTEL_JAVA_AGENT_VERSION=');
+  const libraries = versions('<opentelemetry.instrumentation.version>');
+  assert.equal(agents.length, frameworks.length);
+  assert.ok(libraries.length > 0);
+  assert.deepEqual([...new Set([...agents, ...libraries])], [agents[0]]);
+});
+
 test('the agent stage reuses the build image and installs nothing', () => {
   const builderImage = 'FROM maven:${MAVEN_RELEASE}-${DISTRIBUTION}-${JAVA_RELEASE}-${BASE_BUILDER}';
   for (const framework of frameworks) {
