@@ -212,7 +212,7 @@
         "(?:^|\\r?\\n)ARG OTEL_JAVA_AGENT_VERSION=(?<agentVersion>[0-9]+\\.[0-9]+\\.[0-9]+)\\r?\\n(?:(?:#|ARG OTEL_PYROSCOPE_)[^\\n]*\\n)*ARG OTEL_JAVA_AGENT_SHA256=(?<currentDigest>[a-f0-9]{64})"
       ],
       "currentValueTemplate": "v{{{agentVersion}}}",
-      "autoReplaceStringTemplate": "{{{replace 'OTEL_JAVA_AGENT_SHA256=[a-f0-9]+' (replace '^' 'OTEL_JAVA_AGENT_SHA256=' newDigest) (replace 'OTEL_JAVA_AGENT_VERSION=[0-9.]+' (replace '^v' 'OTEL_JAVA_AGENT_VERSION=' newValue) replaceString)}}}",
+      "autoReplaceStringTemplate": "{{{replace '[a-f0-9]{64}$' newDigest (replace 'OTEL_JAVA_AGENT_VERSION=[0-9.]+' (replace '^v' 'OTEL_JAVA_AGENT_VERSION=' newValue) replaceString)}}}",
       "depNameTemplate": "open-telemetry/opentelemetry-java-instrumentation",
       "datasourceTemplate": "github-release-attachments",
       "versioningTemplate": "semver"

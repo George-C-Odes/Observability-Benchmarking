@@ -1360,9 +1360,8 @@ const otelAgentPackage = 'open-telemetry/opentelemetry-java-instrumentation';
 
 // Literal forms of the patterns in the agent's replacement template; an unlisted pattern fails the test.
 const otelAgentPatterns = {
-  '^': /^/g,
   '^v': /^v/g,
-  'OTEL_JAVA_AGENT_SHA256=[a-f0-9]+': /OTEL_JAVA_AGENT_SHA256=[a-f0-9]+/g,
+  '[a-f0-9]{64}$': /[a-f0-9]{64}$/g,
   'OTEL_JAVA_AGENT_VERSION=[0-9.]+': /OTEL_JAVA_AGENT_VERSION=[0-9.]+/g,
 };
 
