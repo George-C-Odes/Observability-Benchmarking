@@ -15,7 +15,9 @@ import { dashboardPackageVersions } from './image-tags.mjs';
 import { mavenGeneratedPaths, readMavenVersion, syncMavenVersions } from './sync-maven-versions.mjs';
 import { assertPmdLockCurrent, pmdLock, pmdPom } from './sync-pmd-version.mjs';
 
-export const frameworkVersionKeys = [...dockerfileVersions.map(({ key }) => key), ...pythonLockVersionKeys, 'MAVEN_VERSION', ...nodeVersionKeys];
+export const frameworkVersionKeys = [...new Set([
+  ...dockerfileVersions.map(({ key }) => key), ...pythonLockVersionKeys, 'MAVEN_VERSION', ...nodeVersionKeys,
+])];
 const controlPom = 'utils/orchestrator/pom.xml';
 const pythonAction = '.github/actions/setup-python/action.yml';
 const sonarConfig = '.sonarcloud.properties';

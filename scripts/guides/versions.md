@@ -81,7 +81,7 @@ resolve the error, rerun, and commit only after check mode passes.
 
 Django's two `requirements.in` files use **exact** `DJANGO_VERSION` and `GUNICORN_VERSION` pins.
 Renovate tracks Gunicorn through PyPI as a framework upgrade; independent requirement updates are disabled.
-If both pins match the locks, no compiler is needed. When either changes, use **Linux**, Python matching `PYTHON_VERSION`, and the pip-tools release pinned in
+If both pins match the locks, and every compiled lock's header names the Python minor of `PYTHON_VERSION`, no compiler is needed. A new Python minor recompiles the locks without upgrading any pin. When any of these changes, use **Linux**, Python matching `PYTHON_VERSION`, and the pip-tools release pinned in
 `.github/requirements/lock-compiler.in` in a compiler virtualenv. The helper checks the compiler before updating inputs, resolves both runtime locks
 with targeted upgrades for the changed framework packages, then runs `.github/requirements/update-lock.sh` to regenerate the hash inventory
 and Docker projections. Existing hashes are never relabeled for a different release, and there is no unhashed

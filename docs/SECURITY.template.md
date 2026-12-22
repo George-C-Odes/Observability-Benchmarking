@@ -251,7 +251,7 @@ The workflow (`.github/workflows/snyk-security.yml`) runs Snyk Code and Open Sou
 to `main`, manual dispatch, and a weekly schedule. Configure the repository secret `SNYK_TOKEN` to enable it.
 Runs without a token (including fork pull requests) explicitly skip scanning; a skipped run is not a security assessment. The CLI version is pinned, and the token is supplied only to scan steps. Offline helper and workflow-security tests also run without scanner secrets in Workflow Quality.
 
-- Java {{JAVA_MAJOR_VERSION}}, Python 3.13, Go from the service `go.mod`, and the dashboard's Node.js version are set up before scanning.
+- Java {{JAVA_MAJOR_VERSION}}, Python {{PYTHON_VERSION}}, Go from the service `go.mod`, and the dashboard's Node.js version are set up before scanning.
   Maven wrappers are made executable on Linux, and both Django dependency sets are installed through the shared
   hash-verified Python action. Snyk uses that same Python interpreter for dependency resolution.
 - Open Source discovery includes deeply nested JVM/native variants and source dependency manifests. Generated
