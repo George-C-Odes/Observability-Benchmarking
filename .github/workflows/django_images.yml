@@ -1,0 +1,56 @@
+name: Django Images
+
+on:
+  merge_group:
+  workflow_dispatch:
+  pull_request:
+    # The version sync relays PYTHON_VERSION from compose/.env into both Dockerfiles.
+    paths:
+      - 'services/python/django/**'
+      - 'compose/docker-compose.yml'
+      - 'config/pyroscope/**'
+      - 'scripts/ci/django-image-smoke.mjs'
+      - '.github/workflows/django_images.yml'
+      - '.github/actions/setup-node/**'
+  push:
+    branches:
+      - main
+    paths:
+      - 'services/python/django/**'
+      - 'compose/docker-compose.yml'
+      - 'config/pyroscope/**'
+      - 'scripts/ci/django-image-smoke.mjs'
+      - '.github/workflows/django_images.yml'
+      - '.github/actions/setup-node/**'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  smoke:
+    name: Build and profile (django-${{ matrix.variant }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [platform, reactive]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: ./.github/actions/setup-node
+
+      # Unit tests cannot show that pyroscope-io reads a new CPython's frames.
+      - name: Build the image and check that Pyroscope receives its profiles
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: node scripts/ci/django-image-smoke.mjs "$VARIANT"

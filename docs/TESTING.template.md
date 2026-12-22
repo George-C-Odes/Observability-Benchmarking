@@ -464,10 +464,11 @@ cd -
 
 #### Matching the Django CI workflows locally
 
-The Django repository automation is split across two workflows:
+The Django repository automation is split across three workflows:
 
 - `.github/workflows/django_python_quality.yml` — syntax checks, Ruff lint/format, `manage.py check`, shared unit tests, and Qodana
 - `.github/workflows/django_python_coverage.yml` — `coverage.py` runs for the WSGI and ASGI runtimes, GitHub Step Summary coverage tables, HTML/XML artifacts, and Codecov upload
+- `.github/workflows/django_images.yml` — builds both images from the Compose definition, then checks the interpreter version, the endpoint, and that Pyroscope receives CPU profiles labelled with the request span. Run it locally with `node scripts/ci/django-image-smoke.mjs platform` (or `reactive`); it needs Docker and Node.js
 
 The quality workflow does more than execute tests:
 

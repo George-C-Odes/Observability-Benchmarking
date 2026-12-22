@@ -53,6 +53,7 @@ export default [
       'scripts/quality/suppressions.mjs',
       'scripts/coverage/sonar-coverage.mjs',
       'scripts/ci/workflow-action-versions.mjs',
+      'scripts/ci/django-image-smoke.mjs',
       'scripts/versions/python-lock-relay.mjs',
       'scripts/versions/sync-pmd-version.mjs',
       'scripts/versions/sync-web-guidance-version.mjs',
