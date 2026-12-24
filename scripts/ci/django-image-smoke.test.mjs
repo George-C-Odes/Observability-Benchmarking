@@ -46,11 +46,12 @@ test('waiting returns the first success and reports the last failure on timeout'
 });
 
 // Stands in for Docker and for the HTTP endpoints of both containers; fail names the commands to reject.
+const published = { 'pyroscope 4040/tcp': '127.0.0.1:14040', 'service 8080/tcp': '127.0.0.1:18080' };
 function fakeRun(t, { fail = [], ticks = 2e9 } = {}) {
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
-    const { pathname } = new URL(url);
-    requests.push(pathname);
+    const { origin, pathname } = new URL(url);
+    requests.push(`${origin}${pathname}`);
     await sleep(1);
     const body = pathname === '/pyroscope/render' ? { flamebearer: { numTicks: ticks, names: ['HelloService.hello'] } }
       : { names: ['GET hello/platform'] };
@@ -64,7 +65,7 @@ function fakeRun(t, { fail = [], ticks = 2e9 } = {}) {
     calls.push(call);
     if (fail.some((prefix) => call.startsWith(prefix))) throw new Error(`failed: ${call}`);
     if (args[0] === 'compose') return JSON.stringify({ services: { 'django-platform': service, pyroscope: { image: 'pyroscope:pin', command: ['-x'] } } });
-    if (args[0] === 'port') return '127.0.0.1:1\n';
+    if (args[0] === 'port') return `${published[call.split('-').at(-1)]}\n`;
     return args.includes('--entrypoint') ? '{"python":"9.8.7","pip":[]}' : '';
   };
   return { run, calls, requests };
@@ -80,7 +81,13 @@ test('a passing check profiles the built image against the Compose Pyroscope and
   assert.ok(calls.some((call) => call.startsWith('build ') && call.includes('--build-arg PYTHON_VERSION=9.8.7')));
   assert.ok(calls.some((call) => call.includes('pyroscope:pin -x')));
   assert.ok(calls.some((call) => call.includes('--env PYROSCOPE_ENABLED=true')));
-  assert.ok(requests.includes('/hello/platform'));
+  // Pyroscope and Django publish different ports, so a request to the wrong one shows here.
+  assert.deepEqual(new Set(requests), new Set([
+    'http://127.0.0.1:14040/ready',
+    'http://127.0.0.1:18080/hello/platform',
+    'http://127.0.0.1:14040/pyroscope/render',
+    'http://127.0.0.1:14040/querier.v1.QuerierService/LabelValues',
+  ]));
   assertRemoved(calls);
   assert.equal(process.listenerCount('SIGINT'), listeners);
 });
