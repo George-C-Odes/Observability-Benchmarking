@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
 
-import { imageProblems, profileProblems, readPlan, until, variants } from './django-image-smoke.mjs';
+import { docker, findDocker, imageProblems, main, profileProblems, readPlan, until, variants } from './django-image-smoke.mjs';
 
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 
@@ -42,9 +45,101 @@ test('waiting returns the first success and reports the last failure on timeout'
   await assert.rejects(until('Service', () => { throw new Error('refused'); }, { timeout: 5, interval: 1 }), /Service not ready.*refused/);
 });
 
-test('the CLI exits nonzero for an unknown variant without calling Docker', () => {
+// Stands in for Docker and for the two published containers; fail names the commands to reject.
+async function fakeRun(t, { fail = [], ticks = 2e9 } = {}) {
+  const requests = [];
+  const server = createServer((request, response) => {
+    requests.push(request.url);
+    const body = request.url.startsWith('/pyroscope/render') ? { flamebearer: { numTicks: ticks, names: ['HelloService.hello'] } }
+      : { names: ['GET hello/platform'] };
+    response.end(JSON.stringify(body));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const calls = [];
+  const service = { build: { context: '.', dockerfile: 'Dockerfile', args: { PYTHON_VERSION: '9.8.7' } },
+    environment: { PYROSCOPE_APPLICATION_NAME: 'app', PYROSCOPE_ENABLED: 'false' } };
+  const run = (args) => {
+    const call = args.join(' ');
+    calls.push(call);
+    if (fail.some((prefix) => call.startsWith(prefix))) throw new Error(`failed: ${call}`);
+    if (args[0] === 'compose') return JSON.stringify({ services: { 'django-platform': service, pyroscope: { image: 'pyroscope:pin', command: ['-x'] } } });
+    if (args[0] === 'port') return `127.0.0.1:${server.address().port}\n`;
+    return args.includes('--entrypoint') ? '{"python":"9.8.7","pip":[]}' : '';
+  };
+  return { run, calls, requests };
+}
+
+const removals = ['rm --force --volumes obbench-smoke-platform', 'network rm --force obbench-smoke-platform', 'image rm --force obbench-smoke-platform'];
+const assertRemoved = (calls) => assert.deepEqual(calls.slice(-3).map((call, index) => call.startsWith(removals[index])), [true, true, true], calls.join('\n'));
+
+test('a passing check profiles the built image against the Compose Pyroscope and removes everything', async (t) => {
+  const { run, calls, requests } = await fakeRun(t);
+  const listeners = process.listenerCount('SIGINT');
+  await main('platform', { run, loadTime: 20 });
+  assert.ok(calls.some((call) => call.startsWith('build ') && call.includes('--build-arg PYTHON_VERSION=9.8.7')));
+  assert.ok(calls.some((call) => call.includes('pyroscope:pin -x')));
+  assert.ok(calls.some((call) => call.includes('--env PYROSCOPE_ENABLED=true')));
+  assert.ok(requests.includes('/hello/platform'));
+  assertRemoved(calls);
+  assert.equal(process.listenerCount('SIGINT'), listeners);
+});
+
+test('each failed removal fails a passing check, and the other removals still run', async (t) => {
+  for (const removal of removals) {
+    const { run, calls } = await fakeRun(t, { fail: [removal] });
+    await assert.rejects(main('platform', { run, loadTime: 20 }), /cleanup failed: failed: (?:rm|network rm|image rm)/);
+    assertRemoved(calls);
+  }
+});
+
+test('a failed check keeps its own error when cleanup and logs fail too', async (t) => {
+  const broken = await fakeRun(t, { fail: ['build', 'logs', ...removals] });
+  await assert.rejects(main('platform', { run: broken.run }), /^Error: failed: build/);
+  assertRemoved(broken.calls);
+
+  const idle = await fakeRun(t, { ticks: 0 });
+  await assert.rejects(main('platform', { run: idle.run, loadTime: 20, profileTimeout: 1 }), /Profile not ready.*no CPU samples/);
+  assertRemoved(idle.calls);
+});
+
+test('an interrupted check removes its containers and exits with the signal status', () => {
+  const script = new URL('./django-image-smoke.mjs', import.meta.url).href;
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    // Nothing listens on port 1, so the check is waiting for Pyroscope when the signal arrives.
+    // Windows cannot deliver a signal to a handler, so there the event is emitted instead.
+    const source = `
+      import { main } from ${JSON.stringify(script)};
+      const service = { build: { context: '.', dockerfile: 'Dockerfile', args: { PYTHON_VERSION: '9.8.7' } }, environment: {} };
+      const run = (args) => {
+        console.log(args.join(' '));
+        if (args[0] === 'compose') return JSON.stringify({ services: { 'django-platform': service, pyroscope: { image: 'p', command: [] } } });
+        if (args[0] === 'port') {
+          setTimeout(() => process.platform === 'win32' ? process.emit('${signal}', '${signal}') : process.kill(process.pid, '${signal}'), 50);
+          return '127.0.0.1:1';
+        }
+        return args.includes('--entrypoint') ? '{"python":"9.8.7","pip":[]}' : '';
+      };
+      await main('platform', { run });`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '--eval', source], { encoding: 'utf8', timeout: 30_000 });
+    assert.equal(result.status, 128 + constants.signals[signal], result.stderr);
+    assertRemoved(result.stdout.trim().split('\n'));
+  }
+});
+
+test('Docker runs from a fixed location and reports a failure or a timeout', () => {
+  const executable = process.execPath;
+  assert.equal(findDocker(['/missing/docker', executable]), executable);
+  assert.throws(() => findDocker(['/missing/docker']), /Docker CLI not found at \/missing\/docker/);
+  assert.equal(docker(['--eval', 'console.log(process.argv[1])', 'a b; c'], { executable }), 'a b; c\n');
+  assert.throws(() => docker(['--eval', 'console.error("denied"); process.exit(3)'], { executable }), /failed \(3\): denied/);
+  assert.throws(() => docker(['--eval', 'setInterval(() => {}, 1000)'], { executable, timeout: 200 }), /ETIMEDOUT/);
+});
+
+test('the CLI exits nonzero for an unknown variant without calling Docker', async () => {
+  await assert.rejects(main('other', { run: () => assert.fail('called Docker') }), /Usage:/);
   const script = fileURLToPath(new URL('./django-image-smoke.mjs', import.meta.url));
-  const result = spawnSync(process.execPath, [script, 'other'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, PATH: '' } });
+  const result = spawnSync(process.execPath, [script, 'other'], { encoding: 'utf8', timeout: 30_000 });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Usage:/);
 });
@@ -55,7 +150,9 @@ test('the workflow smoke-tests every variant when an input of the images or the 
   assert.deepEqual(jobs.smoke.strategy.matrix.variant, variants);
   assert.ok(jobs.smoke.steps.some(({ run }) => run === 'node scripts/ci/django-image-smoke.mjs "$VARIANT"'));
   assert.doesNotMatch(source, /continue-on-error/);
-  for (const input of ['services/python/django/**', 'compose/docker-compose.yml', 'config/pyroscope/**', 'scripts/ci/django-image-smoke.mjs']) {
+  // compose/** covers the included obs.yml, which pins Pyroscope, and .env.
+  for (const input of ['services/python/django/**', 'compose/**', 'config/pyroscope/**', 'scripts/ci/django-image-smoke.mjs']) {
     assert.ok(on.pull_request.paths.includes(input), input);
   }
+  assert.deepEqual(on.push.paths, on.pull_request.paths);
 });

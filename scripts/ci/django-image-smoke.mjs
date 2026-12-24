@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { constants } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,8 +20,19 @@ print(json.dumps({"python": platform.python_version(),
                   "pip": sorted(n for n in os.listdir(os.path.join(sys.prefix, "bin")) if n.startswith("pip"))}))
 `;
 
-export function docker(args, { timeout = minute, stdio = 'pipe' } = {}) {
-  const result = spawnSync('docker', args, { cwd: root, encoding: 'utf8', timeout, stdio, shell: false, maxBuffer: 32 * 1024 * 1024 });
+// Fixed install locations, so that PATH cannot substitute another executable.
+const dockerLocations = process.platform === 'win32'
+  ? [String.raw`C:\Program Files\Docker\Docker\resources\bin\docker.exe`]
+  : ['/usr/bin/docker', '/usr/local/bin/docker'];
+
+export function findDocker(locations = dockerLocations) {
+  const executable = locations.find((location) => existsSync(location));
+  if (!executable) throw new Error(`Docker CLI not found at ${locations.join(' or ')}`);
+  return executable;
+}
+
+export function docker(args, { timeout = minute, stdio = 'pipe', executable = findDocker() } = {}) {
+  const result = spawnSync(executable, args, { cwd: root, encoding: 'utf8', timeout, stdio, shell: false, maxBuffer: 32 * 1024 * 1024 });
   if (result.error || result.status !== 0) {
     throw new Error(`docker ${args[0]} failed (${result.error?.code ?? result.status}): ${(result.stderr ?? '').trim().slice(-2000)}`);
   }
@@ -93,73 +106,95 @@ async function readProfile(server, application) {
   return { ticks: flamebearer?.numTicks ?? 0, frames: flamebearer?.names ?? [], spanNames: labels.names ?? [] };
 }
 
-function buildImage({ build }, tag) {
+function buildImage({ build }, tag, run) {
   const buildArgs = Object.entries(build.args).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]);
-  docker(['build', '--file', path.join(build.context, build.dockerfile), '--tag', tag, ...buildArgs, build.context],
+  run(['build', '--file', path.join(build.context, build.dockerfile), '--tag', tag, ...buildArgs, build.context],
     { timeout: 12 * minute, stdio: 'inherit' });
-  const problems = imageProblems(JSON.parse(docker(['run', '--rm', '--network', 'none', '--entrypoint', 'python', tag, '-c', inspectImage])),
+  const problems = imageProblems(JSON.parse(run(['run', '--rm', '--network', 'none', '--entrypoint', 'python', tag, '-c', inspectImage])),
     build.args.PYTHON_VERSION);
   if (problems.length) throw new Error(`The image ${problems.join('; ')}`);
 }
 
-function publishedUrl(container, port) {
-  return `http://${docker(['port', container, `${port}/tcp`]).trim().split('\n')[0]}`;
+function publishedUrl(container, port, run) {
+  return `http://${run(['port', container, `${port}/tcp`]).trim().split('\n')[0]}`;
 }
 
-async function checkProfiles({ variant, environment, pyroscope }, tag, names) {
-  docker(['network', 'create', names.network]);
-  docker(['run', '--detach', '--name', names.pyroscope, '--network', names.network, '--network-alias', 'pyroscope',
+async function checkProfiles({ variant, environment, pyroscope }, tag, names, { run, loadTime, profileTimeout }) {
+  run(['network', 'create', names.network]);
+  run(['run', '--detach', '--name', names.pyroscope, '--network', names.network, '--network-alias', 'pyroscope',
     '--publish', '127.0.0.1::4040', '--volume', `${path.join(root, 'config/pyroscope/config.yaml')}:/etc/pyroscope/config.yaml:ro`,
     // A single instance need not wait for the rest of a cluster before it reports ready.
     pyroscope.image, ...pyroscope.command, '-segment-writer.min-ready-duration=0'], { timeout: 5 * minute });
-  const server = publishedUrl(names.pyroscope, 4040);
+  const server = publishedUrl(names.pyroscope, 4040, run);
   await until('Pyroscope', () => request(`${server}/ready`), { timeout: 2 * minute });
 
   const application = environment.PYROSCOPE_APPLICATION_NAME;
   const settings = Object.entries({ ...environment, PYROSCOPE_ENABLED: 'true' });
-  docker(['run', '--detach', '--name', names.service, '--network', names.network, '--publish', '127.0.0.1::8080',
+  run(['run', '--detach', '--name', names.service, '--network', names.network, '--publish', '127.0.0.1::8080',
     ...settings.flatMap(([key, value]) => ['--env', `${key}=${value}`]), tag]);
-  const endpoint = `${publishedUrl(names.service, 8080)}/hello/${variant}`;
+  const endpoint = `${publishedUrl(names.service, 8080, run)}/hello/${variant}`;
   await until('Django', () => request(endpoint), { timeout: minute });
 
   return until('Profile', async () => {
-    await load(endpoint, 5000);
+    await load(endpoint, loadTime);
     const profile = await readProfile(server, application);
     const problems = profileProblems(profile, variant);
     if (problems.length) throw new Error(problems.join('; '));
     return profile;
-  }, { timeout: 3 * minute });
+  }, { timeout: profileTimeout });
 }
 
-function attempt(args, options) {
-  try {
-    docker(args, options);
-  } catch (error) {
-    console.error(error.message);
-  }
+// Attempts every command and returns the messages of those that failed.
+function attemptAll(commands, run, options) {
+  return commands.flatMap((args) => {
+    try {
+      run(args, options);
+      return [];
+    } catch (error) {
+      console.error(error.message);
+      return [error.message];
+    }
+  });
 }
 
-export async function main(variant) {
+function removeAll(names, tag, run) {
+  // --force also succeeds for a resource that was never created.
+  return attemptAll([
+    ['rm', '--force', '--volumes', names.service, names.pyroscope],
+    ['network', 'rm', '--force', names.network],
+    ['image', 'rm', '--force', tag],
+  ], run);
+}
+
+export async function main(variant, { run = docker, loadTime = 5000, profileTimeout = 3 * minute } = {}) {
   if (!variants.includes(variant)) throw new Error(`Usage: node scripts/ci/django-image-smoke.mjs ${variants.join('|')}`);
-  const config = docker(['compose', '--file', 'compose/docker-compose.yml', '--env-file', 'compose/.env',
+  const config = run(['compose', '--file', 'compose/docker-compose.yml', '--env-file', 'compose/.env',
     '--profile', 'SERVICES', '--profile', 'OBS', 'config', '--format', 'json']);
   const plan = readPlan(JSON.parse(config).services, variant);
   const prefix = `obbench-smoke-${variant}-${process.pid}`;
   const names = { network: prefix, pyroscope: `${prefix}-pyroscope`, service: `${prefix}-service` };
   const tag = `${prefix}:latest`;
+  // Docker calls are synchronous, so a signal is handled between them and can clean up fully.
+  // One that interrupts a Docker call makes the call fail, which reaches the cleanup below.
+  const interrupt = (signal) => {
+    removeAll(names, tag, run);
+    process.exit(128 + constants.signals[signal]);
+  };
+  const signals = ['SIGINT', 'SIGTERM'];
+  for (const signal of signals) process.on(signal, interrupt);
+  let failure;
   try {
-    buildImage(plan, tag);
-    const { ticks, frames } = await checkProfiles(plan, tag, names);
+    buildImage(plan, tag, run);
+    const { ticks, frames } = await checkProfiles(plan, tag, names, { run, loadTime, profileTimeout });
     console.log(`django-${variant} on Python ${plan.build.args.PYTHON_VERSION}: ${(ticks / 1e9).toFixed(1)} CPU s profiled, ${frames.length} frames, span labels present`);
   } catch (error) {
-    for (const container of [names.service, names.pyroscope]) attempt(['logs', '--tail', '60', container], { stdio: 'inherit' });
-    throw error;
-  } finally {
-    // --force also succeeds for a resource that was never created.
-    attempt(['rm', '--force', '--volumes', names.service, names.pyroscope]);
-    attempt(['network', 'rm', '--force', names.network]);
-    attempt(['image', 'rm', '--force', tag]);
+    failure = error;
+    attemptAll([names.service, names.pyroscope].map((container) => ['logs', '--tail', '60', container]), run, { stdio: 'inherit' });
   }
+  const leftovers = removeAll(names, tag, run);
+  for (const signal of signals) process.off(signal, interrupt);
+  if (failure) throw failure;
+  if (leftovers.length) throw new Error(`The checks passed, but cleanup failed: ${leftovers.join('; ')}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
