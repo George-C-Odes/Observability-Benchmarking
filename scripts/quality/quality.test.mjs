@@ -40,6 +40,22 @@ test('the quality gate catches the original polynomial backtracking in any produ
   assert.equal(current.errorCount, 0, JSON.stringify(current.messages));
 });
 
+test('the quality gate rejects commands that PATH resolves in production helpers', async () => {
+  const linter = scriptLinter();
+  const lint = async (call, filePath = 'scripts/new-helper.mjs') => {
+    const [result] = await linter.lintText(`import childProcess, { spawn, spawnSync, execFileSync } from 'node:child_process'; ${call}`, { filePath });
+    return result.messages.map((message) => message.ruleId);
+  };
+  for (const call of ["spawnSync('docker', args)", "spawn('git', args)", "execFileSync('npm', args)", "childProcess.spawnSync('docker', args)"]) {
+    assert.deepEqual(await lint(call), ['sonarjs/no-os-command-from-path'], call);
+  }
+  for (const call of ["spawnSync('/usr/bin/docker', args)", 'spawnSync(process.execPath, args)', 'spawnSync(findDocker(), args)']) {
+    assert.deepEqual(await lint(call), [], call);
+  }
+  // Tests run the tools of the machine they are on.
+  assert.deepEqual(await lint("spawnSync('bash', args)", 'scripts/ci/new.test.mjs'), []);
+});
+
 test('the quality gate requires explicit sort comparators without type services', async () => {
   const linter = scriptLinter();
   for (const expression of ['values.sort()', 'values.toSorted()', "values['sort']()", "values['toSorted']()", 'values?.sort()']) {

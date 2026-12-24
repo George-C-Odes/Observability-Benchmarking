@@ -137,10 +137,11 @@ Then re-install into the local virtualenv with **`[install] Django G`**
 
 ## Run quality gates locally
 
-The Django GitHub Actions setup is split into two workflows:
+The Django GitHub Actions setup is split into three workflows:
 
 - `.github/workflows/django_python_quality.yml` — one Ruff/helper job covering common, WSGI and ASGI sources, plus an independent Qodana job
 - `.github/workflows/django_python_coverage.yml` — one `coverage.py` test run per runtime, including Django system checks, hard coverage gates, GitHub Step Summary tables, artifacts, and Codecov upload
+- `.github/workflows/django_images.yml` — builds each image as Compose defines it and checks that Pyroscope receives its span-labelled CPU profiles (`node scripts/ci/django-image-smoke.mjs platform` or `reactive`)
 
 Quality installs Ruff once without runtime dependencies. Coverage installs only the
 selected runtime, common package, build tools and coverage; it does not install
