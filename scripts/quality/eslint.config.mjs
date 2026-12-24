@@ -28,11 +28,13 @@ export default [
   {
     files: ['scripts/**/*.mjs'],
     ignores: ['scripts/**/*.test.mjs'],
-    plugins: { regexp },
+    plugins: { regexp, sonarjs },
     linterOptions: { noInlineConfig: true },
     rules: {
       // The pinned SonarJS slow-regex rule reports exponential cases only.
       'regexp/no-super-linear-backtracking': 'error',
+      // Sonar S4036: PATH must not choose the executable. Names held in variables are not followed.
+      'sonarjs/no-os-command-from-path': 'error',
     },
   },
   {
@@ -53,6 +55,7 @@ export default [
       'scripts/quality/suppressions.mjs',
       'scripts/coverage/sonar-coverage.mjs',
       'scripts/ci/workflow-action-versions.mjs',
+      'scripts/ci/django-image-smoke.mjs',
       'scripts/versions/python-lock-relay.mjs',
       'scripts/versions/sync-pmd-version.mjs',
       'scripts/versions/sync-web-guidance-version.mjs',
