@@ -143,7 +143,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:9bcaa104b363ca364ea3e5d1774d37131f21f7f0301c6f9598465f4eb7f13a6b
+  content_hash: sha256:405f42d037900632e3db4ab2e43da1d51e614d32103a914cc205ae84531b57a6
 - kind: project-relative
   target: antigravity
   value: .agents/rules/workflows.md
@@ -548,7 +548,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:39e22ca306b8043181054d87db4b955b57999c53a696659eb45f412eadc15789
+  content_hash: sha256:4fabc6986b0a5a7eae96b74d91089cf243c7f768e727576489d6df70c1917b7b
 - kind: project-relative
   target: claude
   value: .claude/rules/workflows.md
@@ -944,7 +944,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1810a7dbeca218cd78bb3b7e35b569f02f466b6e7a1dc40d4b95f6b6601eaef5
+  content_hash: sha256:45aa77419e73826f96fbe550f2a7c8ff9159f289916088684cb9e9349ef2eeae
 - kind: project-relative
   target: copilot
   value: .github/instructions/workflows.instructions.md
@@ -1088,7 +1088,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:2740a37a2282554fc6d706057b19d50492059fcc41285d37eaed57094ec75a49
+  content_hash: sha256:f66a2cc2b8354c82188c62a56d01aa4dd408b8dfcf78c98199dc6dc952a246a7
 - kind: project-relative
   target: cursor
   value: .cursor/rules/workflows.mdc
@@ -1209,7 +1209,7 @@ local_deployed_file_hashes:
   .agents/rules/java-services.md: sha256:d7916a99ee591070e7da38872941adb5fde810556ec733e31cbb99be0f1764bf
   .agents/rules/nextjs-dash.md: sha256:6b3b9114572774caff703b8c33c20c200343fe65242fdcd71395d3b108c35e61
   .agents/rules/orchestrator.md: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
-  .agents/rules/scripts.md: sha256:9bcaa104b363ca364ea3e5d1774d37131f21f7f0301c6f9598465f4eb7f13a6b
+  .agents/rules/scripts.md: sha256:405f42d037900632e3db4ab2e43da1d51e614d32103a914cc205ae84531b57a6
   .agents/rules/workflows.md: sha256:470518478e640e610dde968c22780a0206d8caad51444e0b53eb071e1318335c
   .agents/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
   .agents/skills/change-review/SKILL.md: sha256:59bd09bb3fd993c65efbb05f00470c7a42cdb290929794cdc0cc36a63b0f22d4
@@ -1240,7 +1240,7 @@ local_deployed_file_hashes:
   .claude/rules/java-services.md: sha256:707cda9d7ab72c40f845d000a7630801734e5c171cee8c83f6278801c4ced57b
   .claude/rules/nextjs-dash.md: sha256:c66bafc45a7c6dfa9de7d5055d91322424cb03aec0a643d0dc84201f3ded5ebe
   .claude/rules/orchestrator.md: sha256:1626ff07874fb2891b2926a9664a56276c536e739b3b9bcedb71f340caebdfb2
-  .claude/rules/scripts.md: sha256:39e22ca306b8043181054d87db4b955b57999c53a696659eb45f412eadc15789
+  .claude/rules/scripts.md: sha256:4fabc6986b0a5a7eae96b74d91089cf243c7f768e727576489d6df70c1917b7b
   .claude/rules/workflows.md: sha256:41216c9002314cfdbdfcbcdb64617e2a22786aa798e352144c27141c5699cd79
   .claude/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
   .claude/skills/change-review/SKILL.md: sha256:59bd09bb3fd993c65efbb05f00470c7a42cdb290929794cdc0cc36a63b0f22d4
@@ -1272,7 +1272,7 @@ local_deployed_file_hashes:
   .cursor/rules/java-services.mdc: sha256:3a710e48872d032babb8c9ce4cbf0aa2f2e54de817e446f95d3e4491eea1d06c
   .cursor/rules/nextjs-dash.mdc: sha256:bc1a5cd5acf0897b952fabd1baa8b1bfb0eaf23971525179173adad72d900f10
   .cursor/rules/orchestrator.mdc: sha256:0c53dc70c8d01ab60e85323b399e0f2f5b5c83e44033772182dc4f03ee0d5f56
-  .cursor/rules/scripts.mdc: sha256:2740a37a2282554fc6d706057b19d50492059fcc41285d37eaed57094ec75a49
+  .cursor/rules/scripts.mdc: sha256:f66a2cc2b8354c82188c62a56d01aa4dd408b8dfcf78c98199dc6dc952a246a7
   .cursor/rules/workflows.mdc: sha256:958fb39afccb210d33daf0298e87516fad213c7d604a2fb74d307486845a1a6e
   .github/agents/repository-reviewer.agent.md: sha256:e88bfa6ccdd8bf66ab4743d17cc287e8fe4c693fa7a6e64c14592a83156aa1b8
   .github/instructions/benchmark-services.instructions.md: sha256:eecfe34cdaab4766412b5a8358cd0293cac72d42b7c206428334f095f419d6f5
@@ -1284,7 +1284,7 @@ local_deployed_file_hashes:
   .github/instructions/java-services.instructions.md: sha256:a9590aa8a90088be085c7bfe0801f19404f506e86231c1b79fd54b09d331a4a8
   .github/instructions/nextjs-dash.instructions.md: sha256:d4e9d754fb5c596334c3f5bccb26324f784415cbe46646c308303a51077a240e
   .github/instructions/orchestrator.instructions.md: sha256:ea7431cd84442985477461622b7b20cb560fc2f73698f84161a585d0249433ff
-  .github/instructions/scripts.instructions.md: sha256:1810a7dbeca218cd78bb3b7e35b569f02f466b6e7a1dc40d4b95f6b6601eaef5
+  .github/instructions/scripts.instructions.md: sha256:45aa77419e73826f96fbe550f2a7c8ff9159f289916088684cb9e9349ef2eeae
   .github/instructions/workflows.instructions.md: sha256:bead4e75ea396e90f6d8d3c72c3d7465413c0b474987720e4b4f801e54fa2ac9
   .github/prompts/review-change.prompt.md: sha256:3cf45b6626bbf9e53ae00281deef6bd790840c411220bbc7e6796696571786c2
   .github/prompts/validate-change.prompt.md: sha256:057bfb7cf15608a921e29ccc99ee5f12615e8305da40168e730aee22a6ffbba4

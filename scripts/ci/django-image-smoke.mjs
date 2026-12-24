@@ -25,9 +25,14 @@ const dockerLocations = process.platform === 'win32'
   ? [String.raw`C:\Program Files\Docker\Docker\resources\bin\docker.exe`]
   : ['/usr/bin/docker', '/usr/local/bin/docker'];
 
-export function findDocker(locations = dockerLocations) {
+// DOCKER_CLI is the local user's own setting. A wrong value fails instead of using another Docker.
+export function findDocker(override = process.env.DOCKER_CLI, locations = dockerLocations) {
+  if (override) {
+    if (!path.isAbsolute(override) || !existsSync(override)) throw new Error(`DOCKER_CLI must be the absolute path of an existing Docker CLI: ${override}`);
+    return override;
+  }
   const executable = locations.find((location) => existsSync(location));
-  if (!executable) throw new Error(`Docker CLI not found at ${locations.join(' or ')}`);
+  if (!executable) throw new Error(`Docker CLI not found at ${locations.join(' or ')}; set DOCKER_CLI to its absolute path`);
   return executable;
 }
 

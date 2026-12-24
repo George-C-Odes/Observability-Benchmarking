@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { constants } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -128,11 +129,24 @@ test('an interrupted check removes its containers and exits with the signal stat
 
 test('Docker runs from a fixed location and reports a failure or a timeout', () => {
   const executable = process.execPath;
-  assert.equal(findDocker(['/missing/docker', executable]), executable);
-  assert.throws(() => findDocker(['/missing/docker']), /Docker CLI not found at \/missing\/docker/);
+  assert.equal(findDocker('', ['/missing/docker', executable]), executable);
+  assert.throws(() => findDocker('', ['/missing/docker']), /Docker CLI not found at \/missing\/docker; set DOCKER_CLI/);
   assert.equal(docker(['--eval', 'console.log(process.argv[1])', 'a b; c'], { executable }), 'a b; c\n');
   assert.throws(() => docker(['--eval', 'console.error("denied"); process.exit(3)'], { executable }), /failed \(3\): denied/);
   assert.throws(() => docker(['--eval', 'setInterval(() => {}, 1000)'], { executable, timeout: 200 }), /ETIMEDOUT/);
+});
+
+test('DOCKER_CLI selects an existing absolute path and never falls back to another Docker', () => {
+  const executable = process.execPath;
+  assert.equal(findDocker(executable, ['/missing/docker']), executable);
+  // package.json exists here, so only the absolute-path rule can reject it.
+  const relative = path.relative(process.cwd(), fileURLToPath(new URL('./package.json', import.meta.url)));
+  for (const override of [relative, 'docker', path.resolve('/missing/docker')]) {
+    assert.throws(() => findDocker(override, [executable]), /DOCKER_CLI must be the absolute path/, override);
+  }
+  const script = `import { findDocker } from ${JSON.stringify(new URL('./django-image-smoke.mjs', import.meta.url).href)}; console.log(findDocker());`;
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, DOCKER_CLI: executable } });
+  assert.equal(result.stdout.trim(), executable, result.stderr);
 });
 
 test('the CLI exits nonzero for an unknown variant without calling Docker', async () => {
