@@ -174,8 +174,9 @@ export async function main(variant, { run = docker, loadTime = 5000, profileTime
   const prefix = `obbench-smoke-${variant}-${process.pid}`;
   const names = { network: prefix, pyroscope: `${prefix}-pyroscope`, service: `${prefix}-service` };
   const tag = `${prefix}:latest`;
-  // Docker calls are synchronous, so a signal is handled between them and can clean up fully.
-  // One that interrupts a Docker call makes the call fail, which reaches the cleanup below.
+  // Docker calls block, so this handles a signal while the check waits. Ctrl+C during a call
+  // also stops the Docker CLI, whose failure reaches the cleanup below. A signal sent to this
+  // process alone during a call takes effect at the next wait.
   const interrupt = (signal) => {
     removeAll(names, tag, run);
     process.exit(128 + constants.signals[signal]);

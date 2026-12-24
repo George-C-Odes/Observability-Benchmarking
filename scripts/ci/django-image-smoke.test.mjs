@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parse as parseYaml } from 'yaml';
 
 import { docker, findDocker, imageProblems, main, profileProblems, readPlan, until, variants } from './django-image-smoke.mjs';
@@ -45,17 +44,17 @@ test('waiting returns the first success and reports the last failure on timeout'
   await assert.rejects(until('Service', () => { throw new Error('refused'); }, { timeout: 5, interval: 1 }), /Service not ready.*refused/);
 });
 
-// Stands in for Docker and for the two published containers; fail names the commands to reject.
-async function fakeRun(t, { fail = [], ticks = 2e9 } = {}) {
+// Stands in for Docker and for the HTTP endpoints of both containers; fail names the commands to reject.
+function fakeRun(t, { fail = [], ticks = 2e9 } = {}) {
   const requests = [];
-  const server = createServer((request, response) => {
-    requests.push(request.url);
-    const body = request.url.startsWith('/pyroscope/render') ? { flamebearer: { numTicks: ticks, names: ['HelloService.hello'] } }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname } = new URL(url);
+    requests.push(pathname);
+    await sleep(1);
+    const body = pathname === '/pyroscope/render' ? { flamebearer: { numTicks: ticks, names: ['HelloService.hello'] } }
       : { names: ['GET hello/platform'] };
-    response.end(JSON.stringify(body));
-  }).listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(() => server.close());
+    return Response.json(body);
+  });
   const calls = [];
   const service = { build: { context: '.', dockerfile: 'Dockerfile', args: { PYTHON_VERSION: '9.8.7' } },
     environment: { PYROSCOPE_APPLICATION_NAME: 'app', PYROSCOPE_ENABLED: 'false' } };
@@ -64,7 +63,7 @@ async function fakeRun(t, { fail = [], ticks = 2e9 } = {}) {
     calls.push(call);
     if (fail.some((prefix) => call.startsWith(prefix))) throw new Error(`failed: ${call}`);
     if (args[0] === 'compose') return JSON.stringify({ services: { 'django-platform': service, pyroscope: { image: 'pyroscope:pin', command: ['-x'] } } });
-    if (args[0] === 'port') return `127.0.0.1:${server.address().port}\n`;
+    if (args[0] === 'port') return '127.0.0.1:1\n';
     return args.includes('--entrypoint') ? '{"python":"9.8.7","pip":[]}' : '';
   };
   return { run, calls, requests };
@@ -74,7 +73,7 @@ const removals = ['rm --force --volumes obbench-smoke-platform', 'network rm --f
 const assertRemoved = (calls) => assert.deepEqual(calls.slice(-3).map((call, index) => call.startsWith(removals[index])), [true, true, true], calls.join('\n'));
 
 test('a passing check profiles the built image against the Compose Pyroscope and removes everything', async (t) => {
-  const { run, calls, requests } = await fakeRun(t);
+  const { run, calls, requests } = fakeRun(t);
   const listeners = process.listenerCount('SIGINT');
   await main('platform', { run, loadTime: 20 });
   assert.ok(calls.some((call) => call.startsWith('build ') && call.includes('--build-arg PYTHON_VERSION=9.8.7')));
@@ -87,18 +86,18 @@ test('a passing check profiles the built image against the Compose Pyroscope and
 
 test('each failed removal fails a passing check, and the other removals still run', async (t) => {
   for (const removal of removals) {
-    const { run, calls } = await fakeRun(t, { fail: [removal] });
+    const { run, calls } = fakeRun(t, { fail: [removal] });
     await assert.rejects(main('platform', { run, loadTime: 20 }), /cleanup failed: failed: (?:rm|network rm|image rm)/);
     assertRemoved(calls);
   }
 });
 
 test('a failed check keeps its own error when cleanup and logs fail too', async (t) => {
-  const broken = await fakeRun(t, { fail: ['build', 'logs', ...removals] });
+  const broken = fakeRun(t, { fail: ['build', 'logs', ...removals] });
   await assert.rejects(main('platform', { run: broken.run }), /^Error: failed: build/);
   assertRemoved(broken.calls);
 
-  const idle = await fakeRun(t, { ticks: 0 });
+  const idle = fakeRun(t, { ticks: 0 });
   await assert.rejects(main('platform', { run: idle.run, loadTime: 20, profileTimeout: 1 }), /Profile not ready.*no CPU samples/);
   assertRemoved(idle.calls);
 });
