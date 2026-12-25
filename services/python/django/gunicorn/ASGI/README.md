@@ -80,9 +80,9 @@ The development server starts on `http://127.0.0.1:8000/hello/reactive`.
 ```powershell
 docker buildx build `
   -f services/python/django/gunicorn/ASGI/Dockerfile `
-  -t django-reactive:6.1.4-python3.13 `
-  --build-arg PYTHON_VERSION=3.13.18 `
-  --build-arg BUILDKIT_BUILD_NAME=django-reactive:6.1.4-python3.13 `
+  -t django-reactive:6.1.4-python3.15 `
+  --build-arg PYTHON_VERSION=3.15.3 `
+  --build-arg BUILDKIT_BUILD_NAME=django-reactive:6.1.4-python3.15 `
   --load `
   services/python/django
 ```
