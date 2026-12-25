@@ -80,7 +80,7 @@ jobs:
         if: steps.site-cache.outputs.cache-hit != 'true'
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
-          ruby-version: '4.0.10'
+          ruby-version: '4.1.0'
           bundler-cache: true
           working-directory: ./docs
       - name: Build site with Bundler and Jekyll
