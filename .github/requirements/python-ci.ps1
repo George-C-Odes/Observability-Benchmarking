@@ -32,20 +32,21 @@ function Get-PythonVersion {
 # The active virtualenv, otherwise the repository .venv that the shared run configurations use. Never a global
 # interpreter: that pollutes it, and Scoop's linked Scripts folder makes pip's own upgrade fail.
 function Get-HostPython {
-    if (Get-Command python -ErrorAction SilentlyContinue) {
-        & python -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)' 2>$null
-        if ($LASTEXITCODE -eq 0) { return 'python' }
-    }
     $venv = Join-Path $PWD.Path ($IsWindows ? '.venv/Scripts/python.exe' : '.venv/bin/python')
-    if (Test-Path $venv) { return $venv }
-    throw 'No active virtualenv and no .venv in the repository. Create it with: python -m venv .venv'
+    foreach ($candidate in 'python', $venv) {
+        if (-not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
+        # On Linux a .venv that lost its pyvenv.cfg still starts, but as the global interpreter.
+        & $candidate -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)' 2>$null
+        if ($LASTEXITCODE -eq 0) { return $candidate }
+    }
+    throw 'No active virtualenv and no usable .venv in the repository. Create it with: python -m venv --clear .venv'
 }
 
 function Assert-HostPython {
     param([string]$Version)
 
     $minor = ($Version -split '\.')[0..1] -join '.'
-    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required. Recreate the virtualenv with it: python -m venv --clear .venv')"
+    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required. Deactivate this virtualenv, or recreate it with that Python: python -m venv --clear ' + chr(34) + sys.prefix + chr(34))"
     Invoke-CheckedCommand $hostPython @('-c', $check)
 }
 
