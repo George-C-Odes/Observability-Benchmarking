@@ -20,6 +20,9 @@ installs this wheel-only lock from the trusted base revision before regeneration
 no unpinned compiler dependencies run in the job that later receives the publication token.
 The compiler lock is not part of the Django runtime inventory or its Docker projections.
 
+`windows.in` pins and hashes the packages that the compiler needs only on Windows (`colorama`). The locks are
+compiled on Linux, so they leave such packages out. Only `[install] Python CI` uses it, and only on Windows.
+
 | Workflow/job          | Selected requirements                                                      |
 |-----------------------|----------------------------------------------------------------------------|
 | Snyk                  | Both runtime variants                                                      |
@@ -134,7 +137,7 @@ coverage, or Qodana-only tooling. Docker installs only the selected variant's
 requirements, constrained by these hashes, and bootstraps the same verified pip.
 `--upgrade` does not loosen explicit
 `==` pins: change the corresponding inputs first. **`[upgrade] Python CI`** does this for the exact pins in
-`pip.in`, `lock-compiler.in`, `build.in`, `coverage.in`, and `qodana.in` (see below). When upgrading Django, regenerate
+`pip.in`, `lock-compiler.in`, `build.in`, `coverage.in`, `qodana.in`, and `windows.in` (see below). When upgrading Django, regenerate
 its runtime/development requirements before regenerating the CI inventory.
 
 Existing runtime pins remain the installation contract; Django and Gunicorn framework pins are relayed
@@ -162,9 +165,9 @@ directory, following the existing Django install/upgrade naming convention:
 
 | Configuration                                                           | Purpose                                                                                                                                  | Prerequisites                                                                  |
 |-------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| [`[install] Python CI`](../../.run/%5Binstall%5D%20Python%20CI.run.xml) | Install hash-verified pip, the compiler lock (pip-tools and its dependencies), and the tools from `build.in`, `coverage.in`, and `qodana.in`; finish with `pip check`. | PowerShell 7 and Python of the `PYTHON_VERSION` minor in the active virtualenv or the repository's `.venv`. |
+| [`[install] Python CI`](../../.run/%5Binstall%5D%20Python%20CI.run.xml) | Install hash-verified pip, the compiler lock (pip-tools and its dependencies, plus `windows.in` on Windows), and the tools from `build.in`, `coverage.in`, and `qodana.in`; finish with `pip check`. | PowerShell 7 and Python of the `PYTHON_VERSION` minor in the active virtualenv or the repository's `.venv`. |
 | [`[install] Django G`](../../.run/%5Binstall%5D%20Django%20G.run.xml) | Install hash-verified pip, both runtime locks' exact pins except Pyroscope (no Windows wheels), the editable common package, and the Ruff pin from `requirements-dev.txt` used by the `[lint] Django G` configurations; finish with `pip check`. | Same as `[install] Python CI`. |
-| [`[upgrade] Python CI`](../../.run/%5Bupgrade%5D%20Python%20CI.run.xml) | In a disposable Linux `python:<PYTHON_VERSION>-slim-bookworm` container (the Django Dockerfiles' base), move the exact pins in `pip.in`, `lock-compiler.in`, `build.in`, `coverage.in`, and `qodana.in` to their newest release at least two days old (`bump_pins.py`), refresh `lock-compiler.txt`, reinstall the moved pip and compiler, then regenerate both locks with `update-lock.sh --upgrade`. | PowerShell 7 and a running Docker daemon configured for Linux containers. |
+| [`[upgrade] Python CI`](../../.run/%5Bupgrade%5D%20Python%20CI.run.xml) | In a disposable Linux `python:<PYTHON_VERSION>-slim-bookworm` container (the Django Dockerfiles' base), move the exact pins in `pip.in`, `lock-compiler.in`, `build.in`, `coverage.in`, `qodana.in`, and `windows.in` to their newest release at least two days old (`bump_pins.py`), refresh `lock-compiler.txt`, reinstall the moved pip and compiler, then regenerate both locks with `update-lock.sh --upgrade`. | PowerShell 7 and a running Docker daemon configured for Linux containers. |
 | [`[upgrade] Django G`](../../.run/%5Bupgrade%5D%20Django%20G.run.xml) | Upgrade the WSGI and ASGI runtime locks within their `requirements.in` ranges in the same container, using the relay's `runtimeLockCompileArgs` invocation plus `--upgrade`, then run `update-lock.sh` for the hash inventory and Docker projections. | Same as `[upgrade] Python CI`. |
 
 These configurations run `.github/requirements/python-ci.ps1` as a script file in a
@@ -204,7 +207,7 @@ Python interpreter is not a substitute.
 
 `[upgrade] Python CI` bumps pins with `bump_pins.py`, which asks pip for each package's newest wheel uploaded at
 least `-MinReleaseAgeDays` days ago (default 2, matching Renovate's PyPI `minimumReleaseAge`; `0` disables the
-wait) and never moves a pin backwards. It rewrites `pip.in`'s wheel hash with the version, so the bootstrap stays
+wait) and never moves a pin backwards. It rewrites the wheel hash in `pip.in` and `windows.in` with the version, so both stay
 hash-checked. Django, Gunicorn, and Ruff are not touched: they follow `compose/.env`. Transitive dependencies
 resolved by `--upgrade` have no release-age wait. Review the moved pins in the diff before committing, as with
 any Renovate PR; an input comment that names a version (such as `qodana.in`'s) may need a manual edit. If a run

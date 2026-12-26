@@ -65,10 +65,11 @@ try {
         $hostPython = Get-HostPython
         Assert-HostPython $pythonVersion
         Install-HashedPip
-        Invoke-CheckedCommand $hostPython @(
+        $windowsOnly = $IsWindows ? @('--requirement', '.github/requirements/windows.in') : @()
+        Invoke-CheckedCommand $hostPython (@(
             '-m', 'pip', 'install', '--require-hashes', '--only-binary=:all:',
             '--constraint', '.github/requirements/lock-compiler.in', '--requirement', '.github/requirements/lock-compiler.txt'
-        )
+        ) + $windowsOnly)
         Invoke-CheckedCommand $hostPython @(
             '-m', 'pip', 'install', '--require-hashes', '--only-binary=:all:',
             '--constraint', '.github/requirements/python-ci.txt',
@@ -118,7 +119,7 @@ install_compiler() {
 '@
         if ($Action -eq 'Upgrade') {
             # pip-compile --upgrade keeps == pins, so first move the exact pins in pip.in, lock-compiler.in, build.in,
-            # coverage.in and qodana.in to their newest aged release. Then refresh the compiler lock, reinstall the
+            # coverage.in, qodana.in and windows.in to their newest aged release. Then refresh the compiler lock, reinstall the
             # moved installer and compiler, and regenerate the inventories with them.
             # The first install uses the lock alone, so rerunning Upgrade recovers from an interrupted run.
             $containerCommand = $bootstrap + @"
