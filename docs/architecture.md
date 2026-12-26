@@ -45,7 +45,7 @@ The Observability Benchmarking project is designed as a modular, cloud-native sy
   - Platform threads
   - Virtual threads
   - Reactive (WebFlux - Reactor)
-- Quarkus 4.0.2 (JVM and Native)
+- Quarkus 4.0.2.1 (JVM and Native)
   - Platform threads
   - Virtual threads
   - Reactive (Mutiny)
@@ -63,7 +63,7 @@ The Observability Benchmarking project is designed as a modular, cloud-native sy
 - Javalin 7.3.0 (JVM)
   - Platform threads
   - Virtual threads
-- Dropwizard 5.0.2 (JVM)
+- Dropwizard 5.0.3 (JVM)
   - Platform threads
   - Virtual threads
 - Vert.x 5.2.5 (JVM)

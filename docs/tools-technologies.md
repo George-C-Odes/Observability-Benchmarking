@@ -82,7 +82,7 @@ management:
 - Slower startup compared to Quarkus
 - More complex configuration for optimal performance
 
-### Quarkus 4.0.2
+### Quarkus 4.0.2.1
 
 **Official Site**: [https://quarkus.io/](https://quarkus.io/)
 
@@ -93,7 +93,7 @@ management:
 - Native compilation support
 
 **Implementation Details**:
-- **Quarkus 4.0.2** (latest stable)
+- **Quarkus 4.0.2.1** (latest stable)
 - **RESTEasy Reactive** for REST endpoints
 - **SmallRye** for reactive programming
 - **GraalVM** for native compilation
@@ -301,7 +301,7 @@ mvn package -Pnative
 - No native image support out of the box
 - Smaller ecosystem than Spring or Micronaut
 
-### Dropwizard 5.0.2
+### Dropwizard 5.0.3
 
 **Official Site**: [https://www.dropwizard.io/](https://www.dropwizard.io/) | [GitHub](https://github.com/dropwizard/dropwizard)
 
@@ -312,7 +312,7 @@ mvn package -Pnative
 - Jetty 12 in Dropwizard 5.x enables direct virtual-thread support via `VirtualThreadPool`
 
 **Implementation Details**:
-- **Dropwizard 5.0.2** (latest major release — Jetty 12 + Jersey 3 + Jackson 2)
+- **Dropwizard 5.0.3** (latest major release — Jetty 12 + Jersey 3 + Jackson 2)
 - Embedded Jetty server with configurable thread pool
 - JVM builds only (no native image support)
 - jlink-optimised runtime image with distroless base
@@ -1003,13 +1003,13 @@ cache = TTLCache(maxsize=50_000, ttl=86_400)
 | **Execution**     | Server             | Gunicorn                   | 27.0.1     | Production WSGI/ASGI process manager for Django benchmark services   |
 | **Execution**     | Runtime            | Node.js                    | 26.15.1    | Frontend tooling and SSR runtime                                     |
 | **Backend**       | Framework          | Spring Boot                | 4.2.1      | Enterprise Java baseline framework                                   |
-| **Backend**       | Framework          | Quarkus                    | 4.0.2      | Cloud-native Java framework (JVM + native image focus)               |
+| **Backend**       | Framework          | Quarkus                    | 4.0.2.1    | Cloud-native Java framework (JVM + native image focus)               |
 | **Backend**       | Framework          | Micronaut                  | 5.3.2      | Compile-time optimized JVM microservices framework                   |
 | **Backend**       | Framework          | Helidon SE                 | 4.5.8      | Lightweight Java microservices (programmatic routing)                |
 | **Backend**       | Framework          | Helidon MP                 | 4.5.8      | MicroProfile-compliant Java microservices (CDI + JAX-RS)             |
 | **Backend**       | Framework          | SparkJava (Zoomba fork)    | 3.0.5      | Minimal HTTP server (virtual-thread friendly)                        |
 | **Backend**       | Framework          | Javalin                    | 7.3.0      | Lightweight REST server                                              |
-| **Backend**       | Framework          | Dropwizard                 | 5.0.2      | Production-ready RESTful web services (Jetty + Jersey + Jackson)     |
+| **Backend**       | Framework          | Dropwizard                 | 5.0.3      | Production-ready RESTful web services (Jetty + Jersey + Jackson)     |
 | **Backend**       | Framework          | Vert.x                     | 5.2.5      | Reactive, event-driven applications on the JVM (Netty)               |
 | **Backend**       | Framework          | Pekko                      | 1.4.2      | Reactive HTTP toolkit on the Pekko actor system (Apache)             |
 | **Backend**       | Framework          | Django                     | 6.1.4      | Python web framework (WSGI platform + ASGI reactive)                 |

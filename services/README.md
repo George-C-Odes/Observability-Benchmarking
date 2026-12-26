@@ -100,9 +100,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
   -f services/java/quarkus/jvm/Dockerfile `
-  -t quarkus-jvm:4.0.2-java25 `
-  --build-arg QUARKUS_VERSION=4.0.2 `
-  --build-arg BUILDKIT_BUILD_NAME=quarkus-jvm:4.0.2-java25 `
+  -t quarkus-jvm:4.0.2.1-java25 `
+  --build-arg QUARKUS_VERSION=4.0.2.1 `
+  --build-arg BUILDKIT_BUILD_NAME=quarkus-jvm:4.0.2.1-java25 `
   --load `
   services/java
 ```
@@ -110,9 +110,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
     -f services/java/quarkus/native/Dockerfile `
-    -t quarkus-native:4.0.2-java25 `
-    --build-arg QUARKUS_VERSION=4.0.2 `
-    --build-arg BUILDKIT_BUILD_NAME=quarkus-native:4.0.2-java25 `
+    -t quarkus-native:4.0.2.1-java25 `
+    --build-arg QUARKUS_VERSION=4.0.2.1 `
+    --build-arg BUILDKIT_BUILD_NAME=quarkus-native:4.0.2.1-java25 `
     --load `
     services/java
 ```
@@ -220,9 +220,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
   -f services/java/dropwizard/jvm/Dockerfile `
-  -t dropwizard-jvm-platform:5.0.2-java25 `
-  --build-arg DROPWIZARD_VERSION=5.0.2 `
-  --build-arg BUILDKIT_BUILD_NAME=dropwizard-jvm:5.0.2-java25 `
+  -t dropwizard-jvm-platform:5.0.3-java25 `
+  --build-arg DROPWIZARD_VERSION=5.0.3 `
+  --build-arg BUILDKIT_BUILD_NAME=dropwizard-jvm:5.0.3-java25 `
   --load `
   services/java
 ```
@@ -230,9 +230,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
   -f services/java/dropwizard/jvm/Dockerfile `
-  -t dropwizard-jvm-virtual:5.0.2-java25 `
-  --build-arg DROPWIZARD_VERSION=5.0.2 `
-  --build-arg BUILDKIT_BUILD_NAME=dropwizard-jvm:5.0.2-java25 `
+  -t dropwizard-jvm-virtual:5.0.3-java25 `
+  --build-arg DROPWIZARD_VERSION=5.0.3 `
+  --build-arg BUILDKIT_BUILD_NAME=dropwizard-jvm:5.0.3-java25 `
   --load `
   services/java
 ```

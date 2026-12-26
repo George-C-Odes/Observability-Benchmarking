@@ -176,12 +176,12 @@ The runner loads and prints framework versions from `compose/.env`:
 | Framework       | Version |
 |-----------------|---------|
 | Spring Boot     | 4.2.1   |
-| Quarkus         | 4.0.2   |
+| Quarkus         | 4.0.2.1 |
 | Micronaut       | 5.3.2   |
 | Helidon SE & MP | 4.5.8   |
 | Spark           | 3.0.5   |
 | Javalin         | 7.3.0   |
-| Dropwizard      | 5.0.2   |
+| Dropwizard      | 5.0.3   |
 | Vert.x          | 5.2.5   |
 | Pekko           | 1.4.2   |
 | Go              | 1.27.5  |

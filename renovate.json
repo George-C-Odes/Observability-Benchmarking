@@ -219,6 +219,19 @@
     },
     {
       "customType": "regex",
+      "description": "yq version and the SHA-256 of its linux_amd64 release asset, looked up like the OpenTelemetry Java agent.",
+      "managerFilePatterns": ["/^services\\/java\\/spring\\/native\\/Dockerfile$/"],
+      "matchStrings": [
+        "(?:^|\\r?\\n)ARG YQ_VERSION=(?<yqVersion>[0-9]+\\.[0-9]+\\.[0-9]+)\\r?\\n(?:#[^\\n]*\\n)*ARG YQ_SHA256=(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "currentValueTemplate": "v{{{yqVersion}}}",
+      "autoReplaceStringTemplate": "{{{replace '[a-f0-9]{64}$' newDigest (replace 'YQ_VERSION=[0-9.]+' (replace '^v' 'YQ_VERSION=' newValue) replaceString)}}}",
+      "depNameTemplate": "mikefarah/yq",
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "Qodana Community linter images pinned by tag and digest in the root (JVM) and Django (Python) configs.",
       "managerFilePatterns": ["/^qodana\\.yaml$/", "/^services\\/python\\/django\\/qodana\\.yaml$/"],
       "matchStrings": [
@@ -446,6 +459,12 @@
       "ignoreUnstable": true
     },
     {
+      "description": "Quarkus publishes four-part hotfixes such as 4.0.2.1 without moving Maven Central's latest tag past 4.0.2, so Renovate would skip them.",
+      "matchDatasources": ["maven"],
+      "matchPackageNames": ["io.quarkus.platform:quarkus-bom"],
+      "respectLatest": false
+    },
+    {
       "description": "These Maven versions are generated from compose/.env; keep unrelated libraries/plugins independently managed.",
       "matchManagers": ["maven"],
       "matchFileNames": ["services/java/**/pom.xml", "utils/orchestrator/pom.xml"],
@@ -556,9 +575,9 @@
       "minimumReleaseAgeBehaviour": "timestamp-required"
     },
     {
-      "description": "Let OpenTelemetry Java agent releases age like the Maven artifacts of the same release.",
+      "description": "Let OpenTelemetry Java agent and yq releases age like registry releases.",
       "matchDatasources": ["github-release-attachments"],
-      "matchPackageNames": ["open-telemetry/opentelemetry-java-instrumentation"],
+      "matchPackageNames": ["open-telemetry/opentelemetry-java-instrumentation", "mikefarah/yq"],
       "minimumReleaseAge": "2 days",
       "minimumReleaseAgeBehaviour": "timestamp-required"
     },
