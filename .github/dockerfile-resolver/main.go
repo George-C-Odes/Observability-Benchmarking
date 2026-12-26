@@ -24,7 +24,6 @@ import (
 
 	"github.com/distribution/reference"
 	"github.com/moby/buildkit/client/llb"
-	"github.com/moby/buildkit/client/llb/imagemetaresolver"
 	"github.com/moby/buildkit/client/llb/sourceresolver"
 	"github.com/moby/buildkit/frontend/dockerfile/dockerfile2llb"
 	"github.com/moby/buildkit/frontend/dockerfile/instructions"
@@ -97,7 +96,7 @@ func (offlineResolver) ResolveImageConfig(_ context.Context, ref string, _ sourc
 
 // collector gathers one file's results. BuildKit resolves independent stages
 // concurrently and can report warnings from those goroutines, while
-// imagemetaresolver guards its cache only per reference, so one mutex
+// registryResolver does not guard its cache, so one mutex
 // serializes resolution and guards every field.
 type collector struct {
 	mu       sync.Mutex
@@ -236,7 +235,11 @@ func run(offline bool, trusted map[string]struct{}, stdin io.Reader, stdout io.W
 	}
 	var resolver llb.ImageMetaResolver = offlineResolver{}
 	if !offline {
-		resolver = imagemetaresolver.Default()
+		login, err := hubCredentials(os.Getenv)
+		if err != nil {
+			return err
+		}
+		resolver = newRegistryResolver(login)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()

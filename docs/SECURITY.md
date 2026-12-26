@@ -305,6 +305,9 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
   BuildKit release whose frontend code is the exact `docker/dockerfile` release every `# syntax` line pins,
   and the test fails when they disagree; Renovate updates the two in one PR. The test therefore needs Go and
   network access to the trusted registries.
+- Configure the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a token with the **Public Repo
+  Read-only** permission) so these lookups do not hit Docker Hub's anonymous pull limit, which hosted runners
+  share. The resolver sends them to Docker Hub alone. Without them, as in fork PRs, lookups are anonymous.
 - `.github/checkov.yml` excludes generated dependency/build directories while keeping source Dockerfiles
   and `.github` workflows in scope. External module and platform metadata downloads are disabled.
 - Each framework retains its available SARIF report in `checkov-github_actions` or `checkov-dockerfile`

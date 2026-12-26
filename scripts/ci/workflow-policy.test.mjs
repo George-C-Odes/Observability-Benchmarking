@@ -721,7 +721,7 @@ test('every job that runs the scripts/ci tests installs their pinned dependencie
   assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the scripts/ci tests');
 });
 
-test('every job that runs the Dockerfile policy test sets up Go from the resolver module first', () => {
+test('every job that runs the Dockerfile policy test sets up Go from the resolver module first and logs in to Docker Hub', () => {
   // dockerfile-policy.test.mjs builds .github/dockerfile-resolver, so a job that runs it,
   // by name or through a glob over scripts/ci, needs that module's Go version first.
   const runsPolicy = (run) => /\bnode --test\b/.test(run)
@@ -737,6 +737,14 @@ test('every job that runs the Dockerfile policy test sets up Go from the resolve
       if (first < 0) continue;
       callers += 1;
       assert.ok(steps.slice(0, first).some(setsUpGo), `${file}/${id} must set up Go from .github/dockerfile-resolver/go.mod before the Dockerfile policy test`);
+      // Anonymous Docker Hub lookups share the runner IP's pull limit. Only the steps
+      // that run the test receive the login.
+      for (const step of steps) {
+        const expected = (name) => (runsPolicy(step.run ?? '') ? `\${{ secrets.${name} }}` : undefined);
+        for (const name of ['DOCKERHUB_USERNAME', 'DOCKERHUB_TOKEN']) {
+          assert.equal(step.env?.[name], expected(name), `${file}/${id}: ${name} in step ${step.name}`);
+        }
+      }
     }
   }
   assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the Dockerfile policy test');

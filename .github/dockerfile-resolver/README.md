@@ -23,8 +23,20 @@ With `-trusted-registries docker.io,...` every image lookup (`FROM`, `COPY --fro
 other registry fails before a request is sent; the policy test passes the `.hadolint.yaml` list. The flag must name a
 registry: given empty, it is an error rather than trusting every registry.
 
-BuildKit resolves independent stages concurrently, and its registry resolver guards its cache only per
-reference, so the resolver serializes lookups and warnings behind one mutex.
+BuildKit resolves independent stages concurrently, and the registry resolver does not guard its cache, so the
+resolver serializes lookups and warnings behind one mutex.
+
+## Docker Hub login
+
+Docker Hub limits anonymous pulls per IP address, which hosted runners share, so an anonymous lookup can fail
+with `429 Too Many Requests` whatever the change under test. With `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
+set, the resolver logs in to Docker Hub and sends the login to no other registry. With neither, lookups are
+anonymous; with only one, it fails. A rejected login fails rather than falling back to anonymous. BuildKit's
+own `imagemetaresolver` accepts no credentials and ignores `docker login`, so `registry.go` replaces it.
+
+Workflow Quality and Sonar pass both from repository secrets of the same names. Use a Docker Hub personal
+access token with the **Public Repo Read-only** permission. Fork pull requests receive no secrets and stay
+anonymous, as do Dependabot's unless both are also added as Dependabot secrets.
 
 The policy test applies the repository's rules to that output. The resolver itself enforces no policy.
 
@@ -54,7 +66,7 @@ The Go language version follows `GO_VERSION` in `compose/.env`, through
 The policy test builds the resolver itself, so it needs the Go version in `go.mod`. Repository Dockerfiles are
 resolved against their registries, as a build would, so the test also needs network access. Its fixtures use
 `-offline`, which gives every base image an empty configuration. `go test ./...` covers what fixtures cannot
-observe: that an untrusted registry receives no request, and base-image `ONBUILD` triggers.
+observe: that an untrusted registry receives no request, the Docker Hub login, and base-image `ONBUILD` triggers.
 
 ```sh
 go -C .github/dockerfile-resolver build -mod=readonly -trimpath -o /tmp/dockerfile-resolver .
