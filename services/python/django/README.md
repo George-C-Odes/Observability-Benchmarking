@@ -84,8 +84,8 @@ pwsh -NoProfile -File .github/requirements/python-ci.ps1 -Action InstallDjango
 The **`[install] Django G`** run configuration runs the same action. It checks that the interpreter matches the
 `PYTHON_VERSION` minor in `compose/.env` and installs hash-verified pip, the exact
 pins from both runtime locks, the editable common package, and the Ruff pin used by the `[lint] Django G`
-configurations, then runs `pip check`. It uses the active virtualenv, or else `.venv`, so the run configuration needs
-no activation. `pyroscope-io` is filtered out because it has no Windows wheels and only
+configurations, then runs `pip check`. The install and lint configurations use the active virtualenv, or else `.venv`,
+so they need no activation. `pyroscope-io` is filtered out because it has no Windows wheels and only
 builds on Linux; the app handles its absence gracefully.
 
 When `PYTHON_VERSION` moves to a new minor, close whatever uses the virtualenv and recreate it with

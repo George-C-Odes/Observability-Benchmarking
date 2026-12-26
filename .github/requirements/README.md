@@ -179,7 +179,8 @@ type `exit` when finished reviewing the output. Errors stop subsequent steps.
 The session remains active until you close it, even after the operation completes.
 If an existing IDE configuration still shows inline script text, reopen
 **Run | Edit Configurations** and select the shared configuration's script file.
-Confirm **Script options** is `-Action Install`, `-Action InstallDjango`, `-Action Upgrade` or `-Action UpgradeDjango` as appropriate;
+Confirm **Script options** is `-Action Install`, `-Action InstallDjango`, `-Action Upgrade` or `-Action UpgradeDjango` as appropriate
+(`LintDjangoCode` and `LintDjangoFormat` for the `[lint] Django G` configurations, which run Ruff in the same virtualenv);
 without this option PowerShell prompts for the mandatory action.
 The Debian-based upgrade image provides Bash; the Alpine image does not include it.
 

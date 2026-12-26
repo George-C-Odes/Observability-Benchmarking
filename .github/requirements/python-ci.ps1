@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Install', 'InstallDjango', 'Upgrade', 'UpgradeDjango')]
+    [ValidateSet('Install', 'InstallDjango', 'LintDjangoCode', 'LintDjangoFormat', 'Upgrade', 'UpgradeDjango')]
     [string]$Action,
     # Upgrade only: the newest release of each exact pin must be this old, like Renovate's PyPI minimumReleaseAge.
     [ValidateRange(0, 365)]
@@ -46,7 +46,7 @@ function Assert-HostPython {
     param([string]$Version)
 
     $minor = ($Version -split '\.')[0..1] -join '.'
-    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required. Deactivate this virtualenv, or recreate it with that Python: python -m venv --clear ' + chr(34) + sys.prefix + chr(34))"
+    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required. Deactivate any active virtualenv first, then recreate this one with that Python: python -m venv --clear ' + chr(34) + sys.prefix + chr(34))"
     Invoke-CheckedCommand $hostPython @('-c', $check)
 }
 
@@ -95,6 +95,11 @@ try {
             Remove-Item $requirements.FullName -Force -ErrorAction SilentlyContinue
         }
         Invoke-CheckedCommand $hostPython @('-m', 'pip', 'check')
+    } elseif ($Action -like 'LintDjango*') {
+        $hostPython = Get-HostPython
+        $ruff = $Action -eq 'LintDjangoCode' ? @('check') : @('format', '--check')
+        $sources = 'common', 'WSGI', 'ASGI' | ForEach-Object { "services/python/django/gunicorn/$_" }
+        Invoke-CheckedCommand $hostPython (@('-m', 'ruff') + $ruff + $sources)
     } else {
         # Bash code is a single Docker argument; only the required trees are mounted.
         $bootstrap = @'
