@@ -63,6 +63,9 @@ function hostAccess(service, volumes = {}) {
   return grants.toSorted((a, b) => a.localeCompare(b));
 }
 
+// Compose can pull the image of a service that has a build section too, unless
+// its pull policy rules that out; the default policy tries a pull first.
+const mayPull = (service) => !service.build || !['never', 'build'].includes(service.pull_policy);
 const isPinned = (image) => /^[^@\s]+:(?!latest@)[^:/@\s]+@sha256:[a-f0-9]{64}$/.test(image ?? '');
 
 test('only approved Compose services reach the host, and every pulled image is pinned by digest', { skip }, () => {
@@ -73,8 +76,8 @@ test('only approved Compose services reach the host, and every pulled image is p
       services.set(name, service);
       assert.deepEqual(hostAccess(service, config.volumes), approvedHostAccess[name] ?? [],
         `${file}: ${name} host access differs from approvedHostAccess in scripts/ci/compose-policy.test.mjs`);
-      // Services with a build section run an image built from this repository.
-      if (!service.build) assert.ok(isPinned(service.image), `${file}: ${name} must pin ${service.image} as name:version@sha256:digest`);
+      assert.ok(!mayPull(service) || isPinned(service.image),
+        `${file}: ${name} must pin ${service.image} as name:version@sha256:digest, or have a build section and pull_policy: never`);
     }
   }
   for (const name of Object.keys(approvedHostAccess)) assert.ok(services.has(name), `${name} no longer exists: remove its approval`);
@@ -108,6 +111,17 @@ test('every form of host access is recognized after Compose resolves it', { skip
   const config = resolve(file);
   const access = [...lines.keys()].map((index) => hostAccess(config.services[`s${index}`], config.volumes));
   assert.deepEqual(access, [...Object.values(forms).map((grant) => [grant]), ...safe.map(() => [])]);
+});
+
+test('only a build section with a policy that never pulls exempts an image from pinning', { skip }, (t) => {
+  const policies = { never: false, build: false, always: true, missing: true, if_not_present: true, daily: true };
+  const service = (name, lines) => `  ${name}:\n    image: example\n${lines.map((line) => `    ${line}\n`).join('')}`;
+  const file = path.join(temporaryDirectory(t, 'compose-policy-'), 'compose.yml');
+  writeFileSync(file, `name: fixture\nservices:\n${service('default', ['build: .'])}${service('unbuilt', ['pull_policy: never'])}`
+    + Object.keys(policies).map((policy) => service(policy, ['build: .', `pull_policy: ${policy}`])).join(''));
+  const { services } = resolve(file);
+  assert.deepEqual(Object.fromEntries(Object.entries(services).map(([name, value]) => [name, mayPull(value)])),
+    { ...policies, default: true, unbuilt: true });
 });
 
 test('image pins need a version and a digest', () => {
