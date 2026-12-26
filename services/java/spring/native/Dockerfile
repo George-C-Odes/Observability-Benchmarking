@@ -24,10 +24,10 @@ ENV MAVEN_OPTS="-Duser.home=${HOME} -Dmaven.repo.local=${HOME}/.m2 -Dmaven.artif
 ARG NATIVE_IMAGE_MAX_HEAP=8g
 ENV NATIVE_IMAGE_OPTS="-J-Xmx${NATIVE_IMAGE_MAX_HEAP}"
 
-ARG YQ_VERSION=4.54.3
+ARG YQ_VERSION=4.55.1
 # Reviewed SHA-256 of yq_linux_amd64 for YQ_VERSION, from the GitHub release asset
-# digest and the release checksums file. Update both together.
-ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+# digest and the release checksums file. Renovate updates both together.
+ARG YQ_SHA256=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
 # The GraalVM image ships curl, so nothing is installed. yq is installed only
 # after its bytes match the pin.
 RUN set -eu; \

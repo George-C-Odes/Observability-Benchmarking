@@ -132,12 +132,12 @@ memory: 2GB        # Maximum memory
 
 **Frameworks**:
 - Spring Boot: 4.2.1 (3.5.16 also supported)
-- Quarkus: 4.0.2
+- Quarkus: 4.0.2.1
 - Micronaut: 5.3.2
 - Helidon: 4.5.8
 - Spark: 3.0.5
 - Javalin: 7.3.0
-- Dropwizard: 5.0.2
+- Dropwizard: 5.0.3
 - Vert.x: 5.2.5
 - Pekko HTTP: 1.4.2 (Pekko Core 1.7.1)
 - Go: 1.27.5 with Fiber v3.8.0

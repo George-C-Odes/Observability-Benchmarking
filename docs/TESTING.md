@@ -137,7 +137,7 @@ The project implements a comprehensive testing strategy covering:
 Java: 25 (Amazon Corretto or Eclipse Temurin; patch determined by the selected JDK image)
 Maven: 3.9+
 Spring Boot: 4.2.1 (3.5.16 also supported)
-Quarkus: 4.0.2
+Quarkus: 4.0.2.1
 ```
 
 > **Important**: Java 25 is required. If you have a different version, use Docker builds (see below).
@@ -882,12 +882,12 @@ Integration Test Suite
 
 Testing Framework Versions:
 - Spring Boot: 4.2.1
-- Quarkus: 4.0.2
+- Quarkus: 4.0.2.1
 - Micronaut: 5.3.2
 - Helidon: 4.5.8
 - Spark: 3.0.5
 - Javalin: 7.3.0
-- Dropwizard: 5.0.2
+- Dropwizard: 5.0.3
 - Vert.x: 5.2.5
 - Pekko: 1.4.2
 - Go: 1.27.5
@@ -1911,7 +1911,7 @@ jobs:
     strategy:
       matrix:
         service:
-          - { name: quarkus-jvm, context: services, dockerfile: services/java/quarkus/jvm/Dockerfile, version: "4.0.2" }
+          - { name: quarkus-jvm, context: services, dockerfile: services/java/quarkus/jvm/Dockerfile, version: "4.0.2.1" }
           - { name: spring-jvm-tomcat, context: services, dockerfile: services/java/spring/jvm/Dockerfile, profile: tomcat, version: "4.2.1" }
           - { name: spring-jvm-netty, context: services, dockerfile: services/java/spring/jvm/Dockerfile, profile: netty, version: "4.2.1" }
           - { name: go, context: services/go/enhanced, dockerfile: services/go/enhanced/Dockerfile, version: "1.27.5" }

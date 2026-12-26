@@ -26,6 +26,13 @@ range in `package.json`, and the direct dependencies there are pinned to exact v
 dependency has no release old enough, npm can stall re-requesting its metadata instead of failing, so stop the
 command rather than wait.
 
+Quarkus publishes four-part hotfixes such as 4.0.2.1 while Maven Central's `latest` tag stays on 4.0.2. Renovate
+skips versions above that tag by default, so `renovate.json` sets `respectLatest: false` for the Quarkus BOM.
+
+The Spring native Dockerfile pins `yq` by version and SHA-256. Renovate updates both in one PR, like the
+OpenTelemetry Java agent: it finds the pinned release asset by its digest and takes the same asset's digest from
+the new release.
+
 `MAVEN_VERSION` also follows this relay. Change it in `compose/.env` and run
 `node scripts/versions/sync-framework-versions.mjs` to update the build inputs and generated documentation.
 The Maven Wrapper implementation version remains independently managed. Builder digests are preserved

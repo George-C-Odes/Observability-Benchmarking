@@ -8,12 +8,12 @@
 [![Docker](https://img.shields.io/badge/Docker-Compose-0A84FF.svg)](https://www.docker.com/)
 [![Java](https://img.shields.io/badge/Java-25-ED8B00.svg)](https://www.oracle.com/java/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.1-6DB33F.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-4.0.2-6C63FF.svg)](https://quarkus.io/)
+[![Quarkus](https://img.shields.io/badge/Quarkus-4.0.2.1-6C63FF.svg)](https://quarkus.io/)
 [![Micronaut](https://img.shields.io/badge/Micronaut-5.3.2-1A1A2E.svg)](https://micronaut.io/)
 [![Helidon](https://img.shields.io/badge/Helidon-4.5.8-008F6B.svg)](https://helidon.io/)
 [![SparkJava](https://img.shields.io/badge/SparkJava-3.0.5-FF7043.svg)](https://sparkjava.com/)
 [![Javalin](https://img.shields.io/badge/Javalin-7.3.0-00AFCF.svg)](https://javalin.io/)
-[![Dropwizard](https://img.shields.io/badge/Dropwizard-5.0.2-C9A200.svg)](https://www.dropwizard.io/)
+[![Dropwizard](https://img.shields.io/badge/Dropwizard-5.0.3-C9A200.svg)](https://www.dropwizard.io/)
 [![Vert.x](https://img.shields.io/badge/Vert.x-5.2.5-782A90.svg)](https://vertx.io/)
 [![Pekko](https://img.shields.io/badge/Pekko%20HTTP-1.4.2-DB2777.svg)](https://pekko.apache.org/)
 [![Go](https://img.shields.io/badge/Go-1.27.5-38BDF8.svg)](https://golang.org/)
@@ -84,13 +84,13 @@ Perfect for developers, architects, and DevOps engineers looking to make data-dr
 | **Execution**     | Server             | Gunicorn                   | 27.0.1     | Production WSGI/ASGI process manager for Django benchmark services   |
 | **Execution**     | Runtime            | Node.js                    | 26.15.1    | Frontend tooling and SSR runtime                                     |
 | **Backend**       | Framework          | Spring Boot                | 4.2.1      | Enterprise Java baseline framework                                   |
-| **Backend**       | Framework          | Quarkus                    | 4.0.2      | Cloud-native Java framework (JVM + native image focus)               |
+| **Backend**       | Framework          | Quarkus                    | 4.0.2.1    | Cloud-native Java framework (JVM + native image focus)               |
 | **Backend**       | Framework          | Micronaut                  | 5.3.2      | Compile-time optimized JVM microservices framework                   |
 | **Backend**       | Framework          | Helidon SE                 | 4.5.8      | Lightweight Java microservices (programmatic routing)                |
 | **Backend**       | Framework          | Helidon MP                 | 4.5.8      | MicroProfile-compliant Java microservices (CDI + JAX-RS)             |
 | **Backend**       | Framework          | SparkJava (Zoomba fork)    | 3.0.5      | Minimal HTTP server (virtual-thread friendly)                        |
 | **Backend**       | Framework          | Javalin                    | 7.3.0      | Lightweight REST server                                              |
-| **Backend**       | Framework          | Dropwizard                 | 5.0.2      | Production-ready RESTful web services (Jetty + Jersey + Jackson)     |
+| **Backend**       | Framework          | Dropwizard                 | 5.0.3      | Production-ready RESTful web services (Jetty + Jersey + Jackson)     |
 | **Backend**       | Framework          | Vert.x                     | 5.2.5      | Reactive, event-driven applications on the JVM (Netty)               |
 | **Backend**       | Framework          | Pekko                      | 1.4.2      | Reactive HTTP toolkit on the Pekko actor system (Apache)             |
 | **Backend**       | Framework          | Django                     | 6.1.4      | Python web framework (WSGI platform + ASGI reactive)                 |
@@ -180,7 +180,7 @@ The JVM target is Java 25; its patch is determined by the pinned builder image (
     - Platform threads
     - Virtual threads
     - Reactive (WebFlux)
-- **Quarkus 4.0.2**
+- **Quarkus 4.0.2.1**
   - JVM build (all three thread modes)
   - Native build (all three thread modes)
 - **Micronaut**: 5.3.2
@@ -203,7 +203,7 @@ The JVM target is Java 25; its patch is determined by the pinned builder image (
   - JVM builds
     - Platform threads
     - Virtual threads
-- **Dropwizard**: 5.0.2
+- **Dropwizard**: 5.0.3
   - JVM builds
     - Platform threads
     - Virtual threads
@@ -510,12 +510,12 @@ The numbers below are a curated summary of a representative run.
 - **Java JDK**: Eclipse Temurin 25
 - **Java Native**: GraalVM Enterprise 25.0.5.0.3-ol9
 - **Spring Boot**: 4.2.1 (3.5.16 also supported)
-- **Quarkus**: 4.0.2
+- **Quarkus**: 4.0.2.1
 - **Micronaut**: 5.3.2
 - **Helidon**: 4.5.8
 - **Spark**: 3.0.5
 - **Javalin**: 7.3.0
-- **Dropwizard**: 5.0.2
+- **Dropwizard**: 5.0.3
 - **Vert.x**: 5.2.5
 - **Pekko HTTP**: 1.4.2 (Pekko Core 1.7.1)
 - **Go**: 1.27.5 (Fiber v3.8.0)
