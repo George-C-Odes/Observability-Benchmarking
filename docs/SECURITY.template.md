@@ -284,10 +284,10 @@ which can exceed Linux environment limits and prevent report uploads and checkou
 Reports remain on disk and scan output stays in the log; no report content is exported as a job variable.
 Docker Compose is not scanned: it is not a supported Checkov framework. `scripts/ci/compose-policy.test.mjs`
 covers it instead. Workflow Quality runs that test on every PR: only the services in its `approvedHostAccess` list may
-be privileged, share a host namespace, add capabilities or devices, or mount the Docker socket (Alloy and the
-orchestrator today). Every image must have a version and a digest, unless its service has a `build` section and a pull
-policy that never pulls. The test reads the files through `docker compose config`, so it needs the Docker CLI but no
-running daemon.
+be privileged, share a host namespace, share another service's namespaces or volumes, add capabilities or devices, build
+with extra privileges, or mount the Docker socket (Alloy and the orchestrator today). Every image must have a version and
+a digest, unless its service has a `build` section and a pull policy that never pulls. The test reads the files through
+`docker compose config`, so it needs the Docker CLI but no running daemon.
 
 - Findings from enabled rules and scanner errors fail the check; there is no soft-fail setting or baseline.
 - The scanner runs as UID/GID 65532 with a temporary home. The job grants that UID write access to the report

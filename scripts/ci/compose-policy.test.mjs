@@ -44,22 +44,43 @@ function resolve(file) {
 
 // The socket under any path, the Windows pipe, or a directory that contains the socket.
 function exposesDockerSocket(source) {
-  const normalized = path.posix.normalize(String(source ?? '').replaceAll('\\', '/')).replace(/(?<=.)\/$/, '');
+  const normalized = path.posix.normalize(source.replaceAll('\\', '/')).replace(/(?<=.)\/$/, '');
   return /docker\.sock$|docker_engine$/.test(normalized) || ['/', '/var', '/var/run', '/run'].includes(normalized);
 }
 
-function hostAccess(service, volumes = {}) {
-  const grants = [];
+// Host paths a service receives: bind mounts, local volumes bound to a host
+// path, and the files behind its secrets and configs.
+function hostSources(service, config) {
+  const mounts = (service.volumes ?? []).map((volume) => (volume.type === 'volume' ? config.volumes?.[volume.source]?.driver_opts?.device : volume.source));
+  const files = ['secrets', 'configs'].flatMap((kind) => (service[kind] ?? []).map(({ source }) => config[kind]?.[source]?.file));
+  return [...mounts, ...files].filter(Boolean);
+}
+
+// Sharing a namespace or the volumes of another service or container also shares
+// its access to the host, so each reference is a grant of its own.
+function sharedAccess(service) {
+  const namespaces = ['pid', 'ipc', 'network_mode', 'userns_mode', 'uts', 'cgroup']
+    .filter((key) => /^(?:host$|service:|container:)/.test(service[key] ?? '')).map((key) => `${key}: ${service[key]}`);
+  return [...namespaces, ...(service.volumes_from ?? []).map((source) => `volumes_from: ${source}`)];
+}
+
+function buildAccess(build) {
+  const grants = (build?.entitlements ?? []).map((entitlement) => `build entitlement: ${entitlement}`);
+  if (build?.privileged) grants.push('build privileged');
+  if (build?.network === 'host') grants.push('build network: host');
+  return grants;
+}
+
+const usesDevices = (service) => [service.devices, service.device_cgroup_rules, service.gpus, service.deploy?.resources?.reservations?.devices]
+  .some((devices) => devices?.length);
+
+function hostAccess(service, config) {
+  const grants = [...sharedAccess(service), ...buildAccess(service.build), ...(service.cap_add ?? []).map((capability) => `cap_add: ${capability}`)];
   const hooks = [...(service.post_start ?? []), ...(service.pre_stop ?? [])];
   if (service.privileged || hooks.some((hook) => hook.privileged)) grants.push('privileged');
-  for (const key of ['pid', 'ipc', 'network_mode', 'userns_mode', 'uts', 'cgroup']) {
-    if (service[key] === 'host') grants.push(`${key}: host`);
-  }
-  for (const capability of service.cap_add ?? []) grants.push(`cap_add: ${capability}`);
-  if (service.devices?.length || service.device_cgroup_rules?.length) grants.push('devices');
+  if (usesDevices(service)) grants.push('devices');
   if (service.security_opt?.some((option) => /unconfined|label.disable/.test(option))) grants.push('unconfined');
-  const sources = (service.volumes ?? []).map((volume) => (volume.type === 'volume' ? volumes[volume.source]?.driver_opts?.device : volume.source));
-  if (service.use_api_socket || sources.some((source) => source && exposesDockerSocket(source))) grants.push('docker socket');
+  if (service.use_api_socket || hostSources(service, config).some(exposesDockerSocket)) grants.push('docker socket');
   return grants.toSorted((a, b) => a.localeCompare(b));
 }
 
@@ -74,7 +95,7 @@ test('only approved Compose services reach the host, and every pulled image is p
     const config = resolve(file);
     for (const [name, service] of Object.entries(config.services)) {
       services.set(name, service);
-      assert.deepEqual(hostAccess(service, config.volumes), approvedHostAccess[name] ?? [],
+      assert.deepEqual(hostAccess(service, config), approvedHostAccess[name] ?? [],
         `${file}: ${name} host access differs from approvedHostAccess in scripts/ci/compose-policy.test.mjs`);
       assert.ok(!mayPull(service) || isPinned(service.image),
         `${file}: ${name} must pin ${service.image} as name:version@sha256:digest, or have a build section and pull_policy: never`);
@@ -92,6 +113,18 @@ test('every form of host access is recognized after Compose resolves it', { skip
     'pid: host': 'pid: host',
     'network_mode: host': 'network_mode: host',
     'ipc: host': 'ipc: host',
+    'pid: "service:s0"': 'pid: service:s0',
+    'ipc: "container:other"': 'ipc: container:other',
+    'network_mode: "service:s0"': 'network_mode: service:s0',
+    'volumes_from: [s0]': 'volumes_from: s0',
+    'volumes_from: ["container:other:ro"]': 'volumes_from: container:other:ro',
+    'secrets: [engine]': 'docker socket',
+    'configs: [engine]': 'docker socket',
+    'gpus: all': 'devices',
+    'deploy: { resources: { reservations: { devices: [{ capabilities: [gpu] }] } } }': 'devices',
+    'build: { context: ., privileged: true }': 'build privileged',
+    'build: { context: ., network: host }': 'build network: host',
+    'build: { context: ., entitlements: [security.insecure] }': 'build entitlement: security.insecure',
     'cap_add: [SYS_ADMIN]': 'cap_add: SYS_ADMIN',
     'devices: ["/dev/mem:/dev/mem"]': 'devices',
     'security_opt: ["seccomp:unconfined"]': 'unconfined',
@@ -103,13 +136,14 @@ test('every form of host access is recognized after Compose resolves it', { skip
     'volumes: ["socket:/engine"]': 'docker socket',
     '<<: *socket': 'docker socket',
   };
-  const safe = ['cap_drop: [ALL]', 'security_opt: ["no-new-privileges:true"]', 'pid: "service:s0"', 'volumes: ["./data:/data", "plain:/plain"]', 'privileged: false'];
+  const safe = ['cap_drop: [ALL]', 'security_opt: ["no-new-privileges:true"]', 'network_mode: none', 'secrets: [plain]', 'build: { context: . }', 'volumes: ["./data:/data", "plain:/plain"]', 'privileged: false'];
   const lines = [...Object.keys(forms), ...safe].map((form, index) => `  s${index}:\n    image: example:1\n    ${form}\n`);
   const file = path.join(temporaryDirectory(t, 'compose-policy-'), 'compose.yml');
   writeFileSync(file, `name: fixture\nx-socket: &socket\n  volumes: ["/var/run/docker.sock:/engine"]\nservices:\n${lines.join('')}`
+    + 'secrets:\n  engine: { file: /var/run/docker.sock }\n  plain: { file: ./plain.txt }\nconfigs:\n  engine: { file: /run/docker.sock }\n'
     + 'volumes:\n  plain: {}\n  socket:\n    driver_opts: { type: none, o: bind, device: /var/run/docker.sock }\n');
   const config = resolve(file);
-  const access = [...lines.keys()].map((index) => hostAccess(config.services[`s${index}`], config.volumes));
+  const access = [...lines.keys()].map((index) => hostAccess(config.services[`s${index}`], config));
   assert.deepEqual(access, [...Object.values(forms).map((grant) => [grant]), ...safe.map(() => [])]);
 });
 
