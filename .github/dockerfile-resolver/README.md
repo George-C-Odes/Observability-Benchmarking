@@ -11,6 +11,8 @@ prints JSON with:
   that expanded to nothing from an omitted one. Every stage but the last resolves with itself as the target, so the resolver restores
   the final build's `TARGETSTAGE` with a build argument, and fails a file in which an `ARG TARGETSTAGE`
   default or an `ONBUILD` trigger naming `TARGETSTAGE` would make that inexact;
+- each stage also has a `base`: the external image it starts from, directly or through earlier stages, normalized
+  and empty for `scratch`. It comes from the `FROM` instructions alone, without images `COPY --from` pulls in;
 - `images`: every image reference the frontend looks up (`FROM`, `COPY --from`, `RUN --mount=from`),
   normalized, with the digest a registry lookup returned. They are recorded at lookup, because the frontend
   treats a base image without layers as `scratch` and records no pull for it;
@@ -50,7 +52,7 @@ The policy test applies the repository's rules to that output. The resolver itse
 line pins, by version tag and digest. The resolver reports the BuildKit version it was linked with and the
 frontend release recorded for it in `frontendReleases` (`main.go`), and the policy test fails unless go.mod,
 that pair and every syntax pin agree. `-labs` pins are the same release with experimental flags enabled,
-which the stable resolver rejects as unknown flags. The three action Dockerfiles have no `# syntax` line:
+which the stable resolver rejects as unknown flags. The four action Dockerfiles have no `# syntax` line:
 the runner builds them with its own frontend.
 
 Renovate updates `docker/dockerfile` and `github.com/moby/buildkit` in one PR. Before either moves, record

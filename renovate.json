@@ -582,6 +582,13 @@
       "minimumReleaseAgeBehaviour": "timestamp-required"
     },
     {
+      "description": "Let Trivy releases age: the malicious releases and images published in March 2026 (GHSA-69fq-xp46-6x23) were withdrawn within a day.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["aquasec/trivy"],
+      "minimumReleaseAge": "3 days",
+      "minimumReleaseAgeBehaviour": "timestamp-required"
+    },
+    {
       "description": "Require opt-in for major upgrades so benchmark compatibility can be reviewed before CI runs.",
       "matchUpdateTypes": [
         "major"

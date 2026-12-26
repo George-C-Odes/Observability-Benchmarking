@@ -198,6 +198,8 @@ vitest-*.json
 checkov-results/
 # Local Hadolint reports
 hadolint-results/
+# Local Trivy reports
+trivy-results/
 
 # APM: dependency cache and pack output. Deployed agent files (.claude/, .agents/,
 # .cursor/, .github/instructions/ ...) are committed so cloud agents can load them.

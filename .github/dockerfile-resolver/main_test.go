@@ -120,3 +120,28 @@ func TestBaseImageTargetStageTriggers(t *testing.T) {
 		t.Error(file.Error)
 	}
 }
+
+func TestStageBase(t *testing.T) {
+	const alpine, busybox = "docker.io/library/alpine:3.25", "docker.io/library/busybox:1.37"
+	for source, want := range map[string][]string{
+		// The last assignment wins, also when one ARG sets several arguments.
+		"ARG BASE=alpine:3.25\nARG OTHER=1 BASE=busybox:1.37\nFROM alpine:3.25 AS build\nFROM ${BASE}\n": {alpine, busybox},
+		"FROM alpine:3.25 AS One\nFROM one AS two\nFROM two\n":                                           {alpine, alpine, alpine},
+		"FROM alpine:3.25 AS build\nFROM scratch\nCOPY --from=build /x /x\n":                             {alpine, ""},
+		"FROM alpine:3.25\nCOPY --from=busybox:1.37 /x /x\n":                                             {alpine},
+		"FROM alpine:3.25 AS build\nARG BASE=ignored:1\nRUN echo \\\nFROM ignored\nFROM busybox:1.37\n":  {alpine, busybox},
+	} {
+		file := resolveFile(context.Background(), []byte(source), newFake(t), nil)
+		if file.Error != "" {
+			t.Errorf("%q: %s", source, file.Error)
+			continue
+		}
+		got := make([]string, 0, len(file.Stages))
+		for _, stage := range file.Stages {
+			got = append(got, stage.Base)
+		}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("%q: bases %q, want %q", source, got, want)
+		}
+	}
+}

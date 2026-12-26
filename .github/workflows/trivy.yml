@@ -1,0 +1,132 @@
+name: Trivy Images
+
+on:
+  merge_group:
+  pull_request:
+    paths:
+      - 'compose/obs.yml'
+      - 'services/**/Dockerfile*'
+      - 'services/**/*.Dockerfile'
+      - 'utils/**/Dockerfile*'
+      - 'utils/**/*.Dockerfile'
+      - 'scripts/scanners/trivy-images.mjs'
+      - '.trivyignore'
+      - '.github/actions/setup-node/**'
+      - '.github/actions/upload-artifact/**'
+      - '.github/actions/download-artifact/**'
+      - '.github/actions/codeql-action/**'
+      - '.github/actions/trivy/**'
+      - '.github/workflows/trivy.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'compose/obs.yml'
+      - 'services/**/Dockerfile*'
+      - 'services/**/*.Dockerfile'
+      - 'utils/**/Dockerfile*'
+      - 'utils/**/*.Dockerfile'
+      - 'scripts/scanners/trivy-images.mjs'
+      - '.trivyignore'
+      - '.github/actions/setup-node/**'
+      - '.github/actions/upload-artifact/**'
+      - '.github/actions/download-artifact/**'
+      - '.github/actions/codeql-action/**'
+      - '.github/actions/trivy/**'
+      - '.github/workflows/trivy.yml'
+  workflow_dispatch:
+  # New advisories appear for unchanged images.
+  schedule:
+    - cron: '11 7 * * 1'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The scanner parses third-party images, so this job holds no secrets and a
+  # read-only token. A separate job uploads its report.
+  scan:
+    name: Trivy image scan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: ./.github/actions/setup-node
+
+      # mkdir without -p refuses any existing path, including a committed
+      # symlink, so the report directory cannot point outside the workspace.
+      # Only the scanner's fixed non-root UID gains write access to it.
+      - name: Prepare Trivy inputs
+        id: prepare
+        run: |
+          scanner_uid="$(sed -nE 's/^USER ([0-9]+):[0-9]+$/\1/p' .github/actions/trivy/Dockerfile)"
+          if [[ ! "$scanner_uid" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error file=.github/actions/trivy/Dockerfile::Expected a numeric non-root USER uid:gid.'
+            exit 1
+          fi
+          mkdir -m 0755 trivy-results
+          setfacl -m "u:${scanner_uid}:rwx" trivy-results
+          node scripts/scanners/trivy-images.mjs list
+
+      # A job that times out is cancelled and skips the steps below; a step that
+      # times out only fails, so the report and logs are still kept.
+      - name: Scan images
+        timeout-minutes: 20
+        uses: ./.github/actions/trivy
+        with:
+          report-directory: trivy-results
+
+      # Findings are warnings. An image without a complete report fails the step,
+      # also when the scan step itself failed.
+      - name: Report findings
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
+        run: node scripts/scanners/trivy-images.mjs report
+
+      - name: Retain Trivy reports
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: trivy-results
+          path: trivy-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Only complete scans of main reach Code Scanning: a partial report would close
+  # the alerts of the images it lacks, and new alerts on a pull request would
+  # fail its Code Scanning check although findings are warnings.
+  upload:
+    name: Upload Trivy to Code Scanning
+    needs: scan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # for actions/checkout to fetch code
+      security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download Trivy reports
+        uses: ./.github/actions/download-artifact
+        with:
+          name: trivy-results
+          path: ${{ runner.temp }}/trivy-results
+
+      - name: Upload Trivy to Code Scanning
+        uses: ./.github/actions/codeql-action
+        with:
+          phase: upload-sarif
+          sarif_file: ${{ runner.temp }}/trivy-results/trivy.sarif
+          category: trivy-images

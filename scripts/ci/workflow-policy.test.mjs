@@ -8,6 +8,7 @@ import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
 import { modules } from '../coverage/java-modules.mjs';
 import { catalog, collectionPlan } from '../pages/github-reports.mjs';
+import { collectImages } from '../scanners/trivy-images.mjs';
 import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -210,6 +211,57 @@ test('Hadolint lints every tracked Dockerfile with a pinned non-root linter and 
   const quality = workflow('workflow_quality');
   assert.match(quality, /run: shellcheck [^\n]*\.github\/actions\/hadolint\/lint\.sh/);
   assert.match(quality, /node --test [^\n]*scripts\/ci\/hadolint-action\.test\.mjs/);
+});
+
+test('Trivy scans pinned images without secrets and uploads only complete scans of main', () => {
+  const source = workflow('trivy');
+  const { on: triggers, permissions, jobs } = parseYaml(source);
+  assert.deepEqual(Object.keys(triggers).toSorted((a, b) => a.localeCompare(b)), ['merge_group', 'pull_request', 'push', 'schedule', 'workflow_dispatch']);
+  assert.deepEqual(permissions, {});
+  assert.doesNotMatch(source, /continue-on-error:|secrets\.|pull_request_target:|workflow_run:|zizmor: ignore|\|\| true/);
+  // Every file the image list is derived from starts a scan when it changes.
+  for (const { file } of collectImages(root)) {
+    assert.ok(triggers.pull_request.paths.some((pattern) => posix.matchesGlob(file, pattern)), `${file} does not trigger the Trivy workflow`);
+  }
+  // Third-party image content is parsed only where the token cannot write.
+  assert.deepEqual(jobs.scan.permissions, { contents: 'read' });
+  const steps = jobs.scan.steps.slice(2);
+  assert.deepEqual(steps.map((step) => step.uses ?? step.name),
+    ['Prepare Trivy inputs', './.github/actions/trivy', 'Report findings', './.github/actions/upload-artifact']);
+  const [prepare, scan, report, retain] = steps;
+  assert.ok(prepare.run.includes("sed -nE 's/^USER ([0-9]+):[0-9]+$/\\1/p' .github/actions/trivy/Dockerfile"));
+  assertInOrder(prepare.run, ['mkdir -m 0755 trivy-results\n', 'setfacl -m "u:${scanner_uid}:rwx" trivy-results\n', 'node scripts/scanners/trivy-images.mjs list'], 'Trivy inputs');
+  assert.doesNotMatch(prepare.run, /chmod|0777|a\+w|o\+w|chown|sudo|setfacl -R/);
+  assert.equal(scan.if, undefined);
+  // The step limit must expire first: a job timeout cancels the report and artifact steps.
+  assert.ok(scan['timeout-minutes'] <= jobs.scan['timeout-minutes'] - 5, 'The Trivy step needs its own, shorter timeout');
+  // Two stalled images in one lane, each retried after 15 seconds, still fit the step.
+  const [, attempt] = /--timeout (\d+)m /.exec(readFileSync(join(root, '.github/actions/trivy/scan.sh'), 'utf8')) ?? [];
+  assert.ok(2 * (2 * Number(attempt) + 0.25) < scan['timeout-minutes'], 'The per-image timeout exceeds the step budget');
+  assert.equal(report.run, 'node scripts/scanners/trivy-images.mjs report');
+  for (const step of [report, retain]) assert.equal(step.if, "always() && !cancelled() && steps.prepare.outcome == 'success'");
+  assert.deepEqual(retain.with, { name: 'trivy-results', path: 'trivy-results/', 'if-no-files-found': 'error', 'retention-days': 14 });
+  // No status function in the condition, so a failed or incomplete scan skips the upload.
+  assert.equal(jobs.upload.needs, 'scan');
+  assert.equal(jobs.upload.if, "github.ref == 'refs/heads/main'");
+  assert.deepEqual(jobs.upload.permissions, { contents: 'read', 'security-events': 'write' });
+  assert.deepEqual(jobs.upload.steps.at(-1).with, { phase: 'upload-sarif', sarif_file: '${{ runner.temp }}/trivy-results/trivy.sarif', category: 'trivy-images' });
+
+  const dockerfile = readFileSync(join(root, '.github/actions/trivy/Dockerfile'), 'utf8').replaceAll('\r\n', '\n');
+  assert.match(dockerfile, /^FROM aquasec\/trivy:\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/m);
+  assert.match(dockerfile, /^USER [1-9]\d*:[1-9]\d*$/m);
+  assert.match(dockerfile, /^ENTRYPOINT \["\/usr\/bin\/env", "HOME=\/tmp", "\/bin\/sh", "\/usr\/local\/lib\/trivy-action\/scan\.sh"]$/m);
+  // The compose reader is line-based; a real parser must find the same images.
+  const stack = Object.values(parseYaml(readFileSync(join(root, 'compose/obs.yml'), 'utf8')).services).map(({ image }) => image);
+  assert.deepEqual(collectImages(root).filter(({ file }) => file === 'compose/obs.yml').map(({ image }) => image), [...new Set(stack)]);
+  // Malicious releases were withdrawn within a day, so updates must age.
+  const renovate = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));
+  const age = renovate.packageRules.find((rule) => rule.matchPackageNames?.includes('aquasec/trivy'));
+  assert.deepEqual([age?.minimumReleaseAge, age?.minimumReleaseAgeBehaviour], ['3 days', 'timestamp-required']);
+
+  const quality = workflow('workflow_quality');
+  assert.match(quality, /run: shellcheck [^\n]*\.github\/actions\/trivy\/scan\.sh/);
+  assert.match(quality, /node --test [^\n]*scripts\/scanners\/trivy-images\.test\.mjs/);
 });
 
 test('workflows create checkout directories only with mkdir, never through an existing path', () => {

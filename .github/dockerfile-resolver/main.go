@@ -1,8 +1,8 @@
 // Command dockerfile-resolver resolves Dockerfiles with BuildKit's own
 // Dockerfile frontend, without running any build step. It reads the
 // Dockerfiles as JSON on standard input and opens no paths itself. For each
-// file it prints the syntax directive, the user every stage ends with, the
-// images the build would pull, the frontend's check warnings and the checks
+// file it prints the syntax directive, the user every stage ends with and the
+// image it starts from, the images the build would pull, the frontend's check warnings and the checks
 // the file's # check comments skip, as JSON on standard output. With
 // -trusted-registries it looks images up only in those registries. The
 // repository's Dockerfile policy test applies its rules to that output.
@@ -81,6 +81,9 @@ type stageReport struct {
 	// so an empty user then means that USER expanded to nothing.
 	SetsUser bool   `json:"setsUser"`
 	User     string `json:"user"`
+	// The external image the stage starts from, directly or through earlier
+	// stages, normalized; empty for scratch.
+	Base string `json:"base"`
 }
 
 // offlineResolver gives every base image an empty configuration, without
@@ -411,7 +414,12 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 			file.Error = err.Error()
 			return file
 		}
-		file.Stages = append(file.Stages, stageReport{Name: stage.Name, Final: final, SetsUser: setsUser(stage), User: user})
+		base, err := stageBase(ctx, source, ast.AST, stages[:index+1], buildArgs)
+		if err != nil {
+			file.Error = err.Error()
+			return file
+		}
+		file.Stages = append(file.Stages, stageReport{Name: stage.Name, Final: final, SetsUser: setsUser(stage), User: user, Base: base})
 	}
 	results.mu.Lock()
 	defer results.mu.Unlock()
@@ -423,6 +431,36 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 	file.Images = sortedKeys(results.images)
 	file.Warnings = sortedKeys(results.warnings)
 	return file
+}
+
+// stageBase reports the external image the last of the given stages starts from.
+// It resolves the global arguments and FROM instructions alone, so an image that
+// COPY --from or RUN --mount=from pulls into the stage cannot be mistaken for it.
+func stageBase(ctx context.Context, source []byte, root *parser.Node, stages []instructions.Stage, buildArgs map[string]string) (string, error) {
+	var skeleton strings.Builder
+	for _, node := range root.Children {
+		if strings.EqualFold(node.Value, "from") {
+			lines := strings.SplitAfter(string(source), "\n")
+			skeleton.WriteString(strings.Join(lines[:node.StartLine-1], ""))
+			break
+		}
+	}
+	for _, stage := range stages {
+		skeleton.WriteString("FROM " + stage.BaseName)
+		if stage.Name != "" {
+			skeleton.WriteString(" AS " + stage.Name)
+		}
+		skeleton.WriteString("\n")
+	}
+	results := newCollector(offlineResolver{}, nil)
+	if _, err := resolveStage(ctx, []byte(skeleton.String()), stages[len(stages)-1].Name, buildArgs, false, results); err != nil {
+		return "", err
+	}
+	images := sortedKeys(results.images)
+	if len(images) > 1 {
+		return "", fmt.Errorf("a stage starts from several images: %s", strings.Join(images, ", "))
+	}
+	return strings.Join(images, ""), nil
 }
 
 func setsUser(stage instructions.Stage) bool {
