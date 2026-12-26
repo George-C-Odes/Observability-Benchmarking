@@ -54,6 +54,7 @@ jobs:
       # Runs Snyk Code (SAST) analysis and exports SARIF for GitHub Code Scanning.
       # Findings are warnings; continue-on-error also lets uploads run after scan errors.
       - name: Snyk Code test
+        timeout-minutes: 10
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         if: env.SNYK_ENABLED == 'true'
@@ -229,6 +230,7 @@ jobs:
       # through its exit code; the gate warns on findings but fails on scan errors.
       # Unresolved projects fail closed, not silently skipped.
       - name: Snyk Open Source test
+        timeout-minutes: 15
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         if: env.SNYK_ENABLED == 'true'
@@ -240,6 +242,7 @@ jobs:
       # PRs must not overwrite the trusted main dependency snapshot in Snyk.
       # Monitor's exit code only indicates whether the snapshot upload succeeded.
       - name: Snyk Open Source monitor
+        timeout-minutes: 8
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         if: env.SNYK_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

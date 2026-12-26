@@ -61,7 +61,7 @@ jobs:
       checks: write
     name: Qodana (${{ matrix.name }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       SCAN_ENABLED: ${{ needs.changes.outputs[matrix.name] }}
     strategy:
@@ -148,6 +148,7 @@ jobs:
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
       - name: Qodana Scan
         if: env.SCAN_ENABLED == 'true'
+        timeout-minutes: 28
         uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
         env:
           # Qodana's startup path loads JNA on JDK 25+, which emits a native

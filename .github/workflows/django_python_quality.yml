@@ -103,7 +103,7 @@ jobs:
     name: Qodana Python (Django)
     # Collect semantic diagnostics even when common lint checks fail.
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -118,7 +118,10 @@ jobs:
       - name: Set up Python
         uses: ./.github/actions/setup-python
 
+      # Above the helper's own limits (20 minutes for the scan, 6 for export and
+      # container removal, 30 seconds per Git call), so its cleanup finishes first.
       - name: Qodana Python Community Scan
+        timeout-minutes: 28
         run: python scripts/scanners/run-qodana-python.py --results-dir "$RESULTS_DIR"
 
       - name: Verify inspection coverage and publish summary

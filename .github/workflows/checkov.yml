@@ -60,6 +60,7 @@ jobs:
       # Scan source configuration only; no application builds or API key needed.
       # Compose is not a supported Checkov framework.
       - name: Checkov GitHub Action
+        timeout-minutes: 8
         uses: ./.github/actions/checkov
         # Include action Dockerfiles below .github when scanning from the root.
         env:

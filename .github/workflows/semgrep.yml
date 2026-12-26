@@ -76,6 +76,7 @@ jobs:
       # Platform policies and fail this step, as do scanner and platform errors.
       # The final gate also fails on non-blocking (monitor/comment) findings.
       - name: Semgrep scan
+        timeout-minutes: 12
         id: scan
         if: env.SEMGREP_ENABLED == 'true'
         uses: ./.github/actions/semgrep
