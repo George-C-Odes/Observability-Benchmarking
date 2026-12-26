@@ -29,9 +29,13 @@ resolver serializes lookups and warnings behind one mutex.
 ## Docker Hub login
 
 Docker Hub limits anonymous pulls per IP address, which hosted runners share, so an anonymous lookup can fail
-with `429 Too Many Requests` whatever the change under test. With `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
-set, the resolver logs in to Docker Hub and sends the login to no other registry. With neither, lookups are
-anonymous; with only one, it fails. A rejected login fails rather than falling back to anonymous. BuildKit's
+with `429 Too Many Requests` whatever the change under test. Lookups start out anonymous. When Docker Hub
+answers 429 and `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` are set, the resolver logs in, and stays logged in for
+the rest of that run. It sends the login to no other registry. With only one variable set, it fails.
+
+The login is not used first because an account has one allowance for every job: 200 pulls per 6 hours on a
+free plan, while one policy test run takes about 10 and busy hours have had over 50 runs. A rejected login
+therefore fails only the runs that needed it, and the error names both the rate limit and the login. BuildKit's
 own `imagemetaresolver` accepts no credentials and ignores `docker login`, so `registry.go` replaces it.
 
 Workflow Quality and Sonar pass both from repository secrets of the same names. Use a Docker Hub personal

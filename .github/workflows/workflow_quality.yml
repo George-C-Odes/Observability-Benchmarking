@@ -70,7 +70,7 @@ jobs:
         run: zizmor --offline --min-severity medium .github
       - name: Test workflow and publication contracts
         # Docker Hub limits anonymous pulls per shared runner IP. The Dockerfile
-        # resolver logs in with these; forks have neither and stay anonymous.
+        # resolver logs in with these after a 429; forks have neither.
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
