@@ -45,8 +45,17 @@ jobs:
       # Later steps that read it run only after this step succeeds.
       - name: Prepare Checkov report directory
         id: prepare
-        # The scanner's fixed non-root UID differs from the hosted runner UID.
-        run: mkdir -m 0777 checkov-results
+        # The scanner's fixed non-root UID differs from the hosted runner UID:
+        # grant that one UID write access through an ACL instead of making the
+        # directory world-writable.
+        run: |
+          scanner_uid="$(sed -nE 's/^USER ([0-9]+):[0-9]+$/\1/p' .github/actions/checkov/Dockerfile)"
+          if [[ ! "$scanner_uid" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error file=.github/actions/checkov/Dockerfile::Expected a numeric non-root USER uid:gid.'
+            exit 1
+          fi
+          mkdir -m 0755 checkov-results
+          setfacl -m "u:${scanner_uid}:rwx" checkov-results
 
       # Scan source configuration only; no application builds or API key needed.
       # Compose is not a supported Checkov framework.

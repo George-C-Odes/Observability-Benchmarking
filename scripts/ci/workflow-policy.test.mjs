@@ -49,8 +49,13 @@ test('Checkov scans source configuration without secrets and preserves failure e
   assert.match(source, /framework: \[github_actions, dockerfile]/);
   assert.match(source, /framework: github_actions\n +directory: \.github\/workflows/);
   assert.match(source, /framework: dockerfile\n +directory: \./);
-  assert.match(source, /id: prepare\n(?: +#[^\n]*\n)* +run: mkdir -m 0777 checkov-results\n/);
-  assertInOrder(source, ['run: mkdir -m 0777 checkov-results', 'uses: ./.github/actions/checkov'], 'Checkov results directory');
+  // The scanner's UID comes from its Dockerfile and gains access to the report
+  // directory alone; never world-writable modes or ownership changes.
+  const prepare = source.split('      - name: Prepare Checkov report directory\n')[1].split('      - name: Checkov GitHub Action\n')[0];
+  assert.match(prepare, /^ +id: prepare\n/m);
+  assert.ok(prepare.includes("sed -nE 's/^USER ([0-9]+):[0-9]+$/\\1/p' .github/actions/checkov/Dockerfile"));
+  assertInOrder(prepare, ['mkdir -m 0755 checkov-results\n', 'setfacl -m "u:${scanner_uid}:rwx" checkov-results\n'], 'Checkov results directory');
+  assert.doesNotMatch(prepare, /chmod|0777|a\+w|o\+w|chown|sudo|setfacl -R/);
   for (const event of ['pull_request', 'merge_group', 'push', 'workflow_dispatch', 'schedule']) {
     assert.match(source, new RegExp(`^ {2}${event}:`, 'm'));
   }

@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { temporaryDirectory } from '../test-helpers.mjs';
+import { findDocker } from './django-image-smoke.mjs';
+
+// No scanner in this repository checks Compose files: Checkov does not support
+// them. Every privilege that reaches the host needs an entry here, with a reason.
+// The lists are exact, so a grant that is no longer used must be removed too.
+const approvedHostAccess = {
+  // The eBPF profiler reads every host process; the socket lists the containers to scrape.
+  alloy: ['docker socket', 'pid: host', 'privileged'],
+  // The control plane runs docker compose for the benchmark targets.
+  orchestrator: ['docker socket'],
+};
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const composeFiles = readdirSync(path.join(root, 'compose')).filter((name) => /\.ya?ml$/.test(name)).map((name) => `compose/${name}`);
+
+// CI runners ship Docker, so a missing CLI fails there and skips only locally.
+function dockerCli() {
+  try {
+    return findDocker();
+  } catch (error) {
+    if (process.env.CI) throw error;
+    return undefined;
+  }
+}
+const docker = dockerCli();
+const skip = docker ? false : 'The Docker CLI is required to resolve Compose files';
+
+// Compose itself resolves includes, anchors, extends, defaults and short syntax.
+// config reads files only; it needs no running daemon.
+function resolve(file) {
+  const result = spawnSync(docker, ['compose', '--file', file, '--env-file', path.join(root, 'compose/.env'), '--profile', '*', 'config', '--format', 'json'],
+    { cwd: root, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(result.status, 0, `${file}: ${result.error?.message ?? result.stderr}`);
+  return JSON.parse(result.stdout);
+}
+
+// The socket under any path, the Windows pipe, or a directory that contains the socket.
+function exposesDockerSocket(source) {
+  const normalized = path.posix.normalize(String(source ?? '').replaceAll('\\', '/')).replace(/(?<=.)\/$/, '');
+  return /docker\.sock$|docker_engine$/.test(normalized) || ['/', '/var', '/var/run', '/run'].includes(normalized);
+}
+
+function hostAccess(service, volumes = {}) {
+  const grants = [];
+  const hooks = [...(service.post_start ?? []), ...(service.pre_stop ?? [])];
+  if (service.privileged || hooks.some((hook) => hook.privileged)) grants.push('privileged');
+  for (const key of ['pid', 'ipc', 'network_mode', 'userns_mode', 'uts', 'cgroup']) {
+    if (service[key] === 'host') grants.push(`${key}: host`);
+  }
+  for (const capability of service.cap_add ?? []) grants.push(`cap_add: ${capability}`);
+  if (service.devices?.length || service.device_cgroup_rules?.length) grants.push('devices');
+  if (service.security_opt?.some((option) => /unconfined|label.disable/.test(option))) grants.push('unconfined');
+  const sources = (service.volumes ?? []).map((volume) => (volume.type === 'volume' ? volumes[volume.source]?.driver_opts?.device : volume.source));
+  if (service.use_api_socket || sources.some((source) => source && exposesDockerSocket(source))) grants.push('docker socket');
+  return grants.toSorted((a, b) => a.localeCompare(b));
+}
+
+const isPinned = (image) => /^[^@\s]+:(?!latest@)[^:/@\s]+@sha256:[a-f0-9]{64}$/.test(image ?? '');
+
+test('only approved Compose services reach the host, and every pulled image is pinned by digest', { skip }, () => {
+  const services = new Map();
+  for (const file of composeFiles) {
+    const config = resolve(file);
+    for (const [name, service] of Object.entries(config.services)) {
+      services.set(name, service);
+      assert.deepEqual(hostAccess(service, config.volumes), approvedHostAccess[name] ?? [],
+        `${file}: ${name} host access differs from approvedHostAccess in scripts/ci/compose-policy.test.mjs`);
+      // Services with a build section run an image built from this repository.
+      if (!service.build) assert.ok(isPinned(service.image), `${file}: ${name} must pin ${service.image} as name:version@sha256:digest`);
+    }
+  }
+  for (const name of Object.keys(approvedHostAccess)) assert.ok(services.has(name), `${name} no longer exists: remove its approval`);
+  assert.ok([...services.values()].some((service) => !service.build), 'Expected the observability stack to pull images');
+});
+
+test('every form of host access is recognized after Compose resolves it', { skip }, (t) => {
+  const forms = {
+    'privileged: true': 'privileged',
+    'privileged: ${UNSET_BY_THIS_TEST:-true}': 'privileged',
+    'post_start: [{ command: id, privileged: true }]': 'privileged',
+    'pid: host': 'pid: host',
+    'network_mode: host': 'network_mode: host',
+    'ipc: host': 'ipc: host',
+    'cap_add: [SYS_ADMIN]': 'cap_add: SYS_ADMIN',
+    'devices: ["/dev/mem:/dev/mem"]': 'devices',
+    'security_opt: ["seccomp:unconfined"]': 'unconfined',
+    'volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]': 'docker socket',
+    'volumes: ["/run/docker.sock:/tmp/engine"]': 'docker socket',
+    'volumes: ["/var/run/:/host/run"]': 'docker socket',
+    'volumes: ["/:/host:ro"]': 'docker socket',
+    'volumes: [{ type: bind, source: /var/run/docker.sock, target: /engine }]': 'docker socket',
+    'volumes: ["socket:/engine"]': 'docker socket',
+    '<<: *socket': 'docker socket',
+  };
+  const safe = ['cap_drop: [ALL]', 'security_opt: ["no-new-privileges:true"]', 'pid: "service:s0"', 'volumes: ["./data:/data", "plain:/plain"]', 'privileged: false'];
+  const lines = [...Object.keys(forms), ...safe].map((form, index) => `  s${index}:\n    image: example:1\n    ${form}\n`);
+  const file = path.join(temporaryDirectory(t, 'compose-policy-'), 'compose.yml');
+  writeFileSync(file, `name: fixture\nx-socket: &socket\n  volumes: ["/var/run/docker.sock:/engine"]\nservices:\n${lines.join('')}`
+    + 'volumes:\n  plain: {}\n  socket:\n    driver_opts: { type: none, o: bind, device: /var/run/docker.sock }\n');
+  const config = resolve(file);
+  const access = [...lines.keys()].map((index) => hostAccess(config.services[`s${index}`], config.volumes));
+  assert.deepEqual(access, [...Object.values(forms).map((grant) => [grant]), ...safe.map(() => [])]);
+});
+
+test('image pins need a version and a digest', () => {
+  const digest = `sha256:${'a'.repeat(64)}`;
+  for (const image of [`grafana/loki:1.2.3@${digest}`, `localhost:5000/loki:1@${digest}`]) assert.ok(isPinned(image), image);
+  for (const image of [undefined, 'grafana/loki', 'grafana/loki:1.2.3', `grafana/loki@${digest}`, `localhost:5000/loki@${digest}`,
+    `grafana/loki:latest@${digest}`, 'grafana/loki:1.2.3@sha256:abc']) assert.ok(!isPinned(image), String(image));
+});
