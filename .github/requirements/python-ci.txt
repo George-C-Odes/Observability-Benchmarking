@@ -346,8 +346,8 @@ packaging==26.4 \
     #   opentelemetry-instrumentation
     #   virtualenv
     #   wheel
-platformdirs==4.15.1 \
-    --hash=sha256:0240841bd188c9faa801d410c660650f3996f9e88c630ac94a3e7d9649f0b630
+platformdirs==4.16.0 \
+    --hash=sha256:b1e850499b77dd0c1d949a34c72f54efa964c59e66eb94bcc9ea05ceeb33dc18
     # via
     #   -r .github/requirements/qodana.in
     #   virtualenv
@@ -404,8 +404,8 @@ pyroscope-otel==1.1.1 \
     # via
     #   -r services/python/django/gunicorn/ASGI/requirements.txt
     #   -r services/python/django/gunicorn/WSGI/requirements.txt
-python-discovery==1.9.15 \
-    --hash=sha256:00d778df9a6305af0e7dbbe86a5c383f9e6e7480e847b4d7fa0b7675f4c4a63f
+python-discovery==1.9.16 \
+    --hash=sha256:9223903b3c5170eeeef83a545acdcb3ded286c1e6907a114b1d6d7d60b48156a
     # via virtualenv
 ruff==0.17.8 \
     --hash=sha256:2d0b10cb54b8b27767f1d1e4380be7073e35782706b8558b647f06d81769182b \
@@ -447,8 +447,8 @@ typing-extensions==4.16.0 \
 uvicorn==0.58.0 \
     --hash=sha256:438461e63406d4d7688c70cfe5b83ac9bbb3dae0554e653fe4d154c64665603e
     # via -r services/python/django/gunicorn/ASGI/requirements.txt
-virtualenv==21.18.1 \
-    --hash=sha256:db604e21fd6dcdac97f0da4eb01b884f06d3845734cfbda90dbe2d59ad410cf7
+virtualenv==21.19.0 \
+    --hash=sha256:184ab6a8b4653ad148ab9bedab2c8b5c79c83736b3a7ece1d5c629780cccbb5b
     # via -r .github/requirements/qodana.in
 wheel==0.48.0 \
     --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab
