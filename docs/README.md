@@ -227,6 +227,11 @@ includes them. Liquid 4.0.4 requires `bigdecimal`; it used to arrive transitivel
 dropped that dependency in 4.37.0. List such gems directly in `docs/Gemfile` (as `logger` and `bigdecimal` are),
 then run `bundle install`. This affects the CI build too, not only Windows.
 
+**`'Data_Wrap_Struct' was not declared in this scope` while installing `eventmachine`**
+— You are on Ruby 4.1 or later, which removed a C API that `eventmachine` 1.2.7 (a Jekyll dependency) still uses. Use the
+version in `docs/.ruby-version`. `renovate.json` holds Ruby below 4.1 until
+[eventmachine releases a fix](https://github.com/eventmachine/eventmachine/issues/1032). This affects the CI build too.
+
 **`cc1.exe: fatal error: ... Permission denied`**
 — Your antivirus is blocking the compiler from reading temporary source files.
 Add an exclusion for your Ruby gems directory (e.g. `%USERPROFILE%\scoop\persist\ruby\gems`).

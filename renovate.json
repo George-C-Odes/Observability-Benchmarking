@@ -358,6 +358,12 @@
       "allowedVersions": "<1.11.0"
     },
     {
+      "description": "Jekyll's eventmachine 1.2.7 does not compile on Ruby 4.1; hold the docs Ruby below it until eventmachine releases a fix (eventmachine/eventmachine#1032).",
+      "matchDatasources": ["ruby-version"],
+      "matchPackageNames": ["ruby"],
+      "allowedVersions": "<4.1.0"
+    },
+    {
       "description": "Relay the orchestrator's PMD version into the CI archive lock and documentation using trusted base scripts.",
       "matchManagers": ["maven"],
       "matchFileNames": ["utils/orchestrator/pom.xml"],
