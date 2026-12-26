@@ -721,7 +721,7 @@ test('every job that runs the scripts/ci tests installs their pinned dependencie
   assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the scripts/ci tests');
 });
 
-test('every job that runs the Dockerfile policy test sets up Go from the resolver module first', () => {
+test('every job that runs the Dockerfile policy test sets up Go from the resolver module first and logs in to Docker Hub', () => {
   // dockerfile-policy.test.mjs builds .github/dockerfile-resolver, so a job that runs it,
   // by name or through a glob over scripts/ci, needs that module's Go version first.
   const runsPolicy = (run) => /\bnode --test\b/.test(run)
@@ -731,13 +731,26 @@ test('every job that runs the Dockerfile policy test sets up Go from the resolve
     && step.with?.['cache-dependency-path'] === '.github/dockerfile-resolver/go.sum';
   let callers = 0;
   for (const file of readdirSync(join(root, '.github/workflows'))) {
-    for (const [id, job] of Object.entries(parseYaml(workflow(basename(file, '.yml'))).jobs)) {
+    const document = parseYaml(workflow(basename(file, '.yml')));
+    for (const [id, job] of Object.entries(document.jobs)) {
       const steps = job.steps ?? [];
       const first = steps.findIndex((step) => runsPolicy(step.run ?? ''));
       if (first < 0) continue;
       callers += 1;
       assert.ok(steps.slice(0, first).some(setsUpGo), `${file}/${id} must set up Go from .github/dockerfile-resolver/go.mod before the Dockerfile policy test`);
     }
+    // Anonymous Docker Hub lookups share the runner IP's pull limit. Only the steps
+    // that run the test receive the login: once it is taken from them, no workflow,
+    // job or step may mention it.
+    for (const [id, job] of Object.entries(document.jobs)) {
+      for (const step of (job.steps ?? []).filter(({ run }) => runsPolicy(run ?? ''))) {
+        for (const name of ['DOCKERHUB_USERNAME', 'DOCKERHUB_TOKEN']) {
+          assert.equal(step.env?.[name], `\${{ secrets.${name} }}`, `${file}/${id}: ${name} in step ${step.name}`);
+          delete step.env[name];
+        }
+      }
+    }
+    assert.doesNotMatch(JSON.stringify(document), /dockerhub_/i, `${file} exposes the Docker Hub login outside the Dockerfile policy test step`);
   }
   assert.ok(callers >= 2, 'Expected Workflow Quality and Sonar to run the Dockerfile policy test');
   // Workflow Quality also checks the module the test builds.

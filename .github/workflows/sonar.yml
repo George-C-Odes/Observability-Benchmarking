@@ -96,6 +96,11 @@ jobs:
           cache-dependency-path: .github/dockerfile-resolver/go.sum
       - name: Measure JavaScript tooling coverage
         id: javascript_tooling_coverage
+        # Docker Hub limits anonymous pulls per shared runner IP. The Dockerfile
+        # resolver logs in with these after a 429; forks have neither.
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           node --test --experimental-test-coverage \
             --test-coverage-include='scripts/**/*.mjs' \
