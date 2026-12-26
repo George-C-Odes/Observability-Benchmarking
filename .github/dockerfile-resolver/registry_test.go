@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,79 +48,100 @@ func TestHubCredentials(t *testing.T) {
 	}
 }
 
-// registry serves one image to holders of a bearer token, which its token
-// endpoint issues for the login, or for anyone when no login is set. It
-// records the credentials it was sent and counts manifest requests.
+// registry serves one image to holders of a bearer token. Its token endpoint
+// issues one for the login, and to callers that send no login when anonymous
+// is set. It records the logins it was sent and counts manifest requests.
 type registry struct {
 	*httptest.Server
-	username, password string
-	sent               []string
-	manifests          int
+	login            string
+	anonymous        bool
+	sent             []string
+	config, manifest []byte
+	manifests        int
 }
 
-func newRegistry(t *testing.T, username, password string) *registry {
+const baseImageUser = "65532"
+
+func newRegistry(t *testing.T, login string, anonymous bool) *registry {
 	t.Helper()
-	encode := func(value any) []byte {
-		data, err := json.Marshal(value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
-	config := encode(ocispecs.Image{Platform: platform, RootFS: ocispecs.RootFS{Type: "layers"}, Config: ocispecs.ImageConfig{User: "65532"}})
-	manifest := encode(map[string]any{
+	config := encode(t, map[string]any{
+		"architecture": "amd64", "os": "linux", "rootfs": map[string]any{"type": "layers"},
+		"config": map[string]any{"User": baseImageUser},
+	})
+	manifest := encode(t, map[string]any{
 		"schemaVersion": 2, "mediaType": ocispecs.MediaTypeImageManifest, "layers": []any{},
 		"config": ocispecs.Descriptor{MediaType: ocispecs.MediaTypeImageConfig, Digest: digest.FromBytes(config), Size: int64(len(config))},
 	})
-	r := &registry{username: username, password: password}
+	r := &registry{login: login, anonymous: anonymous, config: config, manifest: manifest}
 	r.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/token" {
-			user, secret, _ := req.BasicAuth()
-			if req.Method == http.MethodPost {
-				user, secret = req.PostFormValue("username"), req.PostFormValue("password")
-			}
-			if user != "" || secret != "" {
-				r.sent = append(r.sent, user+":"+secret)
-			}
-			if user != r.username || secret != r.password {
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
-			fmt.Fprint(w, `{"token":"issued","access_token":"issued"}`)
-			return
-		}
-		if req.Header.Get("Authorization") != "Bearer issued" {
-			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm="%s/token",service="test",scope="repository:app:pull"`, r.URL))
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		body, mediaType := config, ocispecs.MediaTypeImageConfig
-		if strings.Contains(req.URL.Path, "/manifests/") {
-			r.manifests++
-			body, mediaType = manifest, ocispecs.MediaTypeImageManifest
-		}
-		w.Header().Set("Content-Type", mediaType)
-		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
-		w.Header().Set("Docker-Content-Digest", digest.FromBytes(body).String())
-		if req.Method != http.MethodHead {
-			_, _ = w.Write(body)
+			r.serveToken(w, req)
+		} else {
+			r.serveImage(w, req)
 		}
 	}))
 	t.Cleanup(r.Close)
 	return r
 }
 
+func encode(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func (r *registry) serveToken(w http.ResponseWriter, req *http.Request) {
+	name, secret, _ := req.BasicAuth()
+	if req.Method == http.MethodPost {
+		name, secret = req.PostFormValue("username"), req.PostFormValue("password")
+	}
+	login := name + ":" + secret
+	allowed := login == r.login
+	if login == ":" {
+		allowed = r.anonymous
+	} else {
+		r.sent = append(r.sent, login)
+	}
+	if !allowed {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	fmt.Fprint(w, `{"token":"issued","access_token":"issued"}`)
+}
+
+func (r *registry) serveImage(w http.ResponseWriter, req *http.Request) {
+	if req.Header.Get("Authorization") != "Bearer issued" {
+		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm="%s/token",service="test",scope="repository:app:pull"`, r.URL))
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	body, mediaType := r.config, ocispecs.MediaTypeImageConfig
+	if strings.Contains(req.URL.Path, "/manifests/") {
+		r.manifests++
+		body, mediaType = r.manifest, ocispecs.MediaTypeImageManifest
+	}
+	w.Header().Set("Content-Type", mediaType)
+	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+	w.Header().Set("Docker-Content-Digest", digest.FromBytes(body).String())
+	if req.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
+}
+
 func (r *registry) image() string { return strings.TrimPrefix(r.URL, "http://") + "/app:1" }
 
 func TestRegistryResolverLogsIn(t *testing.T) {
-	server := newRegistry(t, "user", "synthetic")
+	server := newRegistry(t, "user:synthetic", false)
 	resolver := newRegistryResolver(func(string) (string, string, error) { return "user", "synthetic", nil })
 	file := resolveFile(context.Background(), []byte("FROM "+server.image()+"\n"), resolver, nil)
 	if file.Error != "" {
 		t.Fatal(file.Error)
 	}
-	if user := file.Stages[0].User; user != "65532" {
-		t.Errorf("user %q, want the base image's 65532", user)
+	if user := file.Stages[0].User; user != baseImageUser {
+		t.Errorf("user %q, want the base image's %s", user, baseImageUser)
 	}
 	if len(server.sent) == 0 {
 		t.Error("the registry received no login")
@@ -135,7 +157,8 @@ func TestRegistryResolverLogsIn(t *testing.T) {
 }
 
 func TestRejectedLoginFails(t *testing.T) {
-	server := newRegistry(t, "user", "synthetic")
+	// The registry also serves anonymous callers, so falling back to one would succeed.
+	server := newRegistry(t, "user:synthetic", true)
 	resolver := newRegistryResolver(func(string) (string, string, error) { return "user", "wrong-secret", nil })
 	_, _, _, err := resolver.ResolveImageConfig(context.Background(), server.image(), sourceresolver.Opt{})
 	if err == nil {
@@ -144,10 +167,13 @@ func TestRejectedLoginFails(t *testing.T) {
 	if strings.Contains(err.Error(), "wrong-secret") {
 		t.Errorf("error %q contains the secret", err)
 	}
+	if !slices.Contains(server.sent, "user:wrong-secret") {
+		t.Errorf("the registry received %v, want the rejected login", server.sent)
+	}
 }
 
 func TestHubLoginStaysWithDockerHub(t *testing.T) {
-	server := newRegistry(t, "", "")
+	server := newRegistry(t, "", true)
 	login, err := hubCredentials(environment(map[string]string{hubUsernameEnv: "user", hubTokenEnv: "synthetic"}))
 	if err != nil {
 		t.Fatal(err)
@@ -157,5 +183,14 @@ func TestHubLoginStaysWithDockerHub(t *testing.T) {
 	}
 	if len(server.sent) != 0 {
 		t.Errorf("another registry received %v", server.sent)
+	}
+}
+
+func TestCacheKeepsOSVersionsApart(t *testing.T) {
+	windows := func(version string) ocispecs.Platform {
+		return ocispecs.Platform{OS: "windows", Architecture: "amd64", OSVersion: version}
+	}
+	if cacheKey("app:1", windows("10.0.17763.1")) == cacheKey("app:1", windows("10.0.20348.1")) {
+		t.Error("two Windows versions share one cache entry")
 	}
 }

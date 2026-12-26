@@ -7,11 +7,13 @@ import (
 
 	"github.com/containerd/containerd/v2/core/remotes"
 	"github.com/containerd/containerd/v2/core/remotes/docker"
+	"github.com/containerd/platforms"
 	"github.com/moby/buildkit/client/llb/sourceresolver"
 	"github.com/moby/buildkit/util/contentutil"
 	"github.com/moby/buildkit/util/imageutil"
 	"github.com/moby/buildkit/version"
 	digest "github.com/opencontainers/go-digest"
+	ocispecs "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
 const (
@@ -77,7 +79,7 @@ func (r *registryResolver) ResolveImageConfig(ctx context.Context, ref string, o
 	if opt.ImageOpt != nil && opt.ImageOpt.Platform != nil {
 		target = *opt.ImageOpt.Platform
 	}
-	key := fmt.Sprintf("%s %s/%s/%s", ref, target.OS, target.Architecture, target.Variant)
+	key := cacheKey(ref, target)
 	if found, ok := r.cache[key]; ok {
 		return ref, found.digest, found.config, nil
 	}
@@ -87,4 +89,10 @@ func (r *registryResolver) ResolveImageConfig(ctx context.Context, ref string, o
 	}
 	r.cache[key] = imageConfig{digest: dgst, config: config}
 	return ref, dgst, config, nil
+}
+
+// cacheKey keeps apart platforms that differ only in OS version, which select
+// different images from one index.
+func cacheKey(ref string, target ocispecs.Platform) string {
+	return ref + " " + platforms.FormatAll(target)
 }

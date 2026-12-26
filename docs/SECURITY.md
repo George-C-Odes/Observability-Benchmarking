@@ -308,6 +308,7 @@ Docker Compose is not scanned: it is not a supported Checkov framework.
 - Configure the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a token with the **Public Repo
   Read-only** permission) so these lookups do not hit Docker Hub's anonymous pull limit, which hosted runners
   share. The resolver sends them to Docker Hub alone. Without them, as in fork PRs, lookups are anonymous.
+  Dependabot PRs read only Dependabot secrets, so add both there too to cover them.
 - `.github/checkov.yml` excludes generated dependency/build directories while keeping source Dockerfiles
   and `.github` workflows in scope. External module and platform metadata downloads are disabled.
 - Each framework retains its available SARIF report in `checkov-github_actions` or `checkov-dockerfile`
