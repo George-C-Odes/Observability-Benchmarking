@@ -88,8 +88,9 @@ configurations, then runs `pip check`. The install and lint configurations use t
 so they need no activation. `pyroscope-io` is filtered out because it has no Windows wheels and only
 builds on Linux; the app handles its absence gracefully.
 
-When `PYTHON_VERSION` moves to a new minor, close whatever uses the virtualenv and recreate it with
-`python -m venv --clear .venv`, then install again.
+When `PYTHON_VERSION` moves to a new minor, run `deactivate` if the virtualenv is active and close whatever else uses it.
+Check that `python --version` shows the new minor, recreate the virtualenv with `python -m venv --clear .venv`, then
+install again. With the old virtualenv still active, `python` would recreate it on the old version.
 
 ### Configure the Python interpreter in IntelliJ
 

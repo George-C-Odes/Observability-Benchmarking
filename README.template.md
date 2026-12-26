@@ -957,6 +957,13 @@ The documentation includes portfolio-oriented content highlighting the skills de
 
 **Tracking**: [grafana/alloy#4921](https://github.com/grafana/alloy/issues/4921)
 
+### No eBPF Profiles for Python 3.15
+**Issue**: The Django services have no `ebpf/python/...` profiles in Pyroscope when they run on Python 3.15.
+
+**Cause**: The eBPF profiler in Alloy 1.10.2 doesn't support Python 3.15 and logs `unsupported python version`. Alloy 1.23.0 supports it, but its profiler doesn't start on WSL2 (see above).
+
+**Workaround**: Set `PROFILING_AGENT: true` in `compose/.env` and recreate the containers. Django then sends `agent/django-platform` and `agent/django-reactive` profiles through its Python SDK. The setting also enables the Pyroscope agent in the JVM services that support it, which adds overhead, so don't compare those benchmark results with runs that had it off.
+
 ### Profile-to-Span Correlation Reliability
 **Issue**: Grafana's profile-to-span correlation is experimental, doesn't always work and only supported via Java agent.
 
