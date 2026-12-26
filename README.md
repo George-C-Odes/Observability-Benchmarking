@@ -910,7 +910,7 @@ PYROSCOPE_AGENT_ENABLED=false  # Enable/disable Java profiling agent
 - OpenTelemetry SDK instrumentation (traces, metrics, logs) via `opentelemetry-instrumentation-django`
 - Pyroscope profiling via `pyroscope-io` Python SDK
 - `cachetools.TTLCache` (with optional plain `dict` adapter for hot-path syscall elimination)
-- Python 3.13+ on CPython
+- CPython, at the `PYTHON_VERSION` in `compose/.env`
 
 ### Recommendations for Production
 

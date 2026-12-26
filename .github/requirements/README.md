@@ -162,7 +162,7 @@ directory, following the existing Django install/upgrade naming convention:
 
 | Configuration                                                           | Purpose                                                                                                                                  | Prerequisites                                                                  |
 |-------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| [`[install] Python CI`](../../.run/%5Binstall%5D%20Python%20CI.run.xml) | Install hash-verified pip, the compiler lock (pip-tools and its dependencies), and the tools from `build.in`, `coverage.in`, and `qodana.in`; finish with `pip check`. | PowerShell 7 and Python of the `PYTHON_VERSION` minor on the IDE process's `PATH`, preferably from a virtualenv. |
+| [`[install] Python CI`](../../.run/%5Binstall%5D%20Python%20CI.run.xml) | Install hash-verified pip, the compiler lock (pip-tools and its dependencies), and the tools from `build.in`, `coverage.in`, and `qodana.in`; finish with `pip check`. | PowerShell 7 and Python of the `PYTHON_VERSION` minor in the active virtualenv or the repository's `.venv`. |
 | [`[install] Django G`](../../.run/%5Binstall%5D%20Django%20G.run.xml) | Install hash-verified pip, both runtime locks' exact pins except Pyroscope (no Windows wheels), the editable common package, and the Ruff pin from `requirements-dev.txt` used by the `[lint] Django G` configurations; finish with `pip check`. | Same as `[install] Python CI`. |
 | [`[upgrade] Python CI`](../../.run/%5Bupgrade%5D%20Python%20CI.run.xml) | In a disposable Linux `python:<PYTHON_VERSION>-slim-bookworm` container (the Django Dockerfiles' base), move the exact pins in `pip.in`, `lock-compiler.in`, `build.in`, `coverage.in`, and `qodana.in` to their newest release at least two days old (`bump_pins.py`), refresh `lock-compiler.txt`, reinstall the moved pip and compiler, then regenerate both locks with `update-lock.sh --upgrade`. | PowerShell 7 and a running Docker daemon configured for Linux containers. |
 | [`[upgrade] Django G`](../../.run/%5Bupgrade%5D%20Django%20G.run.xml) | Upgrade the WSGI and ASGI runtime locks within their `requirements.in` ranges in the same container, using the relay's `runtimeLockCompileArgs` invocation plus `--upgrade`, then run `update-lock.sh` for the hash inventory and Docker projections. | Same as `[upgrade] Python CI`. |
@@ -188,8 +188,8 @@ anything else. The container bootstraps from `pip.in`, and `update-lock.sh` also
 performs that bootstrap when invoked directly.
 
 Both install configurations print the interpreter path and version, reject a Python
-minor other than `PYTHON_VERSION`'s in `compose/.env`, warn when `python` is not in a virtualenv,
-and target the `python` environment on the IDE process's `PATH`; neither regenerates locks.
+minor other than `PYTHON_VERSION`'s in `compose/.env`, and install into the active virtualenv or, without
+one, the repository's `.venv`. They stop when neither exists and never use a global interpreter. Neither regenerates locks.
 `[install] Python CI` does not install Django or Pyroscope. `[install] Django G` installs the runtime
 pins without hash checking, because host platforms add packages the Linux inventory lacks (Django's
 `tzdata` on Windows); the exact pins still come from the locks. The upgrade configurations read

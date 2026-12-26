@@ -29,21 +29,29 @@ function Get-PythonVersion {
     return $match.Matches[0].Groups[1].Value
 }
 
+# The active virtualenv, otherwise the repository .venv that the shared run configurations use. Never a global
+# interpreter: that pollutes it, and Scoop's linked Scripts folder makes pip's own upgrade fail.
+function Get-HostPython {
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        & python -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)' 2>$null
+        if ($LASTEXITCODE -eq 0) { return 'python' }
+    }
+    $venv = Join-Path $PWD.Path ($IsWindows ? '.venv/Scripts/python.exe' : '.venv/bin/python')
+    if (Test-Path $venv) { return $venv }
+    throw 'No active virtualenv and no .venv in the repository. Create it with: python -m venv .venv'
+}
+
 function Assert-HostPython {
     param([string]$Version)
 
     $minor = ($Version -split '\.')[0..1] -join '.'
-    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required.')"
-    Invoke-CheckedCommand python @('-c', $check)
-    & python -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)'
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warning 'python is not running in a virtualenv; packages will be installed into this interpreter globally.'
-    }
+    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required. Recreate the virtualenv with it: python -m venv --clear .venv')"
+    Invoke-CheckedCommand $hostPython @('-c', $check)
 }
 
 function Install-HashedPip {
     Write-Host 'Installing the hash-verified pip pinned in pip.in...'
-    Invoke-CheckedCommand python @(
+    Invoke-CheckedCommand $hostPython @(
         '-m', 'pip', 'install', '--upgrade', '--require-hashes', '--only-binary=:all:', '--no-deps',
         '--constraint', '.github/requirements/pip.in', '--requirement', '.github/requirements/pip.txt'
     )
@@ -53,20 +61,22 @@ Push-Location (Join-Path $PSScriptRoot '../..')
 try {
     $pythonVersion = Get-PythonVersion
     if ($Action -eq 'Install') {
+        $hostPython = Get-HostPython
         Assert-HostPython $pythonVersion
         Install-HashedPip
-        Invoke-CheckedCommand python @(
+        Invoke-CheckedCommand $hostPython @(
             '-m', 'pip', 'install', '--require-hashes', '--only-binary=:all:',
             '--constraint', '.github/requirements/lock-compiler.in', '--requirement', '.github/requirements/lock-compiler.txt'
         )
-        Invoke-CheckedCommand python @(
+        Invoke-CheckedCommand $hostPython @(
             '-m', 'pip', 'install', '--require-hashes', '--only-binary=:all:',
             '--constraint', '.github/requirements/python-ci.txt',
             '--requirement', '.github/requirements/build.in', '--requirement', '.github/requirements/coverage.in',
             '--requirement', '.github/requirements/qodana.in'
         )
-        Invoke-CheckedCommand python @('-m', 'pip', 'check')
+        Invoke-CheckedCommand $hostPython @('-m', 'pip', 'check')
     } elseif ($Action -eq 'InstallDjango') {
+        $hostPython = Get-HostPython
         Assert-HostPython $pythonVersion
         Install-HashedPip
         # Exact pins from both runtime locks, without Pyroscope (no Windows wheels). Not hash-checked: host
@@ -76,14 +86,14 @@ try {
         try {
             Get-Content "$root/WSGI/requirements.txt", "$root/ASGI/requirements.txt" |
                 Where-Object { $_ -notmatch 'pyroscope' } | Set-Content $requirements.FullName
-            Invoke-CheckedCommand python @(
+            Invoke-CheckedCommand $hostPython @(
                 '-m', 'pip', 'install', '--editable', "$root/common", '--requirement', $requirements.FullName,
                 '--requirement', "$root/WSGI/requirements-dev.txt", '--requirement', "$root/ASGI/requirements-dev.txt"
             )
         } finally {
             Remove-Item $requirements.FullName -Force -ErrorAction SilentlyContinue
         }
-        Invoke-CheckedCommand python @('-m', 'pip', 'check')
+        Invoke-CheckedCommand $hostPython @('-m', 'pip', 'check')
     } else {
         # Bash code is a single Docker argument; only the required trees are mounted.
         $bootstrap = @'
