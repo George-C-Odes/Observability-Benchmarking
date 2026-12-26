@@ -61,7 +61,7 @@ jobs:
       checks: write
     name: Qodana (${{ matrix.name }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       SCAN_ENABLED: ${{ needs.changes.outputs[matrix.name] }}
     strategy:

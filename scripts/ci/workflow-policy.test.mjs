@@ -256,8 +256,9 @@ function isScannerStep({ uses = '', run = '', with: inputs = {} }) {
 }
 
 // A job that reaches its timeout is cancelled, which skips the steps that keep
-// the report and logs. A step that reaches its own only fails. So the limits of
-// a job's scanners must expire at least five minutes before the job's.
+// the report and logs. A step that reaches its own only fails. A step's limit
+// starts with the step, so the limits of all steps up to the last scanner count.
+// The five minutes left are for the steps without a limit and for the uploads.
 function scannerTimeoutViolations(jobs) {
   const violations = [];
   for (const [name, job] of Object.entries(jobs)) {
@@ -269,8 +270,8 @@ function scannerTimeoutViolations(jobs) {
     for (const step of scanners) {
       if (!Number.isInteger(step['timeout-minutes'])) violations.push(`${name}: ${step.name} needs its own timeout-minutes`);
     }
-    const total = scanners.reduce((sum, step) => sum + (Number(step['timeout-minutes']) || 0), 0);
-    if (scanners.length > 0 && !(total + 5 <= job['timeout-minutes'])) violations.push(`${name}: the scanner limits (${total} minutes) must end 5 minutes before the job's`);
+    const total = steps.slice(0, steps.findLastIndex(isScannerStep) + 1).reduce((sum, step) => sum + (Number(step['timeout-minutes']) || 0), 0);
+    if (scanners.length > 0 && !(total + 5 <= job['timeout-minutes'])) violations.push(`${name}: the step limits up to the last scanner (${total} minutes) must end 5 minutes before the job's`);
   }
   return violations;
 }
@@ -304,6 +305,9 @@ test('the scanner timeout check rejects missing, late and unrecognized scanner s
   }
   const [scanner] = forms;
   assert.equal(violations([{ ...scanner, 'timeout-minutes': 8 }, { ...scanner, 'timeout-minutes': 8 }]), 1, 'limits add up');
+  const download = { uses: './.github/actions/download-verified', 'timeout-minutes': 8 };
+  assert.equal(violations([download, { ...scanner, 'timeout-minutes': 8 }]), 1, 'a slow step before the scanner');
+  assert.equal(violations([{ ...scanner, 'timeout-minutes': 8 }, download]), 0, 'a limit after the scanner');
   assert.equal(scannerTimeoutViolations({ job: { steps: [{ ...scanner, 'timeout-minutes': 8 }] } }).length, 1, 'no job limit');
   assert.equal(violations([{ run: 'new-scanner --sarif' }, upload]), 1, 'unrecognized scanner');
   assert.equal(violations([{ uses: './.github/actions/download-artifact' }, upload]), 0, 'upload of a downloaded report');

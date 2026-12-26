@@ -87,6 +87,14 @@ function hostAccess(service, config) {
 // Compose can pull the image of a service that has a build section too, unless
 // its pull policy rules that out; the default policy tries a pull first.
 const mayPull = (service) => !service.build || !['never', 'build'].includes(service.pull_policy);
+// Every image Compose can pull for a service: its own, those it mounts as
+// volumes, and those its build reads as extra contexts.
+function pulledImages(service) {
+  const volumes = (service.volumes ?? []).filter(({ type }) => type === 'image').map(({ source }) => source);
+  const contexts = Object.values(service.build?.additional_contexts ?? {}).filter((context) => context.startsWith('docker-image://'))
+    .map((context) => context.slice('docker-image://'.length));
+  return [...(mayPull(service) ? [service.image] : []), ...volumes, ...contexts];
+}
 const isPinned = (image) => /^[^@\s]+:(?!latest@)[^:/@\s]+@sha256:[a-f0-9]{64}$/.test(image ?? '');
 
 test('only approved Compose services reach the host, and every pulled image is pinned by digest', { skip }, () => {
@@ -97,8 +105,9 @@ test('only approved Compose services reach the host, and every pulled image is p
       services.set(name, service);
       assert.deepEqual(hostAccess(service, config), approvedHostAccess[name] ?? [],
         `${file}: ${name} host access differs from approvedHostAccess in scripts/ci/compose-policy.test.mjs`);
-      assert.ok(!mayPull(service) || isPinned(service.image),
-        `${file}: ${name} must pin ${service.image} as name:version@sha256:digest, or have a build section and pull_policy: never`);
+      for (const image of pulledImages(service)) {
+        assert.ok(isPinned(image), `${file}: ${name} must pin ${image} as name:version@sha256:digest; only an image built here with pull_policy: never is exempt`);
+      }
     }
   }
   for (const name of Object.keys(approvedHostAccess)) assert.ok(services.has(name), `${name} no longer exists: remove its approval`);
@@ -156,6 +165,23 @@ test('only a build section with a policy that never pulls exempts an image from 
   const { services } = resolve(file);
   assert.deepEqual(Object.fromEntries(Object.entries(services).map(([name, value]) => [name, mayPull(value)])),
     { ...policies, default: true, unbuilt: true });
+});
+
+test('images mounted as volumes or read as build contexts need a pin too', { skip }, (t) => {
+  const file = path.join(temporaryDirectory(t, 'compose-policy-'), 'compose.yml');
+  writeFileSync(file, `name: fixture
+services:
+  built:
+    image: example
+    pull_policy: never
+    build: { context: ., additional_contexts: { base: "docker-image://alpine:3", source: ./src, sibling: "service:default" } }
+    volumes: [{ type: image, source: "busybox:latest", target: /assets }, "./data:/data", "named:/named"]
+  default: { image: "example:1", build: . }
+volumes: { named: {} }
+`);
+  const { services } = resolve(file);
+  assert.deepEqual(pulledImages(services.built), ['busybox:latest', 'alpine:3']);
+  assert.deepEqual(pulledImages(services.default), ['example:1']);
 });
 
 test('image pins need a version and a digest', () => {
