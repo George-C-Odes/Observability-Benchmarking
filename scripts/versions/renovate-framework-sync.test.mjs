@@ -124,6 +124,15 @@ test('release-age gates preserve registry policies and scope GitHub tags to CPyt
   assert.equal(agent[0].minimumReleaseAgeBehaviour, 'timestamp-required');
 });
 
+// The pins live in docs/.ruby-version and pages.yml, so the hold must not be limited to one manager or file.
+test('Renovate holds the docs Ruby below 4.1 in both pinned files', () => {
+  const rules = config.packageRules.filter(({ matchDatasources }) => matchDatasources?.includes('ruby-version'));
+  assert.equal(rules.length, 1);
+  const { description, ...rule } = rules[0];
+  assert.ok(description);
+  assert.deepEqual(rule, { matchDatasources: ['ruby-version'], matchPackageNames: ['ruby'], allowedVersions: '<4.1.0' });
+});
+
 // Quarkus hotfixes such as 4.0.2.1 sort above the version Maven Central tags as latest.
 test('Renovate offers Quarkus hotfixes beyond the latest tag', () => {
   const rules = config.packageRules.filter(({ respectLatest }) => respectLatest !== undefined);
