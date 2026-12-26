@@ -288,7 +288,10 @@ docker compose --project-directory compose \
 # Builder stage - GraalVM Native Image
 FROM container-registry-frankfurt.oracle.com/graalvm/native-image:{{JAVA_MAJOR_VERSION}}.{{JAVA_MINOR_PATCH_VERSION}}-ol9
 
-# Install yq for YAML manipulation, after checking it against the pinned SHA-256
+# Install yq for YAML manipulation, after checking it against the pinned SHA-256.
+# services/java/spring/native/Dockerfile sets both values.
+ARG YQ_VERSION
+ARG YQ_SHA256
 RUN curl -fsSL -o /tmp/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" \
   && echo "${YQ_SHA256}  /tmp/yq" | sha256sum -c - \
   && install -m 0755 /tmp/yq /usr/local/bin/yq
