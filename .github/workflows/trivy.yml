@@ -12,6 +12,9 @@ on:
       - 'scripts/scanners/trivy-images.mjs'
       - '.trivyignore'
       - '.github/actions/setup-node/**'
+      - '.github/actions/upload-artifact/**'
+      - '.github/actions/download-artifact/**'
+      - '.github/actions/codeql-action/**'
       - '.github/actions/trivy/**'
       - '.github/workflows/trivy.yml'
   push:
@@ -25,6 +28,9 @@ on:
       - 'scripts/scanners/trivy-images.mjs'
       - '.trivyignore'
       - '.github/actions/setup-node/**'
+      - '.github/actions/upload-artifact/**'
+      - '.github/actions/download-artifact/**'
+      - '.github/actions/codeql-action/**'
       - '.github/actions/trivy/**'
       - '.github/workflows/trivy.yml'
   workflow_dispatch:
@@ -71,7 +77,10 @@ jobs:
           setfacl -m "u:${scanner_uid}:rwx" trivy-results
           node scripts/scanners/trivy-images.mjs list
 
+      # A job that times out is cancelled and skips the steps below; a step that
+      # times out only fails, so the report and logs are still kept.
       - name: Scan images
+        timeout-minutes: 20
         uses: ./.github/actions/trivy
         with:
           report-directory: trivy-results

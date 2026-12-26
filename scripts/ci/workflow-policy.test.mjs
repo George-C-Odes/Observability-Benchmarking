@@ -233,6 +233,11 @@ test('Trivy scans pinned images without secrets and uploads only complete scans 
   assertInOrder(prepare.run, ['mkdir -m 0755 trivy-results\n', 'setfacl -m "u:${scanner_uid}:rwx" trivy-results\n', 'node scripts/scanners/trivy-images.mjs list'], 'Trivy inputs');
   assert.doesNotMatch(prepare.run, /chmod|0777|a\+w|o\+w|chown|sudo|setfacl -R/);
   assert.equal(scan.if, undefined);
+  // The step limit must expire first: a job timeout cancels the report and artifact steps.
+  assert.ok(scan['timeout-minutes'] <= jobs.scan['timeout-minutes'] - 5, 'The Trivy step needs its own, shorter timeout');
+  // Two stalled images in one lane, each retried after 15 seconds, still fit the step.
+  const [, attempt] = /--timeout (\d+)m /.exec(readFileSync(join(root, '.github/actions/trivy/scan.sh'), 'utf8')) ?? [];
+  assert.ok(2 * (2 * Number(attempt) + 0.25) < scan['timeout-minutes'], 'The per-image timeout exceeds the step budget');
   assert.equal(report.run, 'node scripts/scanners/trivy-images.mjs report');
   for (const step of [report, retain]) assert.equal(step.if, "always() && !cancelled() && steps.prepare.outcome == 'success'");
   assert.deepEqual(retain.with, { name: 'trivy-results', path: 'trivy-results/', 'if-no-files-found': 'error', 'retention-days': 14 });

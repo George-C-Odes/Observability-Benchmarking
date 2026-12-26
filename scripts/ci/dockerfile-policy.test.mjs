@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { parse as parseYaml } from 'yaml';
-import { collectImages } from '../scanners/trivy-images.mjs';
+import { SHIPPED_STAGES, collectImages, dockerfileImages } from '../scanners/trivy-images.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
@@ -254,24 +255,51 @@ test('every stage ends as a numeric user and the final stage is not root', () =>
   for (const file of repository().files) assert.deepEqual(userViolations(file), [], file.path);
 });
 
-test('Trivy scans images BuildKit resolves, from every Dockerfile under services and utils', () => {
-  // Trivy's list comes from a small ARG reader; the frontend is the reference.
+// Trivy's image list comes from a line-based reader; BuildKit's own base for the
+// final stage and each shipped stage is the reference. Comparing with every image
+// a Dockerfile pulls would accept a build stage's base for the final one.
+function trivyViolations(file, source) {
   const qualified = (image) => {
     const segments = image.split('/');
     if (segments.length === 1) return `docker.io/library/${image}`;
     return /[.:]/.test(segments[0]) ? image : `docker.io/${image}`;
   };
-  const pulled = (file, image) => file.images.some((reference) => reference === qualified(image) || reference.startsWith(`${qualified(image)}@`));
-  const scanned = collectImages(repoRoot);
+  const shipped = SHIPPED_STAGES.filter((entry) => entry.file === file.path)
+    .map(({ stage }) => file.stages.find(({ name }) => name === stage));
+  const expected = [file.stages.at(-1), ...shipped].map((stage) => stage?.base).filter((base) => base !== '');
+  const actual = dockerfileImages(source, file.path).map(({ image }) => qualified(image));
+  return isDeepStrictEqual(actual, expected) ? [] : [`Trivy would scan ${actual}, but the image is built from ${expected}`];
+}
+
+test('Trivy scans exactly the images BuildKit builds the final images from', () => {
   const resolved = repository().files.filter((file) => /^(?:services|utils)\//.test(file.path));
   assert.ok(resolved.length > 0);
-  for (const file of resolved.filter(({ images }) => images.length > 0)) {
-    assert.ok(scanned.some(({ image }) => pulled(file, image)), `${file.path}: Trivy scans none of its images`);
+  for (const file of resolved) assert.deepEqual(trivyViolations(file, read(file.path)), [], file.path);
+  // The helper finds the same Dockerfiles by walking the tree.
+  const scanned = new Set(collectImages(repoRoot).map(({ image }) => image));
+  for (const file of resolved) {
+    for (const { image } of dockerfileImages(read(file.path), file.path)) assert.ok(scanned.has(image), `${file.path}: ${image} is not scanned`);
   }
-  for (const { image, file: name } of scanned.filter(({ file }) => !file.startsWith('compose/'))) {
-    const file = resolved.find((entry) => entry.path === name);
-    assert.ok(file && pulled(file, image), `${name}: BuildKit does not pull ${image}`);
-  }
+});
+
+test('the Trivy comparison accepts supported Dockerfiles and rejects misread ones', () => {
+  const accepted = [
+    'ARG BASE=alpine:1\nARG OTHER=1 BASE=busybox:2\nFROM alpine:1 AS build\nFROM ${BASE}\nUSER 1\n',
+    'ARG TAG="3" NAME=app\nARG BASE=$NAME:${TAG}\nFROM grafana/tool:1 AS build\nARG BASE=ignored:1\nFROM gcr.io/x/${BASE} AS last\n',
+    'FROM alpine:1 AS One\nFROM one AS two\nCOPY --from=busybox:2 /x /x\nFROM two\n', 'FROM alpine:1 AS build\nFROM scratch\nCOPY --from=build /x /x\n',
+  ];
+  // Forms the line-based reader does not support must fail here, not scan the wrong image.
+  const rejected = [
+    'ARG BASE=alpine:1\nARG OTHER=1 \\\n  BASE=busybox:2\nFROM alpine:1 AS build\nFROM ${BASE}\n',
+    'FROM alpine:1 AS build\nFROM busybox:2\nRUN echo \\\n  FROM alpine:1\n',
+    'FROM alpine:1 AS build\nFROM busybox:2\nRUN <<EOF\nFROM alpine:1\nEOF\n',
+  ];
+  const sources = [...accepted, ...rejected];
+  const results = resolveFixtures(sources);
+  sources.forEach((source, index) => {
+    assert.equal(results[index].error, undefined, source);
+    assert.equal(trivyViolations(results[index], source).length, index < accepted.length ? 0 : 1, source);
+  });
 });
 
 test('image validation rejects latest, missing, unresolved and malformed versions', () => {

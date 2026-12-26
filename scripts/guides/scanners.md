@@ -77,11 +77,13 @@ Run the image selection, report and entrypoint tests without Docker or network a
 node --test scripts/scanners/trivy-images.test.mjs
 ```
 
+The entrypoint tests also need Bash on `PATH` and are skipped without it.
+
 `trivy-images.mjs list` writes `trivy-results/images.txt`: every image in `compose/obs.yml`, the image each final
 stage under `services/` and `utils/` starts from, and the stages in `SHIPPED_STAGES` whose files are copied into a
 final image (the orchestrator's Docker CLI). Add an entry there when a Dockerfile copies files from another external
-image into its final stage. An image it cannot resolve fails the step. `dockerfile-policy.test.mjs` checks the list
-against the images BuildKit resolves.
+image into its final stage. An image it cannot resolve fails the step. The helper reads
+Dockerfiles line by line; `dockerfile-policy.test.mjs` fails if any stage base it finds differs from BuildKit's.
 
 `trivy-images.mjs report` derives the same list again and reads one JSON report per image. Findings are grouped per
 vulnerability and image, listed in the job summary and raised as one warning, and written to `trivy.sarif` at the

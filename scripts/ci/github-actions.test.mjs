@@ -101,8 +101,7 @@ test('path-filtered workflows include the shared actions they consume', () => {
     const dependencies = localDependencies(source);
     // Each paths block is checked separately so both push and PRs are covered.
     const filters = [...source.matchAll(/^ +paths:[ \t]*\r?\n((?: +-[^\r\n]*(?:\r?\n|$))+)/gm)];
-    for (const name of [...actions.map(({ name }) => name), 'setup-nextjs']) {
-      if (!dependencies.has(name)) continue;
+    for (const name of dependencies) {
       for (const [, filter] of filters) {
         assert.ok(
           filter.includes(`.github/actions/${name}/**`) || /['"]\.github\/actions\/\*\*['"]/.test(filter),

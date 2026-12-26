@@ -7,9 +7,10 @@ set -eu
 
 cache=/tmp/trivy-cache
 
-# Shared by every call. --image-src remote keeps Trivy off the Docker socket.
+# Shared by every call. The empty --config keeps Trivy from loading a trivy.yaml
+# from the workspace, which could change what these scans report.
 trivy_image() {
-  trivy image --cache-dir "$cache" --no-progress --disable-telemetry --skip-version-check "$@"
+  trivy image --config '' --cache-dir "$cache" --no-progress --disable-telemetry --skip-version-check "$@"
 }
 
 # One retry covers a dropped connection; a registry rate limit still fails.
@@ -24,9 +25,11 @@ if [ "${1:-}" = --one ]; then
   id=$3
   image=$4
   # The in-memory scan cache lets parallel scans share one database directory.
+  # --image-src remote keeps Trivy off the Docker socket. Two stalled images in
+  # one lane, each retried, must fit the workflow's 20-minute step limit.
   if retry trivy_image --cache-backend memory --skip-db-update --skip-java-db-update \
     --image-src remote --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
-    --timeout 10m --format json --output "$directory/$id.json" -- "$image" >"$directory/$id.log" 2>&1; then
+    --timeout 4m --format json --output "$directory/$id.json" -- "$image" >"$directory/$id.log" 2>&1; then
     echo "Scanned $image"
     exit 0
   fi
@@ -47,6 +50,7 @@ case "$directory" in
     echo '::error::The report directory must be a plain directory name in the workspace.' >&2
     exit 2
     ;;
+  *) ;;
 esac
 list=$directory/images.txt
 if [ -L "$directory" ] || [ ! -d "$directory" ] || [ -L "$list" ] || [ ! -s "$list" ]; then

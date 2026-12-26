@@ -81,6 +81,16 @@ test('a final stage built on another stage resolves to that stage\'s external im
   assert.deepEqual(collectImages(root)[1], { id: '02', image: 'alpine:3', file: 'services/app/Dockerfile', line: 1 });
 });
 
+test('the last global assignment wins, and an unsupported one never falls back to an earlier default', () => {
+  const base = (source) => parseStages(source).at(-1).base;
+  assert.equal(base('ARG BASE=alpine:1\nARG OTHER=1 BASE=busybox:2\nFROM alpine:1 AS build\nFROM ${BASE}\n'), 'busybox:2');
+  assert.equal(base('ARG TAG="3" NAME=app\nARG BASE=$NAME:${TAG}\nFROM ${BASE}\n'), 'app:3');
+  assert.equal(base('ARG OPTIONS="-a -b" BASE=alpine:1\nFROM ${BASE}\n'), 'alpine:1', 'an unused unsupported value is harmless');
+  for (const assignment of ['BASE="busybox:2 "', "BASE='busybox:2'", 'BASE=busybox\\:2', 'BASE']) {
+    assert.throws(() => base(`ARG BASE=alpine:1\nARG ${assignment}\nFROM \${BASE}\n`), /cannot resolve image/, assignment);
+  }
+});
+
 test('unresolved images and a missing shipped stage fail instead of shrinking the list', (t) => {
   assert.throws(() => parseStages('ARG BASE\nFROM ${BASE}\n'), /cannot resolve image/);
   assert.throws(() => parseStages('FROM app:${TAG:-latest}\n'), /cannot resolve image/);
@@ -126,6 +136,9 @@ test('an image without a trustworthy report fails the step and is never shown as
   const untrusted = {
     missing: undefined, malformed: '{', 'another image': report('other:1'), 'nothing recognized': { ...report(python), Results: [] },
     'no results': { SchemaVersion: 2, ArtifactName: python }, 'new schema': { ...report(python), SchemaVersion: 3 },
+    'empty result': { ...report(python), Results: [{}] }, 'null result': { ...report(python), Results: [null] },
+    'malformed result beside a valid one': { ...report(python), Results: [...report(python).Results, { Target: python }] },
+    'vulnerabilities not a list': report(python, { length: 0 }), 'null vulnerability': report(python, [null]),
     'incomplete entry': report(python, [vulnerability({ FixedVersion: undefined })]),
     'unknown severity': report(python, [vulnerability({ Severity: 'toString' })]),
   };
@@ -206,6 +219,8 @@ test('the entrypoint downloads both databases, then scans each listed image from
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.databases.length, 2);
   assert.equal(result.scans.length, 2);
+  // The two spaces are the empty --config value, which disables a workspace trivy.yaml.
+  for (const call of [...result.databases, ...result.scans]) assert.ok(call.startsWith('image --config  --cache-dir '), call);
   for (const call of result.scans) {
     for (const flag of ['--image-src remote', '--severity HIGH,CRITICAL', '--ignore-unfixed', '--scanners vuln', '--skip-db-update', '--disable-telemetry']) assert.ok(call.includes(flag), flag);
   }

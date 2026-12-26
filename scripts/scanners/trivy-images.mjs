@@ -10,7 +10,7 @@ const COMPOSE_FILE = 'compose/obs.yml';
 const DOCKERFILE_ROOTS = ['services', 'utils'];
 const SKIPPED_DIRECTORIES = new Set(['node_modules', 'target', 'vendor', 'build', 'dist', '.next', '.venv', 'venv']);
 // Stages that are not a final image but whose files ship in one.
-const SHIPPED_STAGES = [{ file: 'utils/orchestrator/Dockerfile', stage: 'docker_cli' }];
+export const SHIPPED_STAGES = [{ file: 'utils/orchestrator/Dockerfile', stage: 'docker_cli' }];
 const CRITICAL_LIMIT = 25;
 const severities = {
   CRITICAL: { rank: 0, level: 'error', score: '9.5' },
@@ -21,14 +21,30 @@ function lines(source) {
   return source.split('\n').map((line) => line.trim());
 }
 
+function expandAll(value, args) {
+  return value.replace(/\$\{(\w+)\}|\$(\w+)/g, (reference, braced, plain) => args.get(braced ?? plain) ?? reference);
+}
+
 function expand(value, args) {
-  const result = value.replace(/\$\{(\w+)\}|\$(\w+)/g, (reference, braced, plain) => args.get(braced ?? plain) ?? reference);
+  const result = expandAll(value, args);
   if (result.includes('$')) throw new Error(`cannot resolve image ${value}`);
   return result;
 }
 
-// Build stages with their base image, from the global ARG defaults. BuildKit
-// resolves the same files in dockerfile-policy.test.mjs, which compares results.
+// One ARG instruction can set several arguments. A form this reader does not
+// support, such as a value with spaces, clears the argument: using it then fails
+// instead of falling back to an earlier default.
+function assignGlobals(args, assignments) {
+  for (const assignment of assignments) {
+    const [, name, quoted, plain] = /^(\w+)=(?:"([^"'\\]*)"|([^"'\\]*))$/.exec(assignment) ?? [];
+    if (name) args.set(name, expandAll(quoted ?? plain, args));
+    else args.delete(assignment.split('=')[0]);
+  }
+}
+
+// Build stages with their base image, from the global ARG defaults. This reads
+// line by line; dockerfile-policy.test.mjs requires every result to equal the
+// base BuildKit resolves, so a form this misreads fails there.
 export function parseStages(source) {
   const args = new Map();
   const stages = [];
@@ -37,9 +53,8 @@ export function parseStages(source) {
     if (/^FROM$/i.test(instruction)) {
       const [image, as, name] = tokens.filter((token) => !token.startsWith('--'));
       stages.push({ base: expand(image, args), name: /^AS$/i.test(as ?? '') ? name.toLowerCase() : '', line: index + 1 });
-    } else if (/^ARG$/i.test(instruction) && stages.length === 0 && tokens[0]?.includes('=')) {
-      const separator = tokens[0].indexOf('=');
-      args.set(tokens[0].slice(0, separator), expand(tokens[0].slice(separator + 1).replaceAll('"', ''), args));
+    } else if (/^ARG$/i.test(instruction) && stages.length === 0) {
+      assignGlobals(args, tokens);
     }
   }
   return stages;
@@ -56,8 +71,10 @@ function externalBase(stages, stage) {
   }
 }
 
-function dockerfileImages(root, file) {
-  const stages = parseStages(readFileSync(path.join(root, file), 'utf8'));
+// The images one Dockerfile's final image is made from: the final stage's base,
+// then those of its shipped stages. A scratch base has none.
+export function dockerfileImages(source, file) {
+  const stages = parseStages(source);
   if (stages.length === 0) throw new Error(`${file}: no FROM instruction`);
   const shipped = SHIPPED_STAGES.filter((entry) => entry.file === file).map((entry) => {
     const stage = stages.find(({ name }) => name === entry.stage);
@@ -93,7 +110,7 @@ function composeImages(root) {
 export function collectImages(root) {
   const dockerfiles = DOCKERFILE_ROOTS.flatMap((directory) => findDockerfiles(root, directory))
     .toSorted((a, b) => a.localeCompare(b));
-  const found = [...composeImages(root), ...dockerfiles.flatMap((file) => dockerfileImages(root, file))];
+  const found = [...composeImages(root), ...dockerfiles.flatMap((file) => dockerfileImages(readFileSync(path.join(root, file), 'utf8'), file))];
   const unique = [...new Map(found.toReversed().map((entry) => [entry.image, entry])).values()].reverse();
   if (unique.length === 0) throw new Error('No container images found');
   if (unique.length > 99) throw new Error('More than 99 images; widen the image IDs');
@@ -122,11 +139,19 @@ function groupVulnerabilities(vulnerabilities) {
     .toSorted((a, b) => severities[a.severity].rank - severities[b.severity].rank || a.id.localeCompare(b.id));
 }
 
+// A vulnerability scan returns package results only; Vulnerabilities is absent
+// when a result has none.
+function isPackageResult(result) {
+  return typeof result?.Target === 'string' && ['os-pkgs', 'lang-pkgs'].includes(result.Class)
+    && (result.Vulnerabilities === undefined || Array.isArray(result.Vulnerabilities));
+}
+
 // Trivy lists what it recognized under Results, with or without findings. No
 // results means it inventoried nothing, which is not a clean image.
 export function parseReport(report, image) {
   if (report?.SchemaVersion !== 2 || report.ArtifactName !== image) throw new Error('not a Trivy report for this image');
   if (!Array.isArray(report.Results) || report.Results.length === 0) throw new Error('Trivy recognized no packages');
+  if (!report.Results.every(isPackageResult)) throw new Error('a result entry is malformed');
   return groupVulnerabilities(report.Results.flatMap((result) => result.Vulnerabilities ?? []));
 }
 
