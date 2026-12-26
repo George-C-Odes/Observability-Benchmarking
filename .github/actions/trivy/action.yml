@@ -1,0 +1,14 @@
+name: Trivy
+description: Scan a list of container images for fixable high and critical vulnerabilities with a pinned Trivy, without exporting output into the job environment.
+
+inputs:
+  report-directory:
+    description: Existing workspace-relative directory that holds images.txt and receives one JSON report per image.
+    required: true
+
+runs:
+  using: docker
+  # Images are pulled from their registries, never from a Docker daemon.
+  image: Dockerfile
+  args:
+    - ${{ inputs.report-directory }}

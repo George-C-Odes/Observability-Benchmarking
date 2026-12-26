@@ -69,6 +69,28 @@ with the findings still listed. An incomplete report is one with a failed invoca
 or an error-level `toolExecutionNotifications` or `toolConfigurationNotifications` entry, which Semgrep can record
 while still reporting success. A report must be SARIF 2.1.0 with results and a named `tool.driver` in every run.
 
+## Trivy
+
+Run the image selection, report and entrypoint tests without Docker or network access:
+
+```powershell
+node --test scripts/scanners/trivy-images.test.mjs
+```
+
+`trivy-images.mjs list` writes `trivy-results/images.txt`: every image in `compose/obs.yml`, the image each final
+stage under `services/` and `utils/` starts from, and the stages in `SHIPPED_STAGES` whose files are copied into a
+final image (the orchestrator's Docker CLI). Add an entry there when a Dockerfile copies files from another external
+image into its final stage. An image it cannot resolve fails the step. `dockerfile-policy.test.mjs` checks the list
+against the images BuildKit resolves.
+
+`trivy-images.mjs report` derives the same list again and reads one JSON report per image. Findings are grouped per
+vulnerability and image, listed in the job summary and raised as one warning, and written to `trivy.sarif` at the
+line that names the image. Exit code 0 means every image was scanned, with or without findings. Exit code 2 means a
+report is missing, malformed, for another image, or lists no recognized packages.
+
+Trivy reads a `.trivyignore` file at the repository root if one is added. Give each entry a comment with the reason
+and an expiry (`CVE-2099-0001 exp:2099-01-31`), and prefer updating the image.
+
 ## Qodana Python reports
 
 `qodana-python-report.py` accepts only `RUNNER_TEMP/qodana-python/results`; when `RUNNER_TEMP` is

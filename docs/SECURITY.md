@@ -169,7 +169,7 @@ All dependencies are managed through Maven with version locking:
 ### Known Vulnerabilities
 
 Before adding new dependencies:
-1. Check for known vulnerabilities using Maven dependency-check plugin
+1. Check for known vulnerabilities in the pull request's Snyk Open Source and Dependency Review results (see [Snyk Automated Scanning](#snyk-automated-scanning))
 2. Review security advisories on GitHub
 3. Prefer well-maintained libraries with active security updates
 
@@ -272,6 +272,27 @@ Runs without a token (including fork pull requests) explicitly skip scanning; a 
 
 Troubleshoot **errors** using the saved logs and runtime versions printed in the preparation step. Findings require
 dependency or source remediation; fixing the workflow alone does not resolve genuine vulnerabilities.
+
+### Trivy Container Image Scanning
+
+The workflow (`.github/workflows/trivy.yml`) scans container images for known vulnerabilities in operating system
+packages and bundled binaries, which Snyk's source dependency scan does not cover. It runs weekly, on manual dispatch,
+in merge queues, and on pull requests and pushes to `main` that change an image pin or the scan itself.
+
+- It scans the observability stack (`compose/obs.yml`), the image each final Dockerfile stage under `services/` and
+  `utils/` starts from, and the Docker CLI image whose binaries the orchestrator ships. It does not build and scan
+  the application images, and build-stage images are out of scope.
+- Only high and critical vulnerabilities with a fixed version are reported. They are **non-blocking warnings**: package
+  matches, not proven exploits. An image that could not be scanned fails the check.
+- A local Docker action pins the `aquasec/trivy` image by digest, and Renovate waits three days before proposing a new
+  release. The upstream `trivy-action` is not used, because its tags were
+  [hijacked in March 2026](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23).
+- The scan job has no secrets and a read-only token, runs as UID/GID 65532 and pulls images from their registries, not
+  through the Docker socket. Pulls are anonymous, so a Docker Hub rate limit can fail a run; rerun it later.
+- Complete scans of `main` upload to GitHub Code Scanning under the `trivy-images` category from a separate job. Pull
+  requests report in the job summary and the `trivy-results` artifact (14 days) only.
+- Alloy is held below 1.11 (see `compose/obs.yml`), so its findings stay open until that hold is lifted.
+- Trivy cannot see libraries shaded into a single jar, such as those inside the OpenTelemetry Java agent.
 
 ### Checkov Configuration Scanning
 

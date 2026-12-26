@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { collectImages } from '../scanners/trivy-images.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
@@ -182,7 +183,7 @@ test('the policy covers every Dockerfile Hadolint lints, and Workflow Quality ru
 // The Actions runner builds these with its Docker's built-in frontend when a
 // job starts; a # syntax line would pull the frontend from Docker Hub in every
 // job that uses the action.
-const runnerFrontend = ['.github/actions/checkov/Dockerfile', '.github/actions/hadolint/Dockerfile', '.github/actions/semgrep/Dockerfile'];
+const runnerFrontend = ['.github/actions/checkov/Dockerfile', '.github/actions/hadolint/Dockerfile', '.github/actions/semgrep/Dockerfile', '.github/actions/trivy/Dockerfile'];
 
 // The resolver reports the directive where docker build reads it, at the top of
 // the file. The -labs image is the same release with experimental flags, which
@@ -251,6 +252,26 @@ test('every image a build pulls is versioned and comes from a trusted registry',
 
 test('every stage ends as a numeric user and the final stage is not root', () => {
   for (const file of repository().files) assert.deepEqual(userViolations(file), [], file.path);
+});
+
+test('Trivy scans images BuildKit resolves, from every Dockerfile under services and utils', () => {
+  // Trivy's list comes from a small ARG reader; the frontend is the reference.
+  const qualified = (image) => {
+    const segments = image.split('/');
+    if (segments.length === 1) return `docker.io/library/${image}`;
+    return /[.:]/.test(segments[0]) ? image : `docker.io/${image}`;
+  };
+  const pulled = (file, image) => file.images.some((reference) => reference === qualified(image) || reference.startsWith(`${qualified(image)}@`));
+  const scanned = collectImages(repoRoot);
+  const resolved = repository().files.filter((file) => /^(?:services|utils)\//.test(file.path));
+  assert.ok(resolved.length > 0);
+  for (const file of resolved.filter(({ images }) => images.length > 0)) {
+    assert.ok(scanned.some(({ image }) => pulled(file, image)), `${file.path}: Trivy scans none of its images`);
+  }
+  for (const { image, file: name } of scanned.filter(({ file }) => !file.startsWith('compose/'))) {
+    const file = resolved.find((entry) => entry.path === name);
+    assert.ok(file && pulled(file, image), `${name}: BuildKit does not pull ${image}`);
+  }
 });
 
 test('image validation rejects latest, missing, unresolved and malformed versions', () => {
