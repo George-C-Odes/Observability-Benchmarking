@@ -125,7 +125,7 @@ continuous output) to 20 minutes, report export to five minutes, and container r
 A timed-out scan kills its local Docker client, then still attempts report export and container removal.
 Export failure or timeout also leaves removal enabled. Docker timeouts return a nonzero status (124 when
 not superseded by an earlier scan failure), and diagnostics are retained in `scan.log`. A Git timeout
-fails before starting Docker. The CI job's 30-minute timeout remains the outer safety limit; a stalled
+fails before starting Docker. The CI step's 28-minute timeout remains the outer safety limit; a stalled
 daemon can prevent export/removal from succeeding even though the local commands are bounded.
 
 For local scans and summaries, use the same directory for both helpers:

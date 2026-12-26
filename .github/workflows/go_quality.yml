@@ -58,7 +58,7 @@ jobs:
   quality:
     name: ${{ matrix.check_name }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -162,6 +162,7 @@ jobs:
         run: go build ./...
 
       - name: Govulncheck
+        timeout-minutes: 5
         run: |
           # Build the scanner from its dedicated module and checksum lock.
           go -C "$GITHUB_WORKSPACE/.github/go-tools" build -mod=readonly \

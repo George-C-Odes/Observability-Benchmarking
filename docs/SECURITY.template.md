@@ -303,11 +303,17 @@ The local action invokes the Checkov executable directly. The older `bridgecrewi
 v12.1347.0 shell wrapper exports its full output as `CHECKOV_RESULTS`,
 which can exceed Linux environment limits and prevent report uploads and checkout cleanup from starting.
 Reports remain on disk and scan output stays in the log; no report content is exported as a job variable.
-Docker Compose is not scanned: it is not a supported Checkov framework.
+Docker Compose is not scanned: it is not a supported Checkov framework. `scripts/ci/compose-policy.test.mjs`
+covers it instead. Workflow Quality runs that test on every PR: only the services in its `approvedHostAccess` list may
+be privileged, share a host namespace, share another service's namespaces or volumes, add capabilities or devices, build
+with extra privileges, or mount the Docker socket (Alloy and the orchestrator today). Every image must have a version and
+a digest, including images mounted as volumes or used as build contexts; only a service's own image is exempt, if it has
+a `build` section and a pull policy that never pulls. The test reads the files through
+`docker compose config`, so it needs the Docker CLI but no running daemon.
 
 - Findings from enabled rules and scanner errors fail the check; there is no soft-fail setting or baseline.
-- The scanner runs as UID/GID 65532 with a temporary home. Its report directory is writable across
-  runner/scanner UIDs in the isolated job workspace; source files retain their checkout permissions.
+- The scanner runs as UID/GID 65532 with a temporary home. The job grants that UID write access to the report
+  directory alone through an ACL; source files keep their checkout permissions.
 - `.github/checkov.yml` contains two user-approved repository-wide rule exclusions. `CKV_DOCKER_2`
   is excluded because image healthchecks are not required for this benchmark lab; existing optional
   healthchecks remain in place. `CKV_DOCKER_7` is excluded because Checkov checks literal

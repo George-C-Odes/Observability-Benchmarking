@@ -55,6 +55,7 @@ jobs:
       # Any finding at or above the configured threshold fails this step, as do
       # parse errors, a missing report and invalid paths in the list.
       - name: Hadolint
+        timeout-minutes: 5
         uses: ./.github/actions/hadolint
         with:
           config: .hadolint.yaml

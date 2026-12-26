@@ -50,8 +50,13 @@ test('Checkov scans source configuration without secrets and preserves failure e
   assert.match(source, /framework: \[github_actions, dockerfile]/);
   assert.match(source, /framework: github_actions\n +directory: \.github\/workflows/);
   assert.match(source, /framework: dockerfile\n +directory: \./);
-  assert.match(source, /id: prepare\n(?: +#[^\n]*\n)* +run: mkdir -m 0777 checkov-results\n/);
-  assertInOrder(source, ['run: mkdir -m 0777 checkov-results', 'uses: ./.github/actions/checkov'], 'Checkov results directory');
+  // The scanner's UID comes from its Dockerfile and gains access to the report
+  // directory alone; never world-writable modes or ownership changes.
+  const prepare = source.split('      - name: Prepare Checkov report directory\n')[1].split('      - name: Checkov GitHub Action\n')[0];
+  assert.match(prepare, /^ +id: prepare\n/m);
+  assert.ok(prepare.includes("sed -nE 's/^USER ([0-9]+):[0-9]+$/\\1/p' .github/actions/checkov/Dockerfile"));
+  assertInOrder(prepare, ['mkdir -m 0755 checkov-results\n', 'setfacl -m "u:${scanner_uid}:rwx" checkov-results\n'], 'Checkov results directory');
+  assert.doesNotMatch(prepare, /chmod|0777|a\+w|o\+w|chown|sudo|setfacl -R/);
   for (const event of ['pull_request', 'merge_group', 'push', 'workflow_dispatch', 'schedule']) {
     assert.match(source, new RegExp(`^ {2}${event}:`, 'm'));
   }
@@ -285,6 +290,81 @@ test('PR workflows cancel stale work and support merge queues', () => {
     if (!labelOnly) assert.match(source, /^ {2}merge_group:/m, file);
     assert.match(source, /cancel-in-progress: \$\{\{ github.event_name == 'pull_request' }}/, file);
   }
+});
+
+// Scanners that run as a command or an external action. Actions in this
+// repository that run a container are recognized by their action.yml instead.
+const scannerCommands = [/\bsnyk-scan\.mjs\b/, /\brun-qodana-python\.py --results-dir\b/, /\bpmd check\b/, /\/govulncheck" /];
+const scannerActions = [/^JetBrains\/qodana-action@/, /^SonarSource\/sonarqube-scan-action@/];
+
+function runsContainer(uses) {
+  if (!uses.startsWith('./.github/actions/')) return false;
+  return parseYaml(readFileSync(join(root, uses, 'action.yml'), 'utf8')).runs.using === 'docker';
+}
+
+function isScannerStep({ uses = '', run = '', with: inputs = {} }) {
+  return runsContainer(uses) || scannerActions.some((action) => action.test(uses)) || scannerCommands.some((command) => command.test(run))
+    || (uses === './.github/actions/codeql-action' && inputs.phase === 'analyze');
+}
+
+// A job that reaches its timeout is cancelled, which skips the steps that keep
+// the report and logs. A step that reaches its own only fails. A step's limit
+// starts with the step, so the limits of all steps up to the last scanner count.
+// The five minutes left are for the steps without a limit and for the uploads.
+function scannerTimeoutViolations(jobs) {
+  const violations = [];
+  for (const [name, job] of Object.entries(jobs)) {
+    const steps = job.steps ?? [];
+    const scanners = steps.filter(isScannerStep);
+    const uploads = steps.some((step) => step.with?.phase === 'upload-sarif');
+    const downloads = steps.some((step) => /\/download-artifact(?:@|$)/.test(step.uses ?? ''));
+    if (uploads && !downloads && scanners.length === 0) violations.push(`${name}: uploads a report, but no scanner step is recognized; add it to scannerCommands or scannerActions`);
+    for (const step of scanners) {
+      if (!Number.isInteger(step['timeout-minutes'])) violations.push(`${name}: ${step.name} needs its own timeout-minutes`);
+    }
+    const total = steps.slice(0, steps.findLastIndex(isScannerStep) + 1).reduce((sum, step) => sum + (Number(step['timeout-minutes']) || 0), 0);
+    if (scanners.length > 0 && !(total + 5 <= job['timeout-minutes'])) violations.push(`${name}: the step limits up to the last scanner (${total} minutes) must end 5 minutes before the job's`);
+  }
+  return violations;
+}
+
+test('every scanner step times out before its job, so its report and logs are kept', () => {
+  const steps = [];
+  for (const file of readdirSync(join(root, '.github/workflows'))) {
+    const { jobs } = parseYaml(workflow(basename(file, '.yml')));
+    assert.deepEqual(scannerTimeoutViolations(jobs), [], file);
+    steps.push(...Object.values(jobs).flatMap((job) => job.steps ?? []));
+  }
+  // A pattern that matches nothing no longer protects its scanner.
+  for (const pattern of scannerCommands) assert.ok(steps.some(({ run = '' }) => pattern.test(run)), String(pattern));
+  for (const pattern of scannerActions) assert.ok(steps.some(({ uses = '' }) => pattern.test(uses)), String(pattern));
+});
+
+test('the scanner timeout check rejects missing, late and unrecognized scanner steps', () => {
+  const upload = { uses: './.github/actions/codeql-action', with: { phase: 'upload-sarif' } };
+  const forms = [
+    { uses: './.github/actions/checkov' }, { uses: 'JetBrains/qodana-action@sha' }, { uses: 'SonarSource/sonarqube-scan-action@sha' },
+    { uses: './.github/actions/codeql-action', with: { phase: 'analyze' } }, { run: 'node scripts/scanners/snyk-scan.mjs test || test "$?" -eq 1' },
+    { run: 'python scripts/scanners/run-qodana-python.py --results-dir out' }, { run: 'pmd check \\\n  --dir .' }, { run: '"$RUNNER_TEMP/govulncheck" ./...' },
+  ];
+  const violations = (steps, minutes = 20) => scannerTimeoutViolations({ job: { 'timeout-minutes': minutes, steps } }).length;
+  for (const form of forms) {
+    const label = form.uses ?? form.run;
+    assert.equal(violations([form, upload]), 1, `${label}: no limit`);
+    assert.equal(violations([{ ...form, 'timeout-minutes': '${{ inputs.limit }}' }, upload]), 1, `${label}: unknown limit`);
+    assert.equal(violations([{ ...form, 'timeout-minutes': 16 }, upload]), 1, `${label}: too close to the job limit`);
+    assert.equal(violations([{ ...form, 'timeout-minutes': 15 }, upload]), 0, label);
+  }
+  const [scanner] = forms;
+  assert.equal(violations([{ ...scanner, 'timeout-minutes': 8 }, { ...scanner, 'timeout-minutes': 8 }]), 1, 'limits add up');
+  const download = { uses: './.github/actions/download-verified', 'timeout-minutes': 8 };
+  assert.equal(violations([download, { ...scanner, 'timeout-minutes': 8 }]), 1, 'a slow step before the scanner');
+  assert.equal(violations([{ ...scanner, 'timeout-minutes': 8 }, download]), 0, 'a limit after the scanner');
+  assert.equal(scannerTimeoutViolations({ job: { steps: [{ ...scanner, 'timeout-minutes': 8 }] } }).length, 1, 'no job limit');
+  assert.equal(violations([{ run: 'new-scanner --sarif' }, upload]), 1, 'unrecognized scanner');
+  assert.equal(violations([{ uses: './.github/actions/download-artifact' }, upload]), 0, 'upload of a downloaded report');
+  assert.equal(violations([{ uses: './.github/actions/setup-node' }, { run: 'node --test scripts/scanners/snyk-scan.test.mjs' },
+    { run: 'python -m ruff check scripts/scanners/run-qodana-python.py' }]), 0);
 });
 
 test('shared Claude settings grant no tools to the main-checkout review job', () => {

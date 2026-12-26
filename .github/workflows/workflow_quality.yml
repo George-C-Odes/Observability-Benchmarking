@@ -54,6 +54,9 @@ jobs:
         run: |
           npm run check --prefix scripts/quality
           npm test --prefix scripts/quality
+      # Resolves the files with the runner's Docker Compose; starts no container.
+      - name: Check Compose host access and image pins
+        run: node --test scripts/ci/compose-policy.test.mjs
       - name: Set up Python
         uses: ./.github/actions/setup-python
       - name: Install pinned workflow validators

@@ -120,7 +120,7 @@ COPY --from=docker_cli --chmod=0555 /out/cli-plugins/ /usr/local/lib/docker/cli-
 
 LABEL org.opencontainers.image.title="orchestrator" \
       org.opencontainers.image.description="Quarkus control-plane for Docker Compose benchmarking" \
-      org.opencontainers.image.source="https://github.com/georgecodes/Observability-Benchmarking"
+      org.opencontainers.image.source="https://github.com/George-C-Odes/Observability-Benchmarking"
 
 EXPOSE 3002
 WORKDIR /app

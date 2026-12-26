@@ -250,6 +250,7 @@ jobs:
           done
 
       - name: Perform CodeQL Analysis
+        timeout-minutes: 20
         if: always() && !cancelled() && steps.codeql-init.outcome == 'success'
         uses: ./.github/actions/codeql-action
         with:
