@@ -289,7 +289,8 @@ docker compose --project-directory compose \
 FROM container-registry-frankfurt.oracle.com/graalvm/native-image:25.0.5.0.3-ol9
 
 # Install yq for YAML manipulation, after checking it against the pinned SHA-256.
-# services/java/spring/native/Dockerfile sets both values.
+# services/java/spring/native/Dockerfile sets both values; if you copy this step elsewhere,
+# pass the ones pinned there with --build-arg.
 ARG YQ_VERSION
 ARG YQ_SHA256
 RUN curl -fsSL -o /tmp/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" \
