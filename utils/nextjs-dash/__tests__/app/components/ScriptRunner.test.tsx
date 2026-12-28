@@ -461,7 +461,10 @@ describe('ScriptRunner', () => {
       'e.g., docker compose --project-directory compose ps',
     );
     fireEvent.change(input, { target: { value: '   ' } });
-    expect(screen.getByRole('button', { name: 'Execute' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Execute' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Custom Command' }));
     expect(

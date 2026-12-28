@@ -25,9 +25,12 @@ import { ScriptSection } from './scripts/ScriptSection';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
 import { CurrentExecution } from './scripts/CurrentExecution';
 import { ExecutionLogs } from './scripts/ExecutionLogs';
+import { BusyButton } from './ui/BusyButton';
 import { ReloadButton } from './ui/ReloadButton';
 
 const clientLogger = createClientLogger('ScriptRunner');
+
+const FREE_TEXT_NAME = 'Free Text Command';
 
 export default function ScriptRunner() {
   const { scripts, loading, refreshing, error, refresh } = useScripts();
@@ -65,6 +68,8 @@ export default function ScriptRunner() {
 
   const copyFeedbackTimeoutRef = useRef<number | null>(null);
   const mountedRef = useRef(false);
+  const freeTextToggleRef = useRef<HTMLButtonElement>(null);
+  const freeTextBoxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -94,10 +99,17 @@ export default function ScriptRunner() {
     allowFalsy: true,
   });
 
-  const executeBlocked = Boolean(currentJobId) && isRunning;
-  const executeBlockedReason = executeBlocked
-    ? 'Another job is still running. Wait for it to finish before starting a new one.'
-    : '';
+  // From the click until the orchestrator answers. A second submit in between would replace the
+  // first one here, and its job would run without being shown.
+  const submitting = executing || executingName !== null;
+  const startingFreeText = executingName === FREE_TEXT_NAME;
+  const jobRunning = Boolean(currentJobId) && isRunning;
+  const executeBlocked = submitting || jobRunning;
+  const executeBlockedReason = submitting
+    ? 'Another script is being started.'
+    : jobRunning
+      ? 'Another job is still running. Wait for it to finish before starting a new one.'
+      : '';
 
   const { status: hostRepoStatus, recheck: recheckHostRepo } = useHostRepoStatus();
   const envBlocked = hostRepoStatus === 'missing' || hostRepoStatus === 'unreadable';
@@ -188,17 +200,24 @@ export default function ScriptRunner() {
     return result.ok;
   };
 
+  const closeFreeText = () => {
+    // The focused button is about to go away with the box.
+    if (freeTextBoxRef.current?.contains(document.activeElement)) {
+      freeTextToggleRef.current?.focus();
+    }
+    setFreeTextCommand('');
+    setShowFreeTextInput(false);
+  };
+
   const executeFreeText = async () => {
     if (!freeTextCommand.trim()) {
       setMessage({ type: 'error', text: 'Please enter a command' });
       return;
     }
 
-    const accepted = await executeScript('Free Text Command', freeTextCommand);
+    const accepted = await executeScript(FREE_TEXT_NAME, freeTextCommand);
     // Keep a rejected command, so that it can be corrected.
-    if (!accepted) return;
-    setFreeTextCommand('');
-    setShowFreeTextInput(false);
+    if (accepted) closeFreeText();
   };
 
   useEffect(() => {
@@ -219,27 +238,27 @@ export default function ScriptRunner() {
     if (!st) return null;
 
     if (st === 'QUEUED' || st === 'RUNNING') {
-      return { type: 'success' as const, text: `Running "${lastLabel ?? 'Free Text Command'}"…` };
+      return { type: 'success' as const, text: `Running "${lastLabel ?? FREE_TEXT_NAME}"…` };
     }
 
     if (st === 'SUCCEEDED') {
       return {
         type: 'success' as const,
-        text: `"${lastLabel ?? 'Free Text Command'}" completed successfully.`,
+        text: `"${lastLabel ?? FREE_TEXT_NAME}" completed successfully.`,
       };
     }
 
     if (st === 'FAILED') {
       return {
         type: 'error' as const,
-        text: `"${lastLabel ?? 'Free Text Command'}" failed.${typeof lastJobStatus?.exitCode === 'number' ? ` (exitCode=${lastJobStatus.exitCode})` : ''}`,
+        text: `"${lastLabel ?? FREE_TEXT_NAME}" failed.${typeof lastJobStatus?.exitCode === 'number' ? ` (exitCode=${lastJobStatus.exitCode})` : ''}`,
       };
     }
 
     if (st === 'CANCELED') {
       return {
         type: 'error' as const,
-        text: `"${lastLabel ?? 'Free Text Command'}" was canceled.`,
+        text: `"${lastLabel ?? FREE_TEXT_NAME}" was canceled.`,
       };
     }
 
@@ -316,6 +335,7 @@ export default function ScriptRunner() {
           >
             <span>
               <Button
+                ref={freeTextToggleRef}
                 variant="contained"
                 startIcon={<CodeIcon />}
                 onClick={() => setShowFreeTextInput(!showFreeTextInput)}
@@ -337,6 +357,7 @@ export default function ScriptRunner() {
 
       {showFreeTextInput && (
         <Card
+          ref={freeTextBoxRef}
           sx={{
             mb: 3,
             bgcolor: 'background.paper',
@@ -358,30 +379,23 @@ export default function ScriptRunner() {
               value={freeTextCommand}
               onChange={(e) => setFreeTextCommand(e.target.value)}
               placeholder="e.g., docker compose --project-directory compose ps"
-              disabled={executing || executeDisabled}
+              disabled={executeDisabled}
               variant="outlined"
               sx={{ mb: 2 }}
             />
             <Box sx={{ display: 'flex', gap: 2 }}>
-              <Tooltip title={executeDisabledReason} arrow disableHoverListener={!executeDisabled}>
-                <span>
-                  <Button
-                    variant="contained"
-                    startIcon={<PlayArrowIcon />}
-                    onClick={executeFreeText}
-                    disabled={executing || executeDisabled || !freeTextCommand.trim()}
-                  >
-                    Execute
-                  </Button>
-                </span>
+              <Tooltip title={startingFreeText ? '' : executeDisabledReason} describeChild arrow>
+                <BusyButton
+                  variant="contained"
+                  startIcon={<PlayArrowIcon />}
+                  busy={startingFreeText}
+                  blocked={executeDisabled || !freeTextCommand.trim()}
+                  onClick={() => void executeFreeText()}
+                >
+                  Execute
+                </BusyButton>
               </Tooltip>
-              <Button
-                variant="outlined"
-                onClick={() => {
-                  setFreeTextCommand('');
-                  setShowFreeTextInput(false);
-                }}
-              >
+              <Button variant="outlined" onClick={closeFreeText}>
                 Cancel
               </Button>
             </Box>
@@ -433,6 +447,7 @@ export default function ScriptRunner() {
           firstLogLineNumber={firstLogLineNumber}
           clearEventLogs={clearEventLogs}
           onFollowingChange={setLogFollowed}
+          resetBlocked={submitting}
           onReset={() => {
             setMessage(null);
             setDismissedBannerKey(null);

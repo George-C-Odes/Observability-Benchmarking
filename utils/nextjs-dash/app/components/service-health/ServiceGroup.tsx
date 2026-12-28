@@ -6,8 +6,6 @@ import { Box, Typography } from '@mui/material';
 interface ServiceGroupProps {
   title: string;
   children: React.ReactNode;
-  /** Hide the group entirely when there are no children to show. */
-  visible?: boolean;
 }
 
 const SERVICE_GRID_SX = {
@@ -27,10 +25,7 @@ const SERVICE_GRID_SX = {
 export const ServiceGroup = React.memo(function ServiceGroup({
   title,
   children,
-  visible = true,
 }: ServiceGroupProps) {
-  if (!visible) return null;
-
   return (
     <>
       <Typography variant="h6" gutterBottom sx={{ mt: 3 }}>

@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
-  Button,
   Typography,
   Alert,
   CircularProgress,
@@ -20,6 +19,13 @@ import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import { apiErrorReason, withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
+import {
+  BENCHMARK_TARGETS,
+  type BenchmarkLanguage,
+  type BenchmarkTarget,
+  type HelloEndpoint,
+} from '@/lib/serviceCatalog';
+import { BusyButton } from '@/app/components/ui/BusyButton';
 import { InwardPulse } from '@/app/components/ui/InwardPulse';
 import { ReloadButton } from '@/app/components/ui/ReloadButton';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
@@ -27,80 +33,20 @@ import { useTimedPulse } from '@/app/hooks/useTimedPulse';
 const clientLogger = createClientLogger('BenchmarkTargets');
 
 /**
- * The master list of all known benchmark endpoints.
- * The targets file may also hold other URLs, added by hand. Those are shown as
- * custom targets and must survive a save.
- *
- * HTTP is intentional for synthetic /hello/* traffic between trusted Docker services
- * in local benchmark deployments, without credentials or sensitive payloads.
- * TLS would change the measured workload. The user-approved NOSONAR exceptions
- * below address S5332, but suppress all Sonar findings on each annotated line.
- * Reassess if targets cross untrusted networks or carry credentials or sensitive data.
+ * All built-in targets. The targets file may also hold other URLs, added by hand. Those are
+ * shown as custom targets and must survive a save.
  */
-const ALL_ENDPOINTS: readonly string[] = [
-  'http://spring-jvm-tomcat-platform:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://spring-jvm-tomcat-virtual:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://spring-jvm-netty:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://spring-native-tomcat-platform:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://spring-native-tomcat-virtual:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://spring-native-netty:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://quarkus-jvm:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://quarkus-jvm:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://quarkus-jvm:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://quarkus-native:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://quarkus-native:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://quarkus-native:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://micronaut-jvm:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://micronaut-jvm:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://micronaut-jvm:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://micronaut-native:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://micronaut-native:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://micronaut-native:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://helidon-se-jvm:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://helidon-se-native:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://helidon-mp-jvm:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://helidon-mp-native:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://spark-jvm-platform:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://spark-jvm-virtual:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://javalin-jvm-platform:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://javalin-jvm-virtual:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://dropwizard-jvm-platform:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://dropwizard-jvm-virtual:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://vertx-jvm:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://pekko-jvm:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-  'http://go:8080/hello/virtual', // NOSONAR -- intentional benchmark HTTP.
-  'http://django-platform:8080/hello/platform', // NOSONAR -- intentional benchmark HTTP.
-  'http://django-reactive:8080/hello/reactive', // NOSONAR -- intentional benchmark HTTP.
-] as const;
+const ALL_ENDPOINTS: readonly string[] = BENCHMARK_TARGETS.map(({ url }) => url);
 
-/**
- * Badge hex colors taken directly from the shields.io badges in README.template.md.
- * These are the source-of-truth colors used for both filter-group chips and
- * endpoint chips so the dashboard matches the README badges exactly.
- */
-const BADGE_COLORS = {
-  java: '#ED8B00',
-  spring: '#6DB33F',
-  quarkus: '#6C63FF',
-  micronaut: '#1A1A2E',
-  helidon: '#008F6B',
-  spark: '#FF7043',
-  javalin: '#00AFCF',
-  dropwizard: '#C9A200',
-  vertx: '#782A90',
-  pekko: '#DB2777',
-  go: '#38BDF8',
-  python: '#2F5D8C',
-  django: '#8B2C3D',
-} as const;
+/** Badge colors of the languages, from the root README.template.md like those of the frameworks. */
+const LANGUAGE_COLORS = { java: '#ED8B00', go: '#38BDF8', python: '#2F5D8C' } as const;
 
 type ThemeColor = 'primary' | 'info' | 'warning';
 
 /** Quick-filter group definitions */
 interface FilterGroup {
   label: string;
-  /** Predicate to test if an endpoint URL belongs to this group */
-  match: (url: string) => boolean;
+  match: (target: BenchmarkTarget) => boolean;
   /** Theme color – used only when `badgeHex` is not set */
   color?: ThemeColor;
   /** Exact hex color from the README badge. */
@@ -126,61 +72,75 @@ interface EndpointGroup {
   subgroups?: EndpointSubgroup[];
 }
 
+const byLanguage =
+  (language: BenchmarkLanguage) =>
+  ({ group }: BenchmarkTarget) =>
+    group.language === language;
+
+const byEndpoint =
+  (endpoint: HelloEndpoint) =>
+  (target: BenchmarkTarget): boolean =>
+    target.endpoint === endpoint;
+
+const isJvm = ({ service }: BenchmarkTarget) => service.includes('-jvm');
+const isNative = ({ service }: BenchmarkTarget) => service.includes('-native');
+
+const TARGET_GROUPS = [...new Set(BENCHMARK_TARGETS.map(({ group }) => group))];
+
 const FILTER_ROWS: readonly FilterRow[] = [
   {
     label: 'Language',
     groups: [
       { label: 'All', match: () => true, color: 'primary' },
       { label: 'None', match: () => false },
-      {
-        label: 'Java',
-        match: (u) => !u.includes('go:') && !u.includes('django'),
-        badgeHex: BADGE_COLORS.java,
-      },
-      { label: 'Go', match: (u) => u.includes('go:'), badgeHex: BADGE_COLORS.go },
-      { label: 'Python', match: (u) => u.includes('django'), badgeHex: BADGE_COLORS.python },
+      { label: 'Java', match: byLanguage('java'), badgeHex: LANGUAGE_COLORS.java },
+      { label: 'Go', match: byLanguage('go'), badgeHex: LANGUAGE_COLORS.go },
+      { label: 'Python', match: byLanguage('python'), badgeHex: LANGUAGE_COLORS.python },
     ],
   },
   {
     label: 'Framework',
-    groups: [
-      { label: 'Spring', match: (u) => u.includes('spring'), badgeHex: BADGE_COLORS.spring },
-      { label: 'Quarkus', match: (u) => u.includes('quarkus'), badgeHex: BADGE_COLORS.quarkus },
-      {
-        label: 'Micronaut',
-        match: (u) => u.includes('micronaut'),
-        badgeHex: BADGE_COLORS.micronaut,
-      },
-      { label: 'Helidon', match: (u) => u.includes('helidon'), badgeHex: BADGE_COLORS.helidon },
-      { label: 'Spark', match: (u) => u.includes('spark'), badgeHex: BADGE_COLORS.spark },
-      { label: 'Javalin', match: (u) => u.includes('javalin'), badgeHex: BADGE_COLORS.javalin },
-      {
-        label: 'Dropwizard',
-        match: (u) => u.includes('dropwizard'),
-        badgeHex: BADGE_COLORS.dropwizard,
-      },
-      { label: 'Vert.x', match: (u) => u.includes('vertx'), badgeHex: BADGE_COLORS.vertx },
-      { label: 'Pekko', match: (u) => u.includes('pekko'), badgeHex: BADGE_COLORS.pekko },
-      { label: 'Django', match: (u) => u.includes('django'), badgeHex: BADGE_COLORS.django },
-    ],
+    // The Go service uses no framework.
+    groups: TARGET_GROUPS.filter(({ language }) => language !== 'go').map((framework) => ({
+      label: framework.label,
+      match: ({ group }: BenchmarkTarget) => group === framework,
+      badgeHex: framework.badgeColor,
+    })),
   },
   {
     label: 'Runtime',
     groups: [
-      { label: 'JVM', match: (u) => u.includes('-jvm'), color: 'info' },
-      { label: 'Native', match: (u) => u.includes('-native'), color: 'warning' },
-      { label: 'CPython', match: (u) => u.includes('django'), badgeHex: BADGE_COLORS.python },
+      { label: 'JVM', match: isJvm, color: 'info' },
+      { label: 'Native', match: isNative, color: 'warning' },
+      { label: 'CPython', match: byLanguage('python'), badgeHex: LANGUAGE_COLORS.python },
     ],
   },
   {
     label: 'Endpoint',
     groups: [
-      { label: 'Platform', match: (u) => u.endsWith('/platform'), color: 'info' },
-      { label: 'Virtual', match: (u) => u.endsWith('/virtual'), color: 'info' },
-      { label: 'Reactive', match: (u) => u.endsWith('/reactive'), color: 'info' },
+      { label: 'Platform', match: byEndpoint('platform'), color: 'info' },
+      { label: 'Virtual', match: byEndpoint('virtual'), color: 'info' },
+      { label: 'Reactive', match: byEndpoint('reactive'), color: 'info' },
     ],
   },
 ];
+
+const matchingUrls = (group: FilterGroup) =>
+  BENCHMARK_TARGETS.filter(group.match).map((t) => t.url);
+
+/** The built-in targets by framework, with the Java ones split into JVM and Native. */
+const BUILT_IN_GROUPS: readonly EndpointGroup[] = TARGET_GROUPS.map((group) => {
+  const targets = BENCHMARK_TARGETS.filter((target) => target.group === group);
+  const subgroups = [
+    { label: 'JVM', urls: targets.filter(isJvm).map(({ url }) => url) },
+    { label: 'Native', urls: targets.filter(isNative).map(({ url }) => url) },
+  ].filter(({ urls }) => urls.length > 0);
+  return {
+    label: group.label,
+    urls: targets.map(({ url }) => url),
+    ...(subgroups.length > 0 && { subgroups }),
+  };
+});
 
 /**
  * Extract a human-readable short label from a full URL.
@@ -198,34 +158,9 @@ function urlToLabel(url: string): string {
   }
 }
 
-/**
- * Extract just the host portion for grouping.
- * e.g. "http://spring-jvm-tomcat-platform:8080/hello/platform" → "spring-jvm-tomcat-platform"
- */
-function urlToHost(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
-}
-
-/**
- * Resolve the README badge hex color for an endpoint URL.
- */
+/** The README badge color of a built-in target. */
 function endpointBadgeHex(url: string): string | undefined {
-  if (url.includes('spring')) return BADGE_COLORS.spring;
-  if (url.includes('quarkus')) return BADGE_COLORS.quarkus;
-  if (url.includes('micronaut')) return BADGE_COLORS.micronaut;
-  if (url.includes('helidon')) return BADGE_COLORS.helidon;
-  if (url.includes('spark')) return BADGE_COLORS.spark;
-  if (url.includes('javalin')) return BADGE_COLORS.javalin;
-  if (url.includes('dropwizard')) return BADGE_COLORS.dropwizard;
-  if (url.includes('vertx')) return BADGE_COLORS.vertx;
-  if (url.includes('pekko')) return BADGE_COLORS.pekko;
-  if (url.includes('go:')) return BADGE_COLORS.go;
-  if (url.includes('django')) return BADGE_COLORS.django;
-  return undefined;
+  return BENCHMARK_TARGETS.find((target) => target.url === url)?.group.badgeColor;
 }
 
 /** Black or white, whichever is readable on the badge color. One of them always reaches 4.5:1. */
@@ -374,7 +309,7 @@ export default function BenchmarkTargets() {
         setSelected(new Set());
       } else {
         // Toggle group: if all matching are selected, deselect them; otherwise select them
-        const matching = ALL_ENDPOINTS.filter(group.match);
+        const matching = matchingUrls(group);
         setSelected((prev) => {
           const next = new Set(prev);
           const allSelected = matching.every((u) => next.has(u));
@@ -431,50 +366,13 @@ export default function BenchmarkTargets() {
     return selected.size !== persistedUrls.size || [...selected].some((u) => !persistedUrls.has(u));
   }, [selected, persistedUrls, loading]);
 
-  /** Group endpoints by framework/service for visual organization */
-  const groupedEndpoints = useMemo((): EndpointGroup[] => {
-    const rawGroups: { label: string; urls: string[] }[] = [];
-    let currentGroup: string[] = [];
-    let currentLabel = '';
-
-    for (const url of ALL_ENDPOINTS) {
-      const host = urlToHost(url);
-      // Group by the base service name (strip variant suffixes)
-      const baseService = host
-        .replace(/-jvm.*/, '')
-        .replace(/-native.*/, '')
-        .replace(/-se.*/, '')
-        .replace(/-mp.*/, '')
-        .replace(/-platform$/, '')
-        .replace(/-reactive$/, '');
-
-      if (baseService !== currentLabel && currentGroup.length > 0) {
-        rawGroups.push({ label: currentLabel, urls: [...currentGroup] });
-        currentGroup = [];
-      }
-      currentLabel = baseService;
-      currentGroup.push(url);
-    }
-    if (currentGroup.length > 0) {
-      rawGroups.push({ label: currentLabel, urls: currentGroup });
-    }
-
-    // Add JVM / Native subgroups for Java framework groups
-    const groups: EndpointGroup[] = rawGroups.map((group) => {
-      const jvmUrls = group.urls.filter((u) => urlToHost(u).includes('-jvm'));
-      const nativeUrls = group.urls.filter((u) => urlToHost(u).includes('-native'));
-
-      // Non-Java groups (go, django) have no -jvm / -native → skip subgroups
-      if (jvmUrls.length === 0 && nativeUrls.length === 0) return group;
-
-      const subgroups: EndpointSubgroup[] = [];
-      if (jvmUrls.length > 0) subgroups.push({ label: 'JVM', urls: jvmUrls });
-      if (nativeUrls.length > 0) subgroups.push({ label: 'Native', urls: nativeUrls });
-      return { ...group, subgroups };
-    });
-    if (customUrls.length > 0) groups.push({ label: 'custom', urls: [...customUrls] });
-    return groups;
-  }, [customUrls]);
+  const groupedEndpoints = useMemo(
+    (): readonly EndpointGroup[] =>
+      customUrls.length > 0
+        ? [...BUILT_IN_GROUPS, { label: 'custom', urls: [...customUrls] }]
+        : BUILT_IN_GROUPS,
+    [customUrls],
+  );
 
   if (loading) {
     return (
@@ -558,8 +456,7 @@ export default function BenchmarkTargets() {
                 {row.label}
               </Typography>
               {row.groups.map((group) => {
-                const matching =
-                  group.label === 'All' ? endpoints : ALL_ENDPOINTS.filter(group.match);
+                const matching = group.label === 'All' ? endpoints : matchingUrls(group);
                 const selectedCount = matching.filter((u) => selected.has(u)).length;
                 const allSelected = matching.length > 0 && selectedCount === matching.length;
                 return (
@@ -631,15 +528,16 @@ export default function BenchmarkTargets() {
             borderRadius={8}
             durationMs={800}
           />
-          <Button
+          <BusyButton
             variant="contained"
-            startIcon={saving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
-            onClick={handleSave}
-            disabled={saving || reloading || !dirty}
-            color={dirty ? 'primary' : 'inherit'}
+            startIcon={<SaveIcon />}
+            busy={saving}
+            blocked={!dirty}
+            onClick={() => void handleSave()}
+            disabled={reloading}
           >
             {saving ? 'Saving…' : dirty || !persistedUrls ? 'Save Changes' : 'Saved'}
-          </Button>
+          </BusyButton>
         </Box>
         <ReloadButton
           variant="outlined"

@@ -18,6 +18,11 @@ export function cutsOffDashboard({ service, action }: ServiceActionRequest): boo
   return CONTROL_PLANE_SERVICES.includes(service) && (action === 'stop' || action === 'delete');
 }
 
+/** The orchestrator runs the command itself, so recreating its own container would stop it halfway. */
+export function isActionSupported({ service, action }: ServiceActionRequest): boolean {
+  return !(service === 'orchestrator' && action === 'recreate');
+}
+
 /** Whether the user should confirm the action, because one more click would not undo it. */
 export function needsConfirmation(request: ServiceActionRequest): boolean {
   return request.action === 'delete' || cutsOffDashboard(request);

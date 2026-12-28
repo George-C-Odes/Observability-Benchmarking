@@ -30,7 +30,12 @@ import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import BoltIcon from '@mui/icons-material/Bolt';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import { buildDockerControlCommand } from '@/lib/dockerComposeControl';
-import { needsConfirmation, type ServiceActionRequest } from '@/lib/serviceAction';
+import { isServiceActionsDefault } from '@/lib/serviceCatalog';
+import {
+  isActionSupported,
+  needsConfirmation,
+  type ServiceActionRequest,
+} from '@/lib/serviceAction';
 import { MOTION_OK } from '@/app/motion';
 import { ActionRow } from './service-health/ActionRow';
 import { ConfirmActionDialog } from './service-health/ConfirmActionDialog';
@@ -95,10 +100,6 @@ function getStatusUI(status: ServiceHealthData['status']): {
   return { label: 'PENDING', color: 'warning', icon: <CircularProgress size={20} /> };
 }
 
-function isObsCoreServiceName(serviceName: string): boolean {
-  return ['alloy', 'grafana', 'loki', 'mimir', 'pyroscope', 'tempo'].includes(serviceName);
-}
-
 const cardId = (service: string) => `service-card-${service}`;
 
 /** Action buttons go away with the status they belong to, so focus moves to their card. */
@@ -158,7 +159,8 @@ export default function ServiceHealth() {
 
     const canStart = service.status === 'down';
     const canManageContainer = service.status === 'up';
-    const canRecreate = canManageContainer && service.name !== 'orchestrator';
+    const canRecreate =
+      canManageContainer && isActionSupported({ service: service.name, action: 'recreate' });
 
     // Runtime-config gating (server-relayed). If config isn't loaded yet, default to:
     // - OBS core services enabled
@@ -170,7 +172,7 @@ export default function ServiceHealth() {
       typeof cfgEnabledRaw === 'boolean'
         ? cfgEnabledRaw
         : // No config yet / missing entry => safe default.
-          isObsCoreServiceName(service.name);
+          isServiceActionsDefault(service.name);
 
     const actionFlags = {
       start: enabledByConfig,
@@ -777,58 +779,11 @@ export default function ServiceHealth() {
         </Alert>
       )}
 
-      {/* Observability Stack */}
-      <ServiceGroup title="Observability Stack">
-        {groupedServices.observability.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Spring Services" visible={groupedServices.spring.length > 0}>
-        {groupedServices.spring.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Quarkus Services" visible={groupedServices.quarkus.length > 0}>
-        {groupedServices.quarkus.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Micronaut Services" visible={groupedServices.micronaut.length > 0}>
-        {groupedServices.micronaut.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Helidon Services" visible={groupedServices.helidon.length > 0}>
-        {groupedServices.helidon.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Spark Services" visible={groupedServices.spark.length > 0}>
-        {groupedServices.spark.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Javalin Services" visible={groupedServices.javalin.length > 0}>
-        {groupedServices.javalin.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Dropwizard Services" visible={groupedServices.dropwizard.length > 0}>
-        {groupedServices.dropwizard.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Vert.x Services" visible={groupedServices.vertx.length > 0}>
-        {groupedServices.vertx.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Pekko Services" visible={groupedServices.pekko.length > 0}>
-        {groupedServices.pekko.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Go Services" visible={groupedServices.go.length > 0}>
-        {groupedServices.go.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Django Services" visible={groupedServices.django.length > 0}>
-        {groupedServices.django.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
-
-      <ServiceGroup title="Utils" visible={groupedServices.utils.length > 0}>
-        {groupedServices.utils.map((service) => renderServiceCard(service))}
-      </ServiceGroup>
+      {groupedServices.map(({ title, services }) => (
+        <ServiceGroup key={title} title={title}>
+          {services.map((service) => renderServiceCard(service))}
+        </ServiceGroup>
+      ))}
 
       <ConfirmActionDialog
         open={confirmOpen}

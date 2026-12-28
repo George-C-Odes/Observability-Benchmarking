@@ -146,7 +146,7 @@ describe('BenchmarkTargets', () => {
     await waitForSelectedCount('1 / 33 selected');
     fireEvent.click(screen.getByRole('button', { name: 'go / virtual' }));
     await waitForSelectedCount('0 / 33 selected');
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('reloads persisted targets after local selection changes', async () => {
@@ -154,7 +154,7 @@ describe('BenchmarkTargets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'None' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitForSelectedCount('2 / 33 selected');
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('bases each save on the version it last loaded or saved', async () => {
@@ -168,7 +168,10 @@ describe('BenchmarkTargets', () => {
     for (const group of ['None', 'All']) {
       fireEvent.click(screen.getByRole('button', { name: group }));
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
-      expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+      expect(await screen.findByRole('button', { name: 'Saved' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     }
     expect(sent).toEqual(['v1', 'v2']);
   });
@@ -228,7 +231,10 @@ describe('BenchmarkTargets', () => {
       });
       expect(screen.getByText(countMatcher('2 / 33 selected'))).toBeInTheDocument();
       expect(screen.queryByText('Failed to load benchmark targets')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     },
   );
   beforeEach(() => {
@@ -251,11 +257,10 @@ describe('BenchmarkTargets', () => {
     expect(screen.getByText('Benchmark Targets')).toBeInTheDocument();
     expect(screen.getByText(countMatcher('2 / 33 selected'))).toBeInTheDocument();
     expect(screen.getByText('Quick filters (toggle groups)')).toBeInTheDocument();
-    expect(screen.getByText('spring')).toBeInTheDocument();
+    const groups = screen.getAllByRole('heading', { level: 6 }).map((h) => h.textContent);
+    expect(groups).toEqual(expect.arrayContaining(['Spring', 'Vert.x', 'Go', 'Django']));
     expect(screen.getAllByText('JVM').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Native').length).toBeGreaterThan(0);
-    expect(screen.getByText('go')).toBeInTheDocument();
-    expect(screen.getByText('django')).toBeInTheDocument();
   });
 
   it('applies All and None quick filters', async () => {
@@ -266,7 +271,7 @@ describe('BenchmarkTargets', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     await waitForSelectedCount('33 / 33 selected');
     await waitFor(() => {
-      expect(saveButton).toBeEnabled();
+      expect(saveButton).not.toHaveAttribute('aria-disabled');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'None' }));
@@ -290,7 +295,7 @@ describe('BenchmarkTargets', () => {
         'http://quarkus-jvm:8080/hello/virtual',
       ],
     });
-    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-disabled', 'true');
   }, 20000);
 
   describe('targets that are not in the built-in list', () => {
@@ -352,13 +357,18 @@ describe('BenchmarkTargets', () => {
     render(<BenchmarkTargets />);
     await screen.findByText('Failed to load benchmark targets');
     fireEvent.click(screen.getByRole('button', { name: 'go / virtual' }));
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
 
     fetchState.getStatus = 200;
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitForSelectedCount('2 / 33 selected');
     fireEvent.click(screen.getByRole('button', { name: 'go / virtual' }));
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
   });
 
   it('shows an error when reloading or saving fails', async () => {

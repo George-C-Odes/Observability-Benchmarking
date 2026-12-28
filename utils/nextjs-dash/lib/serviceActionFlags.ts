@@ -1,12 +1,10 @@
+import { isServiceActionsDefault } from '@/lib/serviceCatalog';
+
 function envBool(name: string, fallback: boolean): boolean {
   const raw = (process.env[name] ?? '').trim().toLowerCase();
   if (raw === 'true' || raw === '1' || raw === 'yes' || raw === 'y') return true;
   if (raw === 'false' || raw === '0' || raw === 'no' || raw === 'n') return false;
   return fallback;
-}
-
-function isObsCoreDefaultEnabled(serviceName: string): boolean {
-  return ['alloy', 'grafana', 'loki', 'mimir', 'pyroscope', 'tempo'].includes(serviceName);
 }
 
 /**
@@ -24,7 +22,7 @@ function isObsCoreDefaultEnabled(serviceName: string): boolean {
  */
 export function isServiceActionsEnabled(serviceName: string): boolean {
   const enableAll = envBool('SERVICE_ACTIONS_ENABLE_ALL', false);
-  const defaultEnabled = enableAll ? true : isObsCoreDefaultEnabled(serviceName);
+  const defaultEnabled = enableAll ? true : isServiceActionsDefault(serviceName);
 
   // Per-service override uses the exact env var names listed in requirements:
   // e.g. GO_ACTIONS_ENABLE, SPRING_JVM_TOMCAT_PLATFORM_ACTIONS_ENABLE, etc.
