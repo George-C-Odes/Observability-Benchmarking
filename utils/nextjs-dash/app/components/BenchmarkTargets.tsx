@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
-  Button,
   Typography,
   Alert,
   CircularProgress,
@@ -20,6 +19,7 @@ import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import { apiErrorReason, withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
+import { BusyButton } from '@/app/components/ui/BusyButton';
 import { InwardPulse } from '@/app/components/ui/InwardPulse';
 import { ReloadButton } from '@/app/components/ui/ReloadButton';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
@@ -631,15 +631,16 @@ export default function BenchmarkTargets() {
             borderRadius={8}
             durationMs={800}
           />
-          <Button
+          <BusyButton
             variant="contained"
-            startIcon={saving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
-            onClick={handleSave}
-            disabled={saving || reloading || !dirty}
-            color={dirty ? 'primary' : 'inherit'}
+            startIcon={<SaveIcon />}
+            busy={saving}
+            blocked={!dirty}
+            onClick={() => void handleSave()}
+            disabled={reloading}
           >
             {saving ? 'Saving…' : dirty || !persistedUrls ? 'Save Changes' : 'Saved'}
-          </Button>
+          </BusyButton>
         </Box>
         <ReloadButton
           variant="outlined"

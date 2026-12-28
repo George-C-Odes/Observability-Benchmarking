@@ -26,8 +26,8 @@ const envResponse = () =>
     : Response.json({ error: 'down' }, { status: envStatus });
 
 const executeButton = () => screen.getByRole('button', { name: /^Execute / });
-/** The reason is the disabled button's tooltip, which labels the element around it. */
-const reason = () => executeButton().parentElement!.getAttribute('aria-label');
+/** The tooltip, which describes the button. */
+const reason = () => executeButton().getAttribute('title');
 const settle = () => act(async () => {});
 const envReads = () =>
   vi
@@ -73,7 +73,7 @@ describe('Script Runner and HOST_REPO', () => {
       </>,
     );
     await settle();
-    expect(executeButton()).toBeDisabled();
+    expect(executeButton()).toHaveAttribute('aria-disabled', 'true');
     expect(reason()).toBe(NOT_SET);
 
     const save = async (value: string) => {
@@ -83,9 +83,9 @@ describe('Script Runner and HOST_REPO', () => {
       });
     };
     await save('/repo');
-    expect(executeButton()).toBeEnabled();
+    expect(executeButton()).not.toHaveAttribute('aria-disabled');
     await save('');
-    expect(executeButton()).toBeDisabled();
+    expect(executeButton()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('says that the file is unreadable when the orchestrator is down, and recovers', async () => {
@@ -93,14 +93,14 @@ describe('Script Runner and HOST_REPO', () => {
     hostRepo = '/repo';
     render(<ScriptRunner />);
     await settle();
-    expect(executeButton()).toBeDisabled();
+    expect(executeButton()).toHaveAttribute('aria-disabled', 'true');
     expect(reason()).toMatch(UNREADABLE);
 
     envStatus = 200;
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     });
-    expect(executeButton()).toBeEnabled();
+    expect(executeButton()).not.toHaveAttribute('aria-disabled');
   });
 
   it('checks again on returning to the window, but only while blocked', async () => {
@@ -108,7 +108,7 @@ describe('Script Runner and HOST_REPO', () => {
     await settle();
     hostRepo = '/repo';
     await act(async () => void window.dispatchEvent(new Event('focus')));
-    expect(executeButton()).toBeEnabled();
+    expect(executeButton()).not.toHaveAttribute('aria-disabled');
 
     const reads = envReads();
     await act(async () => void window.dispatchEvent(new Event('focus')));
@@ -125,10 +125,10 @@ describe('Script Runner and HOST_REPO', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     });
-    expect(executeButton()).toBeEnabled();
+    expect(executeButton()).not.toHaveAttribute('aria-disabled');
     await act(async () => {
       slow.resolve(Response.json({ validation: { loaded: true, hostRepoSet: false } }));
     });
-    expect(executeButton()).toBeEnabled();
+    expect(executeButton()).not.toHaveAttribute('aria-disabled');
   });
 });

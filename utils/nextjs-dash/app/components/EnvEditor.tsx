@@ -1,21 +1,13 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import {
-  Box,
-  Button,
-  TextField,
-  Typography,
-  Alert,
-  CircularProgress,
-  Stack,
-  Divider,
-} from '@mui/material';
+import { Box, TextField, Typography, Alert, CircularProgress, Stack, Divider } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
 import TuneIcon from '@mui/icons-material/Tune';
 import { apiErrorReason, withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
 import { notifyEnvFileSaved } from '@/lib/envFileChanges';
+import { BusyButton } from '@/app/components/ui/BusyButton';
 import { InwardPulse } from '@/app/components/ui/InwardPulse';
 import { ReloadButton } from '@/app/components/ui/ReloadButton';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
@@ -269,14 +261,15 @@ export default function EnvEditor() {
       <Divider sx={{ my: 3 }} />
 
       <Stack direction="row" spacing={2}>
-        <Button
+        <BusyButton
           variant="contained"
-          startIcon={saving ? <CircularProgress size={20} /> : <SaveIcon />}
-          onClick={handleSave}
-          disabled={saving || reloading || !envFile}
+          startIcon={<SaveIcon />}
+          busy={saving}
+          onClick={() => void handleSave()}
+          disabled={reloading || !envFile}
         >
           Save Changes
-        </Button>
+        </BusyButton>
         <ReloadButton
           variant="outlined"
           busy={reloading}

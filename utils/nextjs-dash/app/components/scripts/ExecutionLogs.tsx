@@ -8,6 +8,7 @@ import ListAltIcon from '@mui/icons-material/ListAlt';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import { BusyButton } from '@/app/components/ui/BusyButton';
 import { useStickToBottom } from '@/app/hooks/useStickToBottom';
 import { LogText } from './LogText';
 
@@ -22,6 +23,7 @@ export function ExecutionLogs({
   firstLogLineNumber,
   clearEventLogs,
   onFollowingChange,
+  resetBlocked,
   onReset,
   onToggle,
 }: {
@@ -35,6 +37,8 @@ export function ExecutionLogs({
   firstLogLineNumber: number;
   clearEventLogs: () => void;
   onFollowingChange: (following: boolean) => void;
+  /** While a script is being submitted, a reset would lose track of its job. */
+  resetBlocked: boolean;
   onReset: () => void;
   onToggle: () => void;
 }) {
@@ -82,15 +86,16 @@ export function ExecutionLogs({
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Tooltip title="Reset execution state (clears logs, status, and active job)">
-              <Button
+              <BusyButton
                 size="small"
                 variant="outlined"
                 color="inherit"
                 startIcon={<ClearAllIcon />}
+                blocked={resetBlocked}
                 onClick={onReset}
               >
                 Clear
-              </Button>
+              </BusyButton>
             </Tooltip>
 
             <Tooltip title={showEventLogs ? 'Hide execution logs' : 'Show execution logs'}>

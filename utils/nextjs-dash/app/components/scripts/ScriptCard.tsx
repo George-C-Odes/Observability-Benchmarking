@@ -3,12 +3,10 @@
 import React from 'react';
 import {
   Box,
-  Button,
   Card,
   CardActions,
   CardContent,
   Chip,
-  CircularProgress,
   IconButton,
   Tooltip,
   Typography,
@@ -17,6 +15,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import TerminalIcon from '@mui/icons-material/Terminal';
 
+import { BusyButton } from '@/app/components/ui/BusyButton';
 import type { Script } from '@/app/hooks/useScripts';
 
 type ScriptCardProps = {
@@ -78,22 +77,19 @@ export const ScriptCard = React.memo(function ScriptCard({
         />
       </CardContent>
       <CardActions>
-        <Tooltip title={executeDisabledReason ?? ''} arrow disableHoverListener={!executeDisabled}>
-          <span style={{ width: '100%' }}>
-            <Button
-              size="small"
-              variant="contained"
-              startIcon={
-                executing ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon />
-              }
-              onClick={onExecuteAction}
-              aria-label={`${executeText} ${script.name}`}
-              disabled={executing || Boolean(executeDisabled)}
-              fullWidth
-            >
-              {executeText}
-            </Button>
-          </span>
+        <Tooltip title={executeDisabledReason ?? ''} describeChild arrow>
+          <BusyButton
+            size="small"
+            variant="contained"
+            startIcon={<PlayArrowIcon />}
+            busy={executing}
+            blocked={executeDisabled}
+            onClick={onExecuteAction}
+            aria-label={`${executeText} ${script.name}`}
+            fullWidth
+          >
+            {executeText}
+          </BusyButton>
         </Tooltip>
       </CardActions>
     </Card>

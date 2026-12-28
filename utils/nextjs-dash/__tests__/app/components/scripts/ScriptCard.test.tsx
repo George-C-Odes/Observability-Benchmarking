@@ -57,7 +57,10 @@ describe('ScriptCard', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Executing... Build All' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Executing... Build All' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(
       screen.getByRole('button', { name: 'Copied command for Build All' }),
     ).toBeInTheDocument();

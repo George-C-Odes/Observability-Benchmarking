@@ -14,6 +14,7 @@ function props() {
     firstLogLineNumber: 0,
     clearEventLogs: vi.fn(),
     onFollowingChange: vi.fn(),
+    resetBlocked: false,
     onReset: vi.fn(),
     onToggle: vi.fn(),
   };
