@@ -18,7 +18,8 @@ services:
     image: nextjs-dash:16.5.3-node26
     container_name: nextjs-dash
     ports:
-      - "3001:3001"
+      # Loopback only: the dashboard has no login and can run commands.
+      - "127.0.0.1:3001:3001"
     volumes:
       - ./.env:/app/compose/.env
       - ../.run:/app/.run:ro
@@ -114,7 +115,8 @@ services:
     image: orchestrator:4.0.2.1-java25
     container_name: orchestrator
     ports:
-      - "3002:3002"
+      # Loopback only: GET /v1/env returns the env file, API key included, without a token.
+      - "127.0.0.1:3002:3002"
     user: "nonroot:nonroot"
     #    user: "1001:1001"
     group_add:

@@ -144,6 +144,12 @@ The orchestrator commonly mounts the Docker socket and can control the host Dock
 
 Treat it as privileged and do not expose it publicly.
 
+Compose publishes ports 3001 and 3002 on `127.0.0.1` only. The dashboard has no login, and the orchestrator returns the env file, including `ORCH_API_KEY`, to unauthenticated reads. To reach them from another machine, use an SSH tunnel:
+
+```bash
+ssh -L 3001:127.0.0.1:3001 -L 3002:127.0.0.1:3002 <host>
+```
+
 ---
 
 ## Screenshots (control plane UI)

@@ -70,6 +70,8 @@ The Next.js dashboard consumes this API (often via a proxy route) to power the S
 - If the API key is blank/unset, authentication is **bypassed** (local dev convenience).
 - Auth is enforced via the `@RequireOrchestratorAuth` name-binding annotation (JAX-RS `ContainerRequestFilter`).
 
+- Requests must address the service as `localhost`, `127.0.0.1`, `[::1]` or `orchestrator` (the Compose service name). Any other `Host` gets `400 Bad Request`, which blocks DNS rebinding. The list is `quarkus.http.host-validation.allowed-hosts`.
+
 Because this service can control Docker on the host (it typically mounts `/var/run/docker.sock`), **treat it as privileged**.
 Do not expose it to untrusted networks.
 
