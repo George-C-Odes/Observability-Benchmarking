@@ -1,7 +1,6 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.github.georgecodes.benchmarking.orchestrator.application.ServiceException.Type;
 import io.github.georgecodes.benchmarking.orchestrator.domain.BenchmarkTargetsFile;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -48,7 +47,8 @@ public class BenchmarkTargetsService {
 
       if (!Files.exists(path)) {
         log.warnf("Benchmark targets file not found at: %s", path.toAbsolutePath());
-        throw new BenchmarkTargetsException("Benchmark targets file not found", Type.NOT_FOUND);
+        throw new BenchmarkTargetsException(
+            "Benchmark targets file not found", ServiceException.Type.NOT_FOUND);
       }
 
       String content = Files.readString(path);
@@ -60,7 +60,9 @@ public class BenchmarkTargetsService {
     } catch (IOException e) {
       log.errorf(e, "Failed to read benchmark targets file: %s", filePath);
       throw new BenchmarkTargetsException(
-          "Failed to read benchmark targets file: " + e.getMessage(), Type.IO_ERROR, e);
+          "Failed to read benchmark targets file: " + e.getMessage(),
+          ServiceException.Type.IO_ERROR,
+          e);
     }
   }
 
@@ -84,14 +86,15 @@ public class BenchmarkTargetsService {
 
       if (!Files.exists(path)) {
         log.warnf("Benchmark targets file not found at: %s", path.toAbsolutePath());
-        throw new BenchmarkTargetsException("Benchmark targets file not found", Type.NOT_FOUND);
+        throw new BenchmarkTargetsException(
+            "Benchmark targets file not found", ServiceException.Type.NOT_FOUND);
       }
 
       String originalContent = Files.readString(path);
       if (FileVersion.isStale(expectedVersion, originalContent)) {
         throw new BenchmarkTargetsException(
             "The file was changed after it was loaded. Reload it, then make your changes again.",
-            Type.CONFLICT);
+            ServiceException.Type.CONFLICT);
       }
 
       // Create backup
@@ -110,7 +113,9 @@ public class BenchmarkTargetsService {
     } catch (IOException e) {
       log.errorf(e, "Failed to update benchmark targets file: %s", filePath);
       throw new BenchmarkTargetsException(
-          "Failed to update benchmark targets file: " + e.getMessage(), Type.IO_ERROR, e);
+          "Failed to update benchmark targets file: " + e.getMessage(),
+          ServiceException.Type.IO_ERROR,
+          e);
     }
   }
 
@@ -125,7 +130,8 @@ public class BenchmarkTargetsService {
    */
   private void validateUrls(List<String> urls) {
     if (urls == null) {
-      throw new BenchmarkTargetsException("URLs list cannot be null", Type.VALIDATION_ERROR);
+      throw new BenchmarkTargetsException(
+          "URLs list cannot be null", ServiceException.Type.VALIDATION_ERROR);
     }
     for (String url : urls) {
       validateUrl(url);
@@ -139,16 +145,19 @@ public class BenchmarkTargetsService {
    */
   private static void validateUrl(String url) {
     if (url == null || url.isBlank()) {
-      throw new BenchmarkTargetsException("URL entries must not be blank", Type.VALIDATION_ERROR);
+      throw new BenchmarkTargetsException(
+          "URL entries must not be blank", ServiceException.Type.VALIDATION_ERROR);
     }
     try {
       String scheme = URI.create(url).getScheme();
       if (!isAllowedScheme(scheme)) {
         throw new BenchmarkTargetsException(
-            "Invalid URL scheme (must be http or https): " + url, Type.VALIDATION_ERROR);
+            "Invalid URL scheme (must be http or https): " + url,
+            ServiceException.Type.VALIDATION_ERROR);
       }
     } catch (IllegalArgumentException e) {
-      throw new BenchmarkTargetsException("Invalid URL syntax: " + url, Type.VALIDATION_ERROR, e);
+      throw new BenchmarkTargetsException(
+          "Invalid URL syntax: " + url, ServiceException.Type.VALIDATION_ERROR, e);
     }
   }
 
@@ -222,7 +231,7 @@ public class BenchmarkTargetsService {
      * @param message the error message
      * @param type the service error type
      */
-    public BenchmarkTargetsException(String message, Type type) {
+    public BenchmarkTargetsException(String message, ServiceException.Type type) {
       super(message, type);
     }
 
@@ -233,7 +242,7 @@ public class BenchmarkTargetsService {
      * @param type the service error type
      * @param cause the underlying cause
      */
-    public BenchmarkTargetsException(String message, Type type, Throwable cause) {
+    public BenchmarkTargetsException(String message, ServiceException.Type type, Throwable cause) {
       super(message, type, cause);
     }
   }

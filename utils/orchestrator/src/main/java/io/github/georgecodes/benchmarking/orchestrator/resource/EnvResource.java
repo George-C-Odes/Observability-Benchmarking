@@ -1,8 +1,6 @@
 package io.github.georgecodes.benchmarking.orchestrator.resource;
 
 import io.github.georgecodes.benchmarking.orchestrator.application.EnvFileService;
-import io.github.georgecodes.benchmarking.orchestrator.application.EnvFileService.EnvFileContent;
-import io.github.georgecodes.benchmarking.orchestrator.application.EnvFileService.EnvFileUpdate;
 import io.github.georgecodes.benchmarking.orchestrator.security.RequireOrchestratorAuth;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
@@ -40,7 +38,7 @@ public class EnvResource {
    */
   @GET
   @Operation(summary = "Retrieve environment file content")
-  public EnvFileContent getEnvFile() {
+  public EnvFileService.EnvFileContent getEnvFile() {
     return envFileService.readEnvFile();
   }
 
@@ -68,7 +66,7 @@ public class EnvResource {
           @Content(
               mediaType = "application/json",
               schema = @Schema(implementation = EnvUpdateRequest.class)))
-  public EnvFileUpdate updateEnvFile(EnvUpdateRequest request) {
+  public EnvFileService.EnvFileUpdate updateEnvFile(EnvUpdateRequest request) {
     if (request == null || request.content() == null) {
       throw new BadRequestException("Content is required");
     }

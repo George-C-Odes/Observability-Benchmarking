@@ -1,8 +1,6 @@
 package io.github.georgecodes.benchmarking.orchestrator.resource;
 
 import io.github.georgecodes.benchmarking.orchestrator.application.BenchmarkTargetsService;
-import io.github.georgecodes.benchmarking.orchestrator.application.BenchmarkTargetsService.BenchmarkTargetsContent;
-import io.github.georgecodes.benchmarking.orchestrator.application.BenchmarkTargetsService.BenchmarkTargetsUpdate;
 import io.github.georgecodes.benchmarking.orchestrator.security.RequireOrchestratorAuth;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
@@ -42,7 +40,7 @@ public class BenchmarkTargetsResource {
    */
   @GET
   @Operation(summary = "Retrieve benchmark target URLs")
-  public BenchmarkTargetsContent getTargets() {
+  public BenchmarkTargetsService.BenchmarkTargetsContent getTargets() {
     return benchmarkTargetsService.readTargets();
   }
 
@@ -83,7 +81,8 @@ public class BenchmarkTargetsResource {
           @Content(
               mediaType = "application/json",
               schema = @Schema(implementation = BenchmarkTargetsUpdateRequest.class)))
-  public BenchmarkTargetsUpdate updateTargets(BenchmarkTargetsUpdateRequest request) {
+  public BenchmarkTargetsService.BenchmarkTargetsUpdate updateTargets(
+      BenchmarkTargetsUpdateRequest request) {
     if (request == null || request.urls() == null) {
       throw new BadRequestException("urls list is required");
     }

@@ -128,7 +128,7 @@ final class InMemoryJob {
    * @param afterSequence replays only events newer than this one; 0 replays all of them
    */
   Multi<JobEvent> multi(long afterSequence) {
-    return Multi.createFrom().<JobEvent>emitter(emitter -> subscribe(emitter, afterSequence));
+    return Multi.createFrom().emitter(emitter -> subscribe(emitter, afterSequence));
   }
 
   /** Replay and registration share the publication lock so no events fall between them. */

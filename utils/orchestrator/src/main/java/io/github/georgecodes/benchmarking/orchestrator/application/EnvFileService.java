@@ -1,7 +1,6 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.github.georgecodes.benchmarking.orchestrator.application.ServiceException.Type;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -43,7 +42,7 @@ public class EnvFileService {
 
       if (!Files.exists(path)) {
         log.warnf("Environment file not found at: %s", path.toAbsolutePath());
-        throw new EnvFileException("Environment file not found", Type.NOT_FOUND);
+        throw new EnvFileException("Environment file not found", ServiceException.Type.NOT_FOUND);
       }
 
       String content = Files.readString(path);
@@ -53,7 +52,7 @@ public class EnvFileService {
     } catch (IOException e) {
       log.errorf(e, "Failed to read environment file: %s", envFilePath);
       throw new EnvFileException(
-          "Failed to read environment file: " + e.getMessage(), Type.IO_ERROR, e);
+          "Failed to read environment file: " + e.getMessage(), ServiceException.Type.IO_ERROR, e);
     }
   }
 
@@ -76,13 +75,13 @@ public class EnvFileService {
 
       if (!Files.exists(path)) {
         log.warnf("Environment file not found at: %s", path.toAbsolutePath());
-        throw new EnvFileException("Environment file not found", Type.NOT_FOUND);
+        throw new EnvFileException("Environment file not found", ServiceException.Type.NOT_FOUND);
       }
 
       if (FileVersion.isStale(expectedVersion, Files.readString(path))) {
         throw new EnvFileException(
             "The file was changed after it was loaded. Reload it, then make your changes again.",
-            Type.CONFLICT);
+            ServiceException.Type.CONFLICT);
       }
 
       // Create backup
@@ -97,7 +96,9 @@ public class EnvFileService {
     } catch (IOException e) {
       log.errorf(e, "Failed to update environment file: %s", envFilePath);
       throw new EnvFileException(
-          "Failed to update environment file: " + e.getMessage(), Type.IO_ERROR, e);
+          "Failed to update environment file: " + e.getMessage(),
+          ServiceException.Type.IO_ERROR,
+          e);
     }
   }
 
@@ -109,7 +110,7 @@ public class EnvFileService {
    */
   private void validateContent(String content) {
     if (content == null || content.isEmpty()) {
-      throw new EnvFileException("Content cannot be empty", Type.VALIDATION_ERROR);
+      throw new EnvFileException("Content cannot be empty", ServiceException.Type.VALIDATION_ERROR);
     }
   }
 
@@ -161,7 +162,7 @@ public class EnvFileService {
      * @param message the error message
      * @param type the service error type
      */
-    public EnvFileException(String message, Type type) {
+    public EnvFileException(String message, ServiceException.Type type) {
       super(message, type);
     }
 
@@ -172,7 +173,7 @@ public class EnvFileService {
      * @param type the service error type
      * @param cause the underlying cause
      */
-    public EnvFileException(String message, Type type, Throwable cause) {
+    public EnvFileException(String message, ServiceException.Type type, Throwable cause) {
       super(message, type, cause);
     }
   }
