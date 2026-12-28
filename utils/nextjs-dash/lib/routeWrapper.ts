@@ -82,6 +82,7 @@ export function withApiRoute<TResponse>(opts: WrapOpts, handler: Handler<TRespon
         'APP_LOGS_CONFIG_API',
         'APP_HEALTH_API',
         'LOGS_API',
+        'ORCH_STATUS_API',
       ]);
       const logLevel: 'debug' | 'info' = noisyPrefixes.has(opts.name) ? 'debug' : 'info';
 

@@ -154,6 +154,21 @@ describe('useServiceHealth actions', () => {
     });
   });
 
+  it('keeps the new status when an older full refresh ends after the action', async () => {
+    const { result, client } = await setup();
+    const job = Promise.withResolvers<{ status: 'SUCCEEDED' }>();
+    client.readJob.mockReturnValueOnce(job.promise);
+    client.readOne.mockResolvedValue(health('grafana', 'down'));
+    const older = Promise.withResolvers<ServiceHealth[]>();
+    client.readAll.mockReturnValueOnce(older.promise);
+
+    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    await act(async () => void result.current.fetchAllServices());
+    await act(async () => job.resolve({ status: 'SUCCEEDED' }));
+    await act(async () => older.resolve([health('alloy', 'down'), health('grafana')]));
+    expect(statuses(result)).toEqual({ alloy: 'down', grafana: 'down' });
+  });
+
   it('keeps each service busy until its own action ends', async () => {
     const { result, client } = await setup();
     const alloy = Promise.withResolvers<string>();

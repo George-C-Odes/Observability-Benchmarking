@@ -140,6 +140,17 @@ describe('BenchmarkTargets', () => {
     expect(sent).toEqual(['v1', 'v2']);
   });
 
+  it('does not allow reloading while a save is running', async () => {
+    await renderBenchmarkTargetsAndWaitForInitialLoad();
+    const save = Promise.withResolvers<Response>();
+    vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(save.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeDisabled();
+    await act(async () => save.resolve(Response.json({ success: true, version: 'v2' })));
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
+  });
+
   it('shows why the orchestrator refused to save', async () => {
     await renderBenchmarkTargetsAndWaitForInitialLoad();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(

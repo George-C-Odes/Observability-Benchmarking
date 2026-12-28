@@ -652,7 +652,7 @@ export default function BenchmarkTargets() {
           variant="outlined"
           startIcon={<RefreshIcon />}
           onClick={fetchTargets}
-          disabled={loading}
+          disabled={loading || saving}
         >
           Reload
         </Button>
