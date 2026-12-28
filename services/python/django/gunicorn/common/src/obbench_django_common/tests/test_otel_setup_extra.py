@@ -167,17 +167,19 @@ class OTelSetupExtraTests(TestCase):
         resource = mock.Mock()
 
         modules = {
-            "opentelemetry.exporter.otlp.proto.grpc._log_exporter": types.SimpleNamespace(
+            "opentelemetry.exporter.otlp.proto.grpc.log_exporter": types.SimpleNamespace(
                 OTLPLogExporter=mock.Mock(return_value="log-exporter")
             ),
-            "opentelemetry.sdk._logs": types.SimpleNamespace(
+            "opentelemetry.sdk.logs": types.SimpleNamespace(
                 LoggerProvider=mock.Mock(return_value=logger_provider),
+            ),
+            "opentelemetry.instrumentation.logging.handler": types.SimpleNamespace(
                 LoggingHandler=mock.Mock(return_value=otel_handler),
             ),
-            "opentelemetry.sdk._logs.export": types.SimpleNamespace(
+            "opentelemetry.sdk.logs.export": types.SimpleNamespace(
                 BatchLogRecordProcessor=mock.Mock(return_value=batch_log_record_processor)
             ),
-            "opentelemetry._logs": types.SimpleNamespace(set_logger_provider=mock.Mock()),
+            "opentelemetry.logs": types.SimpleNamespace(set_logger_provider=mock.Mock()),
         }
 
         def fake_get_logger(name: str) -> Any:
@@ -194,9 +196,62 @@ class OTelSetupExtraTests(TestCase):
             otel_setup.configure_log_export(resource)
 
         logger_provider.add_log_record_processor.assert_called_once_with(batch_log_record_processor)
-        modules["opentelemetry._logs"].set_logger_provider.assert_called_once_with(logger_provider)
+        modules["opentelemetry.logs"].set_logger_provider.assert_called_once_with(logger_provider)
         hello_logger.addHandler.assert_called_once_with(otel_handler)
         django_logger.addHandler.assert_called_once_with(otel_handler)
+
+    def test_configure_log_export_works_with_the_installed_otel_packages(self) -> None:
+        # No fake modules: an OTel upgrade that moves or removes an API must fail here.
+        from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
+        from opentelemetry.sdk.resources import Resource
+
+        exporter = InMemoryLogRecordExporter()
+        app_loggers = [logging.getLogger(name) for name in ("hello", "django")]
+        for app_logger in app_loggers:
+            self.addCleanup(setattr, app_logger, "handlers", list(app_logger.handlers))
+            self.addCleanup(app_logger.setLevel, app_logger.level)
+            app_logger.setLevel(logging.INFO)
+
+        with (
+            mock.patch.dict(os.environ, {"OTEL_SDK_DISABLED": "false"}, clear=False),
+            mock.patch(
+                "opentelemetry.exporter.otlp.proto.grpc.log_exporter.OTLPLogExporter",
+                return_value=exporter,
+            ),
+            mock.patch("opentelemetry.logs.set_logger_provider") as set_logger_provider,
+        ):
+            otel_setup.configure_log_export(Resource.create({"service.name": "test"}))
+            provider = set_logger_provider.call_args.args[0]
+            self.addCleanup(provider.shutdown)
+            for app_logger in app_loggers:
+                app_logger.info("exported by %s", app_logger.name)
+            provider.force_flush()
+
+        self.assertEqual(
+            ["exported by hello", "exported by django"],
+            [item.log_record.body for item in exporter.get_finished_logs()],
+        )
+
+    def test_configure_sdk_providers_warns_when_log_export_fails(self) -> None:
+        fake = mock.MagicMock()
+        names = (
+            "opentelemetry",
+            "opentelemetry.exporter.otlp.proto.grpc.metric_exporter",
+            "opentelemetry.exporter.otlp.proto.grpc.trace_exporter",
+            "opentelemetry.sdk.metrics",
+            "opentelemetry.sdk.metrics.export",
+            "opentelemetry.sdk.resources",
+            "opentelemetry.sdk.trace",
+            "opentelemetry.sdk.trace.export",
+        )
+        with (
+            mock.patch.dict(sys.modules, dict.fromkeys(names, fake), clear=False),
+            mock.patch.object(otel_setup, "configure_log_export", side_effect=AttributeError),
+            self.assertLogs("hello", level="WARNING") as logs,
+        ):
+            otel_setup.configure_sdk_providers()
+
+        self.assertTrue(any("OTel log export setup failed" in line for line in logs.output))
 
     @staticmethod
     def test_shutdown_helpers_call_provider_shutdown_when_available() -> None:
@@ -211,7 +266,7 @@ class OTelSetupExtraTests(TestCase):
             "opentelemetry.metrics": types.SimpleNamespace(
                 get_meter_provider=mock.Mock(return_value=meter_provider)
             ),
-            "opentelemetry._logs": types.SimpleNamespace(
+            "opentelemetry.logs": types.SimpleNamespace(
                 get_logger_provider=mock.Mock(return_value=logger_provider)
             ),
         }
