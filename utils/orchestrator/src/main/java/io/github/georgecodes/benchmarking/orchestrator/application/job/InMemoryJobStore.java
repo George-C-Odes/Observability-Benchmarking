@@ -173,7 +173,7 @@ public class InMemoryJobStore implements JobStore {
    *
    * @param id the job identifier
    * @return the tracked in-memory job
-   * @throws IllegalArgumentException when the job id is unknown
+   * @throws JobNotFoundException when the job id is unknown
    */
   private InMemoryJob get(UUID id) {
     InMemoryJob j = jobs.get(id);

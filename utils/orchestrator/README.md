@@ -86,7 +86,7 @@ Do not expose it to untrusted networks.
 Optional query param:
 - `runId` can be used as a client-side correlation key. When a job is created with a `runId`, subsequent status/event calls should pass the same `runId`.
 
-Resuming the event stream: every event has a numeric SSE `id`, starting at 1. Send the last one received as the `Last-Event-ID` header to get only newer events. Without it, or with an invalid value, the whole buffer is replayed.
+Resuming the event stream: every event has a numeric SSE `id`, starting at 1. Send the last one received as the `Last-Event-ID` header to get only newer events. Without it, or with an invalid value, the whole buffer is replayed. The buffer holds the last `ORCH_MAX_BUFFER_LINES` events (default: 10000). If the next event has already left it, the stream continues with the oldest one still held; a jump in the IDs shows the gap.
 
 Errors: an unknown job, for example after a restart, returns `404 Not Found`; a `runId` that doesn't match the job returns `409 Conflict`.
 
