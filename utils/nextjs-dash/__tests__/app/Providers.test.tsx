@@ -143,6 +143,17 @@ describe('dataset attribute sync', () => {
 
     expect(document.documentElement.dataset.dashboardTheme).toBe('dracula');
   });
+
+  it('keeps the color scheme of native controls in line with the theme', () => {
+    const { result } = renderHook(() => useDashboardTheme(), { wrapper });
+    for (const [theme, scheme] of [
+      ['mint', 'light'],
+      ['nord', 'dark'],
+    ]) {
+      act(() => result.current.setCurrentTheme(theme));
+      expect(document.documentElement.style.colorScheme).toBe(scheme);
+    }
+  });
 });
 
 // ── Rendering ─────────────────────────────────────────────────────────

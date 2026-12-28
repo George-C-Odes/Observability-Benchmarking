@@ -284,7 +284,16 @@ export default function AppLogs() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 2,
+          mb: 3,
+        }}
+      >
         <Box>
           <Typography
             variant="h5"
@@ -297,8 +306,15 @@ export default function AppLogs() {
             Frontend console logs + buffered Next.js server logs (live)
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 2 }}>
-          <ToggleButtonGroup value={filter} exclusive onChange={handleFilterChange} size="small">
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <ToggleButtonGroup
+            value={filter}
+            exclusive
+            onChange={handleFilterChange}
+            size="small"
+            aria-label="Show logs"
+            sx={{ flexWrap: 'wrap' }}
+          >
             <ToggleButton value="all">All</ToggleButton>
             <ToggleButton value="client">Client</ToggleButton>
             <ToggleButton value="server">Server</ToggleButton>
@@ -340,7 +356,14 @@ export default function AppLogs() {
                   borderColor: 'divider',
                 }}
               >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                    alignItems: 'center',
+                    gap: 1,
+                  }}
+                >
                   <Typography
                     component="span"
                     sx={{ color: 'text.secondary', minWidth: '90px', fontSize: '0.75rem' }}
@@ -369,14 +392,20 @@ export default function AppLogs() {
                         onClick={() => void copyText(rid)}
                         onDelete={() => void copyText(rid)}
                         deleteIcon={
-                          <IconButton size="small" aria-label="copy request id">
+                          <IconButton
+                            size="small"
+                            aria-label={`Copy request ID ${rid.slice(0, 6)}`}
+                          >
                             <ContentCopyIcon fontSize="inherit" />
                           </IconButton>
                         }
                       />
                     </Tooltip>
                   )}
-                  <Typography component="span" sx={{ wordBreak: 'break-word', flex: 1 }}>
+                  <Typography
+                    component="span"
+                    sx={{ wordBreak: 'break-word', flex: { xs: '1 1 100%', sm: 1 }, minWidth: 0 }}
+                  >
                     {log.message}
                   </Typography>
                 </Box>
@@ -398,8 +427,7 @@ export default function AppLogs() {
           label={`shown ${shownCount}`}
           sx={{
             fontWeight: 'bold',
-            transition: 'transform 150ms ease, filter 300ms ease, box-shadow 220ms ease',
-            transform: pulseActive ? 'translateY(-0.5px)' : 'none',
+            transition: 'filter 300ms ease, box-shadow 220ms ease',
             filter: pulseActive ? 'saturate(1.1)' : 'none',
             boxShadow: pulseActive
               ? '0 0 0 4px rgba(255,255,255,0.06), 0 0 10px 2px rgba(255,255,255,0.06)'
@@ -415,8 +443,7 @@ export default function AppLogs() {
           label={`client ${lastClientCount}/${appLogsConfig.clientMaxEntries}`}
           sx={{
             fontWeight: 'bold',
-            transition: 'transform 150ms ease, filter 300ms ease',
-            transform: pulseActive ? 'translateY(-0.5px)' : 'none',
+            transition: 'filter 300ms ease',
             filter: pulseActive ? 'saturate(1.1)' : 'none',
           }}
         />
@@ -429,8 +456,7 @@ export default function AppLogs() {
           label={`server ${lastServerCount}/${appLogsConfig.serverMaxEntries}`}
           sx={{
             fontWeight: 'bold',
-            transition: 'transform 150ms ease, filter 300ms ease',
-            transform: pulseActive ? 'translateY(-0.5px)' : 'none',
+            transition: 'filter 300ms ease',
             filter: pulseActive ? 'saturate(1.1)' : 'none',
           }}
         />

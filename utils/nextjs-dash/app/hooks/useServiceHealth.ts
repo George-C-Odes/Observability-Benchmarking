@@ -15,7 +15,9 @@ import { followServiceAction } from '@/lib/serviceAction';
 import { serviceHealthClient, type ServiceHealthClient } from '@/lib/serviceHealthClient';
 export function useServiceHealth(client: ServiceHealthClient = serviceHealthClient) {
   const [knownServices, setServices] = useState<ServiceHealth[]>([]);
+  /** Until the first answer, there is nothing to show. */
   const [loading, setLoading] = useState(true);
+  const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
   const requestVersionRef = useRef(0);
   const allRequestVersionRef = useRef(0);
@@ -74,7 +76,7 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
   const fetchAllServices = useCallback(async () => {
     const version = ++requestVersionRef.current;
     allRequestVersionRef.current = version;
-    setLoading(true);
+    setRefreshingAll(true);
     setMessage(null);
     try {
       applyAllServices(await client.readAll(), version);
@@ -85,7 +87,10 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
         text: 'Failed to check service health (dashboard backend unreachable)',
       });
     } finally {
-      if (allRequestVersionRef.current === version) setLoading(false);
+      if (allRequestVersionRef.current === version) {
+        setLoading(false);
+        setRefreshingAll(false);
+      }
     }
   }, [applyAllServices, client]);
 
@@ -275,6 +280,7 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
     lastUpdatedAt,
     countsPulseKey,
     loading,
+    refreshingAll,
     refreshing,
     acting,
     message,

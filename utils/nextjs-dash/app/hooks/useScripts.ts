@@ -12,7 +12,9 @@ export interface Script {
 
 export type ScriptsState = {
   scripts: Script[];
+  /** True until the first answer. A refresh keeps the scripts and sets `refreshing` instead. */
   loading: boolean;
+  refreshing: boolean;
   error: string | null;
   refresh: () => Promise<void>;
 };
@@ -36,10 +38,11 @@ async function readScripts(): Promise<Script[]> {
 export function useScripts(): ScriptsState {
   const [scripts, setScripts] = useState<Script[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
+    setRefreshing(true);
     setError(null);
     try {
       setScripts(await readScripts());
@@ -47,7 +50,7 @@ export function useScripts(): ScriptsState {
       clientLogger.error('Failed to fetch scripts', err);
       setError('Failed to load scripts');
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -78,5 +81,5 @@ export function useScripts(): ScriptsState {
     };
   }, []);
 
-  return { scripts, loading, error, refresh };
+  return { scripts, loading, refreshing, error, refresh };
 }

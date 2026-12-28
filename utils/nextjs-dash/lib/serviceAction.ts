@@ -9,6 +9,20 @@ const EFFECT_TIMEOUT_MS = 90_000;
 /** Long enough for the orchestrator or the dashboard to restart itself. */
 const LOST_CONTACT_MS = 60_000;
 
+export type ServiceActionRequest = { service: string; action: DockerControlAction };
+
+/** The dashboard runs its commands through these, so it can't start them again itself. */
+const CONTROL_PLANE_SERVICES = ['nextjs-dash', 'orchestrator'];
+
+export function cutsOffDashboard({ service, action }: ServiceActionRequest): boolean {
+  return CONTROL_PLANE_SERVICES.includes(service) && (action === 'stop' || action === 'delete');
+}
+
+/** Whether the user should confirm the action, because one more click would not undo it. */
+export function needsConfirmation(request: ServiceActionRequest): boolean {
+  return request.action === 'delete' || cutsOffDashboard(request);
+}
+
 export type ServiceActionClient = {
   /** Resolves to null when the orchestrator does not know the job. */
   readJob: (jobId: string) => Promise<Pick<JobStatus, 'status' | 'lastLine'> | null>;
@@ -59,7 +73,7 @@ async function waitForJob(client: ServiceActionClient, jobId: string, signal: Ab
  */
 export async function followServiceAction(
   client: ServiceActionClient,
-  { service, action, jobId }: { service: string; action: DockerControlAction; jobId: string },
+  { service, action, jobId }: ServiceActionRequest & { jobId: string },
   signal: AbortSignal,
 ): Promise<ServiceActionOutcome> {
   const job = await waitForJob(client, jobId, signal);

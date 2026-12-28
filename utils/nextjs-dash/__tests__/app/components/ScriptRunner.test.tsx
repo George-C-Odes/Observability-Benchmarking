@@ -91,6 +91,7 @@ const defaultScriptsReturn = {
     },
   ],
   loading: false,
+  refreshing: false,
   error: null,
   refresh: mockRefresh,
 };
@@ -204,7 +205,7 @@ function mockEnvValidation(validation?: EnvValidationState) {
 }
 
 function renderScriptRunner() {
-  render(<ScriptRunner />);
+  return render(<ScriptRunner />);
 }
 
 // ── Setup / teardown ──────────────────────────────────────────────────
@@ -542,6 +543,18 @@ describe('ScriptRunner', () => {
   it('shows Refresh button', () => {
     renderScriptRunner();
     expect(screen.getByRole('button', { name: /Refresh/i })).toBeInTheDocument();
+  });
+
+  it('keeps the page and the focus in place during a refresh', () => {
+    const { rerender } = renderScriptRunner();
+    const button = screen.getByRole('button', { name: 'Refresh' });
+    button.focus();
+    setScriptsState({ refreshing: true });
+    rerender(<ScriptRunner />);
+    expect(screen.getByText('Build All')).toBeInTheDocument();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 
   it('calls refresh when Refresh button is clicked', async () => {

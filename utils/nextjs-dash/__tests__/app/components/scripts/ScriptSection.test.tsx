@@ -41,13 +41,15 @@ describe('ScriptSection', () => {
     expect(screen.getByText('Build Images')).toBeInTheDocument();
     expect(screen.getByText('Build All')).toBeInTheDocument();
     expect(screen.getByText('Start OBS')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Executing...' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Executing... Start OBS' })).toBeInTheDocument();
 
     const buildAllCard = screen.getByText('Build All').closest('.MuiCard-root');
     expect(buildAllCard).toBeTruthy();
 
     await user.click(within(buildAllCard as HTMLElement).getByRole('button', { name: /cop/i }));
-    await user.click(within(buildAllCard as HTMLElement).getByRole('button', { name: 'Execute' }));
+    await user.click(
+      within(buildAllCard as HTMLElement).getByRole('button', { name: 'Execute Build All' }),
+    );
 
     expect(onCopyAction).toHaveBeenCalledWith(scripts[0]);
     expect(onExecuteAction).toHaveBeenCalledWith(scripts[0]);

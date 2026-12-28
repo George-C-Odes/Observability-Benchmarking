@@ -12,12 +12,12 @@ import {
   Divider,
 } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import TuneIcon from '@mui/icons-material/Tune';
 import { apiErrorReason, withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
 import { notifyEnvFileSaved } from '@/lib/envFileChanges';
 import { InwardPulse } from '@/app/components/ui/InwardPulse';
+import { ReloadButton } from '@/app/components/ui/ReloadButton';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
 
 const clientLogger = createClientLogger('EnvEditor');
@@ -79,11 +79,12 @@ export default function EnvEditor() {
   const [envFile, setEnvFile] = useState<EnvFile | null>(null);
   const [envVariables, setEnvVariables] = useState<EnvVariable[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloading, setReloading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchEnvFile = useCallback(async () => {
-    setLoading(true);
+    setReloading(true);
     setMessage(null);
     try {
       const file = await readEnvFile();
@@ -93,7 +94,7 @@ export default function EnvEditor() {
       setMessage({ type: 'error', text: 'Failed to load environment file' });
       clientLogger.error('Failed to load env file', error);
     } finally {
-      setLoading(false);
+      setReloading(false);
     }
   }, []);
 
@@ -219,7 +220,8 @@ export default function EnvEditor() {
         </Alert>
       )}
 
-      <Stack spacing={2} sx={{ mb: 3 }}>
+      {/* Inert while reloading, which would discard anything typed meanwhile. */}
+      <Stack spacing={2} sx={{ mb: 3 }} inert={reloading}>
         {envVariables.map((variable, index) => {
           const isReadOnly =
             typeof variable.comment === 'string' && variable.comment.includes('FYI');
@@ -271,18 +273,18 @@ export default function EnvEditor() {
           variant="contained"
           startIcon={saving ? <CircularProgress size={20} /> : <SaveIcon />}
           onClick={handleSave}
-          disabled={saving || !envFile}
+          disabled={saving || reloading || !envFile}
         >
           Save Changes
         </Button>
-        <Button
+        <ReloadButton
           variant="outlined"
-          startIcon={<RefreshIcon />}
-          onClick={fetchEnvFile}
-          disabled={loading || saving}
+          busy={reloading}
+          onClick={() => void fetchEnvFile()}
+          disabled={saving}
         >
           Reload
-        </Button>
+        </ReloadButton>
       </Stack>
     </Box>
   );

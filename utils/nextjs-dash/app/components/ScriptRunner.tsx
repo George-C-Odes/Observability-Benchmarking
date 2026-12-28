@@ -14,7 +14,6 @@ import {
 } from '@mui/material';
 import CodeIcon from '@mui/icons-material/Code';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import TerminalIcon from '@mui/icons-material/Terminal';
 import { useHostRepoStatus } from '@/app/hooks/useHostRepoStatus';
 import { useJobRunner } from '@/app/hooks/useJobRunner';
@@ -26,11 +25,12 @@ import { ScriptSection } from './scripts/ScriptSection';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
 import { CurrentExecution } from './scripts/CurrentExecution';
 import { ExecutionLogs } from './scripts/ExecutionLogs';
+import { ReloadButton } from './ui/ReloadButton';
 
 const clientLogger = createClientLogger('ScriptRunner');
 
 export default function ScriptRunner() {
-  const { scripts, loading, error, refresh } = useScripts();
+  const { scripts, loading, refreshing, error, refresh } = useScripts();
   const {
     executing,
     eventLogs,
@@ -283,7 +283,16 @@ export default function ScriptRunner() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 2,
+          mb: 3,
+        }}
+      >
         <Box>
           <Typography
             variant="h5"
@@ -297,14 +306,9 @@ export default function ScriptRunner() {
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 2 }}>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
-            onClick={handleRefresh}
-            disabled={loading}
-          >
+          <ReloadButton variant="outlined" busy={refreshing} onClick={handleRefresh}>
             Refresh
-          </Button>
+          </ReloadButton>
           <Tooltip
             title={envBlocked ? envBlockedReason : ''}
             arrow
@@ -492,7 +496,7 @@ export default function ScriptRunner() {
         onExecuteAction={(s) => void executeScript(s.name, s.command)}
       />
 
-      {scripts.length === 0 && !loading && (
+      {scripts.length === 0 && (
         <Box sx={{ textAlign: 'center', py: 4 }}>
           <Typography variant="body1" color="text.secondary">
             No scripts found with required prefixes ([build-img], [multi-cont], [single-cont],

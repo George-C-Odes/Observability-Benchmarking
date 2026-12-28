@@ -12,6 +12,7 @@ import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import StorageIcon from '@mui/icons-material/Storage';
 import MemoryIcon from '@mui/icons-material/Memory';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
+import { MOTION_OK } from '@/app/motion';
 import EmailIcon from '@mui/icons-material/Email';
 import LinkedInIcon from '@mui/icons-material/LinkedIn';
 
@@ -44,20 +45,35 @@ type HubResource = {
   badge?: string;
 };
 
+const CONTACT_LINK_SX = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 0.75,
+  px: 1.25,
+  py: 0.75,
+  borderRadius: 999,
+  border: '1px solid',
+  borderColor: 'divider',
+  color: 'text.secondary',
+  backgroundColor: 'rgba(255,255,255,0.02)',
+  transition:
+    'transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease',
+  '&:hover': {
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: 'rgba(255,255,255,0.20)',
+    color: 'text.primary',
+  },
+  [MOTION_OK]: {
+    '&:hover': { transform: 'translateY(-2px)' },
+    '&:active': { transform: 'translateY(-1px)' },
+  },
+} as const;
+
 const SUPPLEMENTARY_DOCS_URL = 'https://george-c-odes.github.io/Observability-Benchmarking/';
 
 const ResourceCard = React.memo(function ResourceCard({ resource }: { resource: HubResource }) {
   return (
-    <Card
-      sx={{
-        height: '100%',
-        transition: 'all 0.3s ease-in-out',
-        '&:hover': {
-          transform: 'translateY(-4px)',
-          boxShadow: 6,
-        },
-      }}
-    >
+    <Card sx={{ height: '100%' }}>
       <CardContent>
         <Box sx={{ display: 'flex', alignItems: 'center', mb: 2, gap: 1 }}>
           {resource.icon}
@@ -73,6 +89,7 @@ const ResourceCard = React.memo(function ResourceCard({ resource }: { resource: 
           href={resource.url}
           target="_blank"
           rel="noopener noreferrer"
+          aria-label={`Open ${resource.title}`}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -260,23 +277,24 @@ export default function ProjectHub() {
                   transform: 'skewX(-18deg) translateX(0)',
                 },
                 '&:hover': {
-                  transform: 'translateY(-4px)',
                   boxShadow: 8,
                   borderColor: 'rgba(255,255,255,0.22)',
                 },
-                '&:hover::after': {
-                  opacity: 1,
-                  animation: 'authorSweep 900ms ease-out 1',
+                [MOTION_OK]: {
+                  '&:hover::after': {
+                    opacity: 1,
+                    animation: 'authorSweep 900ms ease-out 1',
+                  },
+                  // Rotate the gear only on hover.
+                  '&:hover .author-gear': {
+                    transform: 'rotate(360deg)',
+                  },
                 },
                 '@keyframes authorSweep': {
                   '0%': { transform: 'skewX(-18deg) translateX(-20%)', opacity: 0 },
                   '10%': { opacity: 0.55 },
                   '55%': { opacity: 0.22 },
                   '100%': { transform: 'skewX(-18deg) translateX(520%)', opacity: 0 },
-                },
-                // Rotate the gear only on hover.
-                '&:hover .author-gear': {
-                  transform: 'rotate(360deg)',
                 },
                 // Slightly brighten the accent when hovered.
                 '&:hover .author-accent': {
@@ -332,6 +350,7 @@ export default function ProjectHub() {
                   sx={{
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     justifyContent: 'space-between',
                     gap: 2,
                     mb: 1.5,
@@ -390,29 +409,7 @@ export default function ProjectHub() {
                       target="_blank"
                       rel="noopener noreferrer"
                       underline="none"
-                      sx={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 0.75,
-                        px: 1.25,
-                        py: 0.75,
-                        borderRadius: 999,
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        color: 'text.secondary',
-                        backgroundColor: 'rgba(255,255,255,0.02)',
-                        transition:
-                          'transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease',
-                        '&:hover': {
-                          transform: 'translateY(-2px)',
-                          backgroundColor: 'rgba(255,255,255,0.05)',
-                          borderColor: 'rgba(255,255,255,0.20)',
-                          color: 'text.primary',
-                        },
-                        '&:active': {
-                          transform: 'translateY(-1px)',
-                        },
-                      }}
+                      sx={CONTACT_LINK_SX}
                     >
                       <EmailIcon sx={{ fontSize: '1.05rem' }} />
                       <Typography variant="body2" component="span" sx={{ lineHeight: 1 }}>
@@ -425,29 +422,7 @@ export default function ProjectHub() {
                       target="_blank"
                       rel="noopener noreferrer"
                       underline="none"
-                      sx={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 0.75,
-                        px: 1.25,
-                        py: 0.75,
-                        borderRadius: 999,
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        color: 'text.secondary',
-                        backgroundColor: 'rgba(255,255,255,0.02)',
-                        transition:
-                          'transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease',
-                        '&:hover': {
-                          transform: 'translateY(-2px)',
-                          backgroundColor: 'rgba(255,255,255,0.05)',
-                          borderColor: 'rgba(255,255,255,0.20)',
-                          color: 'text.primary',
-                        },
-                        '&:active': {
-                          transform: 'translateY(-1px)',
-                        },
-                      }}
+                      sx={CONTACT_LINK_SX}
                     >
                       <LinkedInIcon sx={{ fontSize: '1.05rem' }} />
                       <Typography variant="body2" component="span" sx={{ lineHeight: 1 }}>
@@ -460,29 +435,7 @@ export default function ProjectHub() {
                       target="_blank"
                       rel="noopener noreferrer"
                       underline="none"
-                      sx={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 0.75,
-                        px: 1.25,
-                        py: 0.75,
-                        borderRadius: 999,
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        color: 'text.secondary',
-                        backgroundColor: 'rgba(255,255,255,0.02)',
-                        transition:
-                          'transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease',
-                        '&:hover': {
-                          transform: 'translateY(-2px)',
-                          backgroundColor: 'rgba(255,255,255,0.05)',
-                          borderColor: 'rgba(255,255,255,0.20)',
-                          color: 'text.primary',
-                        },
-                        '&:active': {
-                          transform: 'translateY(-1px)',
-                        },
-                      }}
+                      sx={CONTACT_LINK_SX}
                     >
                       <GitHubIcon sx={{ fontSize: '1.05rem' }} />
                       <Typography variant="body2" component="span" sx={{ lineHeight: 1 }}>

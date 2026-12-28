@@ -77,6 +77,7 @@ describe('AppLogs', () => {
 
     expect(await screen.findByText('hello')).toBeInTheDocument();
     expect(screen.getByText(/RID abc123/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Copy request ID abc123')).toBeInTheDocument();
     expect(clientLogsMock.setClientLogsMaxEntries).toHaveBeenCalledWith(1000);
   });
 

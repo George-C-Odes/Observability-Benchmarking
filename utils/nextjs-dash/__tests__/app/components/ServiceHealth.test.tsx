@@ -188,6 +188,14 @@ async function renderServiceHealth() {
   await screen.findByTestId('overview-total');
 }
 
+/** The bodies of the service actions sent so far. */
+function postedActions() {
+  return vi
+    .mocked(fetchJson)
+    .mock.calls.filter(([url]) => url === '/api/docker/control')
+    .map(([, init]) => JSON.parse(String(init?.body)) as unknown);
+}
+
 function getServiceCard(name: string) {
   const card = screen.getByText(name).closest('.MuiCard-root');
   expect(card).toBeTruthy();
@@ -221,6 +229,99 @@ beforeEach(() => {
 });
 
 describe('ServiceHealth', () => {
+  it('deletes a service only after confirmation, with the focus on Cancel', async () => {
+    mockHealthResponse([
+      { name: 'grafana', status: 'up' },
+      { name: 'loki', status: 'up' },
+    ]);
+    await renderServiceHealth();
+    const deleteButton = screen.getByRole('button', { name: 'Delete grafana' });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete grafana?' });
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(deleteButton).toHaveFocus();
+    expect(postedActions()).toEqual([]);
+
+    fireEvent.click(deleteButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(postedActions()).toEqual([{ service: 'grafana', action: 'delete' }]);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    // The Delete button is gone while the action runs.
+    expect(screen.getByRole('article', { name: 'grafana' })).toHaveFocus();
+  });
+
+  it.each([
+    ['Cancel', 0],
+    ['Delete', 1],
+  ])('ignores Delete while the dialog closes after %s', async (first, sent) => {
+    mockHealthResponse([{ name: 'grafana', status: 'up' }]);
+    await renderServiceHealth();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete grafana' }));
+    const dialog = within(screen.getByRole('alertdialog'));
+    const confirm = dialog.getByRole('button', { name: 'Delete' });
+    fireEvent.click(dialog.getByRole('button', { name: first }));
+    expect(confirm).toBeInTheDocument();
+    fireEvent.click(confirm);
+    expect(postedActions()).toHaveLength(sent);
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+  });
+
+  it('runs actions that can be undone without asking', async () => {
+    mockHealthResponse([{ name: 'grafana', status: 'up' }]);
+    await renderServiceHealth();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop grafana' }));
+    expect(postedActions()).toEqual([{ service: 'grafana', action: 'stop' }]);
+    expect(screen.getByRole('article', { name: 'grafana' })).toHaveFocus();
+    await screen.findByText(/Submitted stop for grafana/);
+  });
+
+  it('keeps the focus on the Refresh button of a card, and ignores clicks meanwhile', async () => {
+    const grafana: MockService = { name: 'grafana', status: 'up' };
+    mockHealthResponse([grafana]);
+    await renderServiceHealth();
+    const next = Promise.withResolvers<{ services: MockService[] }>();
+    vi.mocked(fetchJson).mockClear().mockReturnValue(next.promise);
+    const refresh = screen.getByRole('button', { name: 'Refresh grafana' });
+    refresh.focus();
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    expect(fetchJson).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    expect(refresh).toBeEnabled();
+    expect(refresh).toHaveFocus();
+
+    await act(async () => next.resolve({ services: [grafana] }));
+    expect(refresh).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(refresh);
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the cards and the focus in place during Refresh All', async () => {
+    mockHealthResponse([{ name: 'grafana', status: 'up' }]);
+    await renderServiceHealth();
+    const card = getServiceCard('grafana');
+    const next = Promise.withResolvers<{ services: MockService[] }>();
+    vi.mocked(fetchJson).mockClear().mockReturnValue(next.promise);
+    const refreshAll = screen.getByRole('button', { name: 'Refresh All' });
+    refreshAll.focus();
+    fireEvent.click(refreshAll);
+    fireEvent.click(refreshAll);
+    expect(fetchJson).toHaveBeenCalledTimes(1);
+    expect(getServiceCard('grafana')).toBe(card);
+    expect(refreshAll).toHaveFocus();
+    expect(refreshAll).toBeEnabled();
+
+    await act(async () => next.resolve({ services: [{ name: 'grafana', status: 'down' }] }));
+    expect(within(card).getByText('DOWN')).toBeInTheDocument();
+    fireEvent.click(refreshAll);
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+  });
+
   it('recovers a failed optimistic action by refreshing only the affected service', async () => {
     vi.mocked(fetchJson)
       .mockResolvedValueOnce({
@@ -236,7 +337,7 @@ describe('ServiceHealth', () => {
       )
       .mockResolvedValueOnce({ services: [{ name: 'grafana', status: 'down', error: 'offline' }] });
     await renderServiceHealth();
-    fireEvent.click(within(getServiceCard('grafana')).getByLabelText('Stop'));
+    fireEvent.click(within(getServiceCard('grafana')).getByLabelText('Stop grafana'));
     expect(
       await screen.findByText('Failed to submit stop for grafana: Not allowed'),
     ).toBeInTheDocument();
@@ -248,7 +349,9 @@ describe('ServiceHealth', () => {
       redirect: 'error',
     });
     expect(screen.getByTestId('overview-down')).toHaveTextContent('1');
-    expect(within(getServiceCard('grafana')).getByLabelText('Refresh')).toBeEnabled();
+    expect(within(getServiceCard('grafana')).getByLabelText('Refresh grafana')).not.toHaveAttribute(
+      'aria-disabled',
+    );
   });
 
   it('retains service data after an empty or failed individual refresh', async () => {
@@ -257,12 +360,12 @@ describe('ServiceHealth', () => {
       .mockResolvedValueOnce({ services: [] })
       .mockRejectedValueOnce(new Error('offline'));
     await renderServiceHealth();
-    const refresh = within(getServiceCard('grafana')).getByLabelText('Refresh');
+    const refresh = within(getServiceCard('grafana')).getByLabelText('Refresh grafana');
     for (let i = 0; i < 2; i++) {
       await act(async () => {
         fireEvent.click(refresh);
       });
-      expect(refresh).toBeEnabled();
+      expect(refresh).not.toHaveAttribute('aria-disabled');
       expect(within(getServiceCard('grafana')).getByText('UP')).toBeInTheDocument();
     }
     expect(fetchJson).toHaveBeenCalledTimes(3);
@@ -390,7 +493,7 @@ describe('ServiceHealth', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh All' }));
 
-    expect(await screen.findByTestId('overview-up')).toHaveTextContent('1');
+    await waitFor(() => expect(screen.getByTestId('overview-up')).toHaveTextContent('1'));
     expect(screen.getByTestId('overview-down')).toHaveTextContent('1');
     expect(screen.getByTestId('overview-total')).toHaveTextContent('2');
 
@@ -416,7 +519,7 @@ describe('ServiceHealth', () => {
 
     const wrk2Card = getServiceCard('wrk2');
 
-    const startBtn = within(wrk2Card).getByLabelText('Start');
+    const startBtn = within(wrk2Card).getByLabelText('Start wrk2');
     expect(startBtn).not.toBeDisabled();
     fireEvent.click(startBtn);
 
@@ -438,7 +541,7 @@ describe('ServiceHealth', () => {
     expect(screen.getByText('quarkus-jvm')).toBeInTheDocument();
     const card = getServiceCard('quarkus-jvm');
 
-    const deleteBtn = within(card).getByLabelText('Delete');
+    const deleteBtn = within(card).getByLabelText('Delete quarkus-jvm');
     expect(deleteBtn).not.toBeDisabled();
     fireEvent.mouseEnter(deleteBtn.closest('span') ?? deleteBtn);
 
@@ -459,7 +562,7 @@ describe('ServiceHealth', () => {
     expect(screen.getByText('go')).toBeInTheDocument();
     const card = getServiceCard('go');
 
-    const deleteBtn = within(card).getByLabelText('Delete');
+    const deleteBtn = within(card).getByLabelText('Delete go');
     expect(deleteBtn).not.toBeDisabled();
     fireEvent.mouseEnter(deleteBtn.closest('span') ?? deleteBtn);
 
@@ -506,7 +609,7 @@ describe('ServiceHealth', () => {
 
     const wrk2Card = getServiceCard('wrk2');
 
-    const startButton = within(wrk2Card).getByLabelText('Start');
+    const startButton = within(wrk2Card).getByLabelText('Start wrk2');
     expect(startButton).not.toBeDisabled();
     fireEvent.click(startButton);
 
@@ -549,9 +652,16 @@ describe('ServiceHealth', () => {
 
       const orchCard = getServiceCard('orchestrator');
 
-      const btn = within(orchCard).getByLabelText(a.label);
+      const btn = within(orchCard).getByLabelText(`${a.label} orchestrator`);
       expect(btn).not.toBeDisabled();
       fireEvent.click(btn);
+      if (a.label !== 'Restart') {
+        // The dashboard could not undo these, so it asks first.
+        expect(postedActions()).toEqual([]);
+        const dialog = screen.getByRole('alertdialog', { name: `${a.label} orchestrator?` });
+        expect(dialog).toHaveAccessibleDescription(/can't start it again/);
+        fireEvent.click(within(dialog).getByRole('button', { name: a.label }));
+      }
 
       expect(fetchJson).toHaveBeenCalledWith(
         '/api/docker/control',
@@ -595,11 +705,11 @@ describe('ServiceHealth', () => {
 
     const goCard = getServiceCard('go');
 
-    expect(within(goCard).getByLabelText('Refresh')).not.toBeDisabled();
+    expect(within(goCard).getByLabelText('Refresh go')).not.toHaveAttribute('aria-disabled');
 
-    expect(within(goCard).getByLabelText('Stop')).toBeDisabled();
-    expect(within(goCard).getByLabelText('Restart')).toBeDisabled();
-    expect(within(goCard).getByLabelText('Delete')).toBeDisabled();
+    expect(within(goCard).getByLabelText('Stop go')).toBeDisabled();
+    expect(within(goCard).getByLabelText('Restart go')).toBeDisabled();
+    expect(within(goCard).getByLabelText('Delete go')).toBeDisabled();
 
     expect(within(goCard).getAllByTestId('WarningAmberIcon').length).toBeGreaterThan(0);
   });

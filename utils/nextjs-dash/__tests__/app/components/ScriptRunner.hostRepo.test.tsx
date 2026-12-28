@@ -25,7 +25,7 @@ const envResponse = () =>
       })
     : Response.json({ error: 'down' }, { status: envStatus });
 
-const executeButton = () => screen.getByRole('button', { name: 'Execute' });
+const executeButton = () => screen.getByRole('button', { name: /^Execute / });
 /** The reason is the disabled button's tooltip, which labels the element around it. */
 const reason = () => executeButton().parentElement!.getAttribute('aria-label');
 const settle = () => act(async () => {});

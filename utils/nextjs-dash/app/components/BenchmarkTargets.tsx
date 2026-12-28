@@ -14,13 +14,14 @@ import {
   Tooltip,
   Fade,
 } from '@mui/material';
+import { getContrastRatio, type Theme } from '@mui/material/styles';
 import SaveIcon from '@mui/icons-material/Save';
-import RefreshIcon from '@mui/icons-material/Refresh';
 import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import { apiErrorReason, withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
 import { InwardPulse } from '@/app/components/ui/InwardPulse';
+import { ReloadButton } from '@/app/components/ui/ReloadButton';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
 
 const clientLogger = createClientLogger('BenchmarkTargets');
@@ -93,15 +94,16 @@ const BADGE_COLORS = {
   django: '#8B2C3D',
 } as const;
 
+type ThemeColor = 'primary' | 'info' | 'warning';
+
 /** Quick-filter group definitions */
 interface FilterGroup {
   label: string;
   /** Predicate to test if an endpoint URL belongs to this group */
   match: (url: string) => boolean;
-  /** MUI color token – used only when `badgeHex` is not set */
-  color?: 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'info' | 'error';
-  /** Exact hex color from the README badge.  When set, chip color is driven
-   *  entirely via sx overrides so it matches the badge precisely. */
+  /** Theme color – used only when `badgeHex` is not set */
+  color?: ThemeColor;
+  /** Exact hex color from the README badge. */
   badgeHex?: string;
 }
 
@@ -129,7 +131,7 @@ const FILTER_ROWS: readonly FilterRow[] = [
     label: 'Language',
     groups: [
       { label: 'All', match: () => true, color: 'primary' },
-      { label: 'None', match: () => false, color: 'default' },
+      { label: 'None', match: () => false },
       {
         label: 'Java',
         match: (u) => !u.includes('go:') && !u.includes('django'),
@@ -226,33 +228,43 @@ function endpointBadgeHex(url: string): string | undefined {
   return undefined;
 }
 
-/**
- * Build sx color overrides for a chip driven by an exact hex badge color.
- * When `hex` is undefined the caller should fall back to the MUI `color` prop.
- */
-function badgeChipSx(
-  hex: string | undefined,
-  active: boolean,
-  extra?: Record<string, unknown>,
-): Record<string, unknown> {
-  const hoverExtra = (extra?.['&:hover'] ?? {}) as Record<string, unknown>;
+/** Black or white, whichever is readable on the badge color. One of them always reaches 4.5:1. */
+function badgeTextColor(hex: string): string {
+  return getContrastRatio(hex, '#fff') >= 4.5 ? '#fff' : '#000';
+}
 
-  if (!hex) {
-    return { '&:hover': { ...hoverExtra } };
-  }
-  if (active) {
+/**
+ * Colors for a chip that can be switched on and off. The badge color fills the chip only when it
+ * is on. Otherwise it is just the border, because as text many badge colors are unreadable on one
+ * theme or another. Chips without a badge color use a color of the theme.
+ */
+function toggleChipSx(hex: string | undefined, on: boolean, fallback: ThemeColor = 'primary') {
+  return (theme: Theme) => {
+    const focusRing = { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: '2px' };
+    if (!on) {
+      return {
+        color: 'text.secondary',
+        ...(hex && { borderColor: hex }),
+        '&.Mui-focusVisible': focusRing,
+      };
+    }
+    const badge = hex ?? theme.palette[fallback].main;
+    const fill = { backgroundColor: badge };
     return {
-      backgroundColor: hex,
-      color: '#fff',
-      borderColor: hex,
-      '&:hover': { ...hoverExtra, backgroundColor: hex, filter: 'brightness(0.85)' },
+      ...fill,
+      color: badgeTextColor(badge),
+      // MUI would change the background here, which the text color was not chosen for.
+      '&:hover': fill,
+      '&.Mui-focusVisible': { ...fill, ...focusRing },
     };
-  }
-  return {
-    borderColor: hex,
-    color: hex,
-    '&:hover': { ...hoverExtra, backgroundColor: `${hex}14` },
   };
+}
+
+/** The pressed state of a quick filter. "All" and "None" only set the selection, so have none. */
+function filterPressed(group: FilterGroup, selectedCount: number, matchingCount: number) {
+  if (group.label === 'All' || group.label === 'None') return undefined;
+  if (selectedCount === 0) return false;
+  return selectedCount === matchingCount ? true : 'mixed';
 }
 
 /** The version lets the orchestrator refuse to save over a file that has changed since. */
@@ -275,6 +287,7 @@ async function readBenchmarkTargets(): Promise<LoadedTargets> {
 export default function BenchmarkTargets() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [reloading, setReloading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const { on: savePulseOn } = useTimedPulse({ durationMs: 800, trigger: saving, allowFalsy: true });
@@ -302,7 +315,7 @@ export default function BenchmarkTargets() {
   }, []);
 
   const fetchTargets = useCallback(async () => {
-    setLoading(true);
+    setReloading(true);
     setMessage(null);
     try {
       applyLoadedTargets(await readBenchmarkTargets());
@@ -310,7 +323,7 @@ export default function BenchmarkTargets() {
       setMessage({ type: 'error', text: 'Failed to load benchmark targets' });
       clientLogger.error('Failed to load benchmark targets', error);
     } finally {
-      setLoading(false);
+      setReloading(false);
     }
   }, [applyLoadedTargets]);
 
@@ -479,23 +492,15 @@ export default function BenchmarkTargets() {
     const isCustom = customUrls.includes(url);
     const hex = isCustom ? undefined : endpointBadgeHex(url);
     return (
-      <Tooltip key={url} title={url} arrow enterDelay={400}>
+      <Tooltip key={url} title={url} describeChild arrow enterDelay={400}>
         <Chip
           // Short labels are only unique among the built-in targets.
           label={isCustom ? url : urlToLabel(url)}
           size="medium"
-          color={hex ? 'default' : isSelected ? 'primary' : 'default'}
           variant={isSelected ? 'filled' : 'outlined'}
           onClick={() => handleToggle(url)}
-          sx={{
-            fontWeight: isSelected ? 600 : 400,
-            opacity: isSelected ? 1 : 0.65,
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-            ...badgeChipSx(hex, isSelected, {
-              '&:hover': { opacity: 1, transform: 'scale(1.04)' },
-            }),
-          }}
+          aria-pressed={isSelected}
+          sx={[{ fontWeight: isSelected ? 600 : 400 }, toggleChipSx(hex, isSelected)]}
         />
       </Tooltip>
     );
@@ -532,7 +537,7 @@ export default function BenchmarkTargets() {
       )}
 
       {/* Quick-filter group buttons – organized into labeled rows */}
-      <Paper variant="outlined" sx={{ p: 1.5, mb: 3 }}>
+      <Paper variant="outlined" sx={{ p: 1.5, mb: 3 }} inert={reloading}>
         <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
           Quick filters (toggle groups)
         </Typography>
@@ -555,29 +560,17 @@ export default function BenchmarkTargets() {
               {row.groups.map((group) => {
                 const matching =
                   group.label === 'All' ? endpoints : ALL_ENDPOINTS.filter(group.match);
-                const allSelected = matching.length > 0 && matching.every((u) => selected.has(u));
+                const selectedCount = matching.filter((u) => selected.has(u)).length;
+                const allSelected = matching.length > 0 && selectedCount === matching.length;
                 return (
                   <Chip
                     key={group.label}
                     label={group.label}
                     size="small"
-                    color={
-                      group.badgeHex
-                        ? 'default'
-                        : allSelected
-                          ? (group.color ?? 'default')
-                          : 'default'
-                    }
                     variant={allSelected ? 'filled' : 'outlined'}
                     onClick={() => handleGroupFilter(group)}
-                    sx={{
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      ...badgeChipSx(group.badgeHex, allSelected, {
-                        '&:hover': { transform: 'scale(1.05)' },
-                      }),
-                    }}
+                    aria-pressed={filterPressed(group, selectedCount, matching.length)}
+                    sx={toggleChipSx(group.badgeHex, allSelected, group.color)}
                   />
                 );
               })}
@@ -587,7 +580,7 @@ export default function BenchmarkTargets() {
       </Paper>
 
       {/* Endpoint chips organized by framework group */}
-      <Stack spacing={2} sx={{ mb: 3 }}>
+      <Stack spacing={2} sx={{ mb: 3 }} inert={reloading}>
         {groupedEndpoints.map((group) => (
           <Box key={group.label}>
             <Typography
@@ -642,20 +635,20 @@ export default function BenchmarkTargets() {
             variant="contained"
             startIcon={saving ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
             onClick={handleSave}
-            disabled={saving || !dirty}
+            disabled={saving || reloading || !dirty}
             color={dirty ? 'primary' : 'inherit'}
           >
             {saving ? 'Saving…' : dirty || !persistedUrls ? 'Save Changes' : 'Saved'}
           </Button>
         </Box>
-        <Button
+        <ReloadButton
           variant="outlined"
-          startIcon={<RefreshIcon />}
-          onClick={fetchTargets}
-          disabled={loading || saving}
+          busy={reloading}
+          onClick={() => void fetchTargets()}
+          disabled={saving}
         >
           Reload
-        </Button>
+        </ReloadButton>
       </Stack>
     </Box>
   );

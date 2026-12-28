@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // ── Module mocks ──────────────────────────────────────────────────────
@@ -333,6 +333,24 @@ describe('EnvEditor', () => {
       expect(await screen.findByText(/saved successfully/)).toBeInTheDocument();
       expect(file.content).toBe('RATE: 444\n');
     });
+  });
+
+  it('keeps the fields in place while reloading, but not editable', async () => {
+    const reload = Promise.withResolvers<Response>();
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ content: 'RATE: 1' }))
+      .mockReturnValueOnce(reload.promise);
+    render(<EnvEditor />);
+    const field = await screen.findByLabelText('RATE');
+    const button = screen.getByRole('button', { name: 'Reload' });
+    button.focus();
+    fireEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(field.closest('[inert]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    await act(async () => reload.resolve(Response.json({ content: 'RATE: 2' })));
+    expect(field).toHaveValue('2');
+    expect(field.closest('[inert]')).toBeNull();
   });
 
   it('does not allow saving a file that never loaded', async () => {

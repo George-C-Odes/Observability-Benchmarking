@@ -28,6 +28,12 @@ describe('ProjectHub', () => {
     ).toBeTruthy();
     expect(document.querySelector('a[href="https://github.com/George-C-Odes"]')).toBeTruthy();
 
+    const linkNames = screen.getAllByRole('link').map((link) => link.getAttribute('aria-label'));
+    const openLinks = linkNames.filter((name) => name?.startsWith('Open '));
+    expect(openLinks).toContain('Open Swagger');
+    expect(openLinks).toHaveLength(screen.getAllByText('Open').length);
+    expect(new Set(openLinks).size).toBe(openLinks.length);
+
     expect(screen.getByText('George Charalambous')).toBeInTheDocument();
     expect(screen.getByText('Maintainer')).toBeInTheDocument();
     expect(screen.getByAltText('Author')).toBeInTheDocument();

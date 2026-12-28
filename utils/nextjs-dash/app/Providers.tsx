@@ -53,13 +53,15 @@ export default function Providers({ children }: { children: ReactNode }) {
     installConsoleCapture();
   }, []);
 
+  const theme = useMemo(() => createCustomTheme(currentTheme), [currentTheme]);
+
   useEffect(() => {
     writeStoredTheme(currentTheme);
     // Keep the data attribute in sync (useful for debugging and future CSS hooks).
     document.documentElement.dataset.dashboardTheme = currentTheme;
-  }, [currentTheme]);
-
-  const theme = useMemo(() => createCustomTheme(currentTheme), [currentTheme]);
+    // For what the browser draws itself, such as scrollbars. PreHydrationScript sets the first value.
+    document.documentElement.style.colorScheme = theme.palette.mode;
+  }, [currentTheme, theme.palette.mode]);
 
   const ctxValue = useMemo<DashboardThemeContextValue>(
     () => ({ currentTheme, setCurrentTheme }),

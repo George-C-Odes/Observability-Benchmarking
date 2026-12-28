@@ -1,12 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { ServiceHealth as ServiceHealthData } from '@/lib/serviceHealthModel';
 import { useServiceHealth } from '@/app/hooks/useServiceHealth';
 import {
   Box,
   Typography,
-  Button,
   CircularProgress,
   Card,
   CardContent,
@@ -31,10 +30,14 @@ import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import BoltIcon from '@mui/icons-material/Bolt';
 import SummarizeIcon from '@mui/icons-material/Summarize';
 import { buildDockerControlCommand } from '@/lib/dockerComposeControl';
+import { needsConfirmation, type ServiceActionRequest } from '@/lib/serviceAction';
+import { MOTION_OK } from '@/app/motion';
 import { ActionRow } from './service-health/ActionRow';
+import { ConfirmActionDialog } from './service-health/ConfirmActionDialog';
 import { DataRow } from './service-health/DataRow';
 import { LastUpdated } from './service-health/LastUpdated';
 import { ServiceGroup } from './service-health/ServiceGroup';
+import { ReloadButton } from './ui/ReloadButton';
 
 function ServiceResponseData({ service }: { service: ServiceHealthData }) {
   return (
@@ -96,12 +99,20 @@ function isObsCoreServiceName(serviceName: string): boolean {
   return ['alloy', 'grafana', 'loki', 'mimir', 'pyroscope', 'tempo'].includes(serviceName);
 }
 
+const cardId = (service: string) => `service-card-${service}`;
+
+/** Action buttons go away with the status they belong to, so focus moves to their card. */
+function focusCard(service: string) {
+  document.getElementById(cardId(service))?.focus({ preventScroll: true });
+}
+
 export default function ServiceHealth() {
   const {
     dismissMessage,
     lastUpdatedAt,
     countsPulseKey,
     loading,
+    refreshingAll,
     refreshing,
     acting,
     message,
@@ -114,6 +125,22 @@ export default function ServiceHealth() {
     submitDockerControl,
     groupedServices,
   } = useServiceHealth();
+  const [confirming, setConfirming] = useState<ServiceActionRequest | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const runAction = ({ service, action }: ServiceActionRequest) => {
+    void submitDockerControl(service, action);
+    focusCard(service);
+  };
+
+  const requestAction = (request: ServiceActionRequest) => {
+    if (!needsConfirmation(request)) {
+      runAction(request);
+      return;
+    }
+    setConfirming(request);
+    setConfirmOpen(true);
+  };
 
   if (loading) {
     return (
@@ -188,6 +215,10 @@ export default function ServiceHealth() {
     return (
       <Card
         key={service.name}
+        id={cardId(service.name)}
+        component="article"
+        aria-label={service.name}
+        tabIndex={-1}
         sx={{
           px: 1.5,
           // Enable container queries so the card can decide when to stack actions below.
@@ -273,10 +304,10 @@ export default function ServiceHealth() {
             >
               <ActionRow
                 label="Refresh"
-                ariaLabel="Refresh"
+                service={service.name}
                 tooltipCommand={upstreamHealthUrl}
                 onClick={() => refreshService(service.name)}
-                disabled={isBusy}
+                busy={isBusy}
                 icon={
                   refreshing.has(service.name) ? (
                     <CircularProgress size={18} />
@@ -290,9 +321,9 @@ export default function ServiceHealth() {
               {canStart && (
                 <ActionRow
                   label="Start"
-                  ariaLabel="Start"
+                  service={service.name}
                   tooltipCommand={startCommand}
-                  onClick={() => submitDockerControl(service.name, 'start')}
+                  onClick={() => requestAction({ service: service.name, action: 'start' })}
                   disabled={isBusy || !canStartAction}
                   disabledReason={!actionFlags.start ? featureDisabledReason : undefined}
                   icon={<PlayArrowIcon fontSize="small" color="primary" />}
@@ -303,9 +334,9 @@ export default function ServiceHealth() {
                 <>
                   <ActionRow
                     label="Restart"
-                    ariaLabel="Restart"
+                    service={service.name}
                     tooltipCommand={restartCommand}
-                    onClick={() => submitDockerControl(service.name, 'restart')}
+                    onClick={() => requestAction({ service: service.name, action: 'restart' })}
                     disabled={isBusy || !canRestartAction}
                     disabledReason={!actionFlags.restart ? featureDisabledReason : undefined}
                     icon={<RestartAltIcon fontSize="small" color="primary" />}
@@ -313,9 +344,9 @@ export default function ServiceHealth() {
 
                   <ActionRow
                     label="Stop"
-                    ariaLabel="Stop"
+                    service={service.name}
                     tooltipCommand={stopCommand}
-                    onClick={() => submitDockerControl(service.name, 'stop')}
+                    onClick={() => requestAction({ service: service.name, action: 'stop' })}
                     disabled={isBusy || !canStopAction}
                     disabledReason={!actionFlags.stop ? featureDisabledReason : undefined}
                     icon={<StopCircleIcon fontSize="small" color="error" />}
@@ -324,9 +355,9 @@ export default function ServiceHealth() {
                   {canRecreate && (
                     <ActionRow
                       label="Recreate"
-                      ariaLabel="Recreate"
+                      service={service.name}
                       tooltipCommand={recreateCommand}
-                      onClick={() => submitDockerControl(service.name, 'recreate')}
+                      onClick={() => requestAction({ service: service.name, action: 'recreate' })}
                       disabled={isBusy || !canRecreateAction}
                       disabledReason={!actionFlags.recreate ? featureDisabledReason : undefined}
                       icon={<CachedIcon fontSize="small" sx={{ color: 'warning.main' }} />}
@@ -335,12 +366,12 @@ export default function ServiceHealth() {
 
                   <ActionRow
                     label="Delete"
-                    ariaLabel="Delete"
+                    service={service.name}
                     tooltipCommand={deleteCommand}
-                    onClick={() => submitDockerControl(service.name, 'delete')}
+                    onClick={() => requestAction({ service: service.name, action: 'delete' })}
                     disabled={isBusy || !canDeleteAction}
                     disabledReason={!actionFlags.delete ? featureDisabledReason : undefined}
-                    icon={<DeleteOutlineIcon fontSize="small" sx={{ color: 'red' }} />}
+                    icon={<DeleteOutlineIcon fontSize="small" color="error" />}
                   />
                 </>
               )}
@@ -353,7 +384,16 @@ export default function ServiceHealth() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 2,
+          mb: 3,
+        }}
+      >
         <Box>
           <Typography
             variant="h5"
@@ -377,14 +417,13 @@ export default function ServiceHealth() {
           }
         >
           <span>
-            <Button
+            <ReloadButton
               variant="contained"
-              startIcon={<RefreshIcon />}
-              onClick={fetchAllServices}
-              disabled={loading}
+              busy={refreshingAll}
+              onClick={() => void fetchAllServices()}
             >
               Refresh All
-            </Button>
+            </ReloadButton>
           </span>
         </Tooltip>
       </Box>
@@ -396,8 +435,7 @@ export default function ServiceHealth() {
           border: '1px solid',
           borderColor: 'divider',
           boxShadow: countsPulseOn ? 6 : 1,
-          transition: 'box-shadow 250ms ease, transform 250ms ease',
-          transform: countsPulseOn ? 'translateY(-1px)' : 'translateY(0)',
+          transition: 'box-shadow 250ms ease',
         }}
       >
         <CardContent
@@ -478,7 +516,9 @@ export default function ServiceHealth() {
               },
               gap: { xs: 1, sm: 1.25, md: 1.5 },
               alignItems: 'center',
-              animation: countsPulseOn ? 'overviewPulse 650ms ease-in-out' : 'none',
+              [MOTION_OK]: {
+                animation: countsPulseOn ? 'overviewPulse 650ms ease-in-out' : 'none',
+              },
             }}
           >
             <Chip
@@ -789,6 +829,22 @@ export default function ServiceHealth() {
       <ServiceGroup title="Utils" visible={groupedServices.utils.length > 0}>
         {groupedServices.utils.map((service) => renderServiceCard(service))}
       </ServiceGroup>
+
+      <ConfirmActionDialog
+        open={confirmOpen}
+        request={confirming}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={(request) => {
+          setConfirmOpen(false);
+          void submitDockerControl(request.service, request.action);
+        }}
+        onClosed={() => {
+          if (!confirming) return;
+          // The dialog returns focus to the button that opened it, unless that button is gone.
+          const card = document.getElementById(cardId(confirming.service));
+          if (!card?.contains(document.activeElement)) focusCard(confirming.service);
+        }}
+      />
     </Box>
   );
 }

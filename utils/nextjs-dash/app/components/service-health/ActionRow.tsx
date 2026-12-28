@@ -6,10 +6,13 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
 interface ActionRowProps {
   label: string;
-  ariaLabel: string;
+  /** Part of the button's name, since every card has the same actions. */
+  service: string;
   tooltipCommand: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Ignores clicks without `disabled`, which would take the keyboard focus from the button. */
+  busy?: boolean;
   icon: React.ReactNode;
   disabledReason?: string;
   kind?: 'refresh' | 'normal';
@@ -23,8 +26,8 @@ interface ActionRowProps {
  *  2. Wrapped with React.memo to skip re-renders when props are unchanged.
  */
 export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
-  const isDelete = props.ariaLabel === 'Delete';
   const isRefresh = props.kind === 'refresh';
+  const inactive = props.disabled || props.busy;
 
   const tooltip = (
     <Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap' }}>
@@ -54,7 +57,7 @@ export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
         variant="caption"
         sx={{
           width: 64,
-          color: props.disabled ? 'text.disabled' : isRefresh ? 'primary.main' : 'text.secondary',
+          color: inactive ? 'text.disabled' : isRefresh ? 'primary.main' : 'text.secondary',
           fontWeight: isRefresh ? 800 : 600,
           lineHeight: 1.2,
         }}
@@ -64,17 +67,18 @@ export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
       <Tooltip disableInteractive placement="left" title={tooltip}>
         <span>
           <IconButton
-            aria-label={props.ariaLabel}
+            aria-label={`${props.label} ${props.service}`}
             type="button"
             size="small"
             sx={{
               width: 28,
               height: 28,
               p: 0.5,
-              color: isDelete ? 'error.main' : undefined,
+              color: props.busy ? 'action.disabled' : undefined,
             }}
-            onClick={props.onClick}
+            onClick={props.busy ? undefined : props.onClick}
             disabled={props.disabled}
+            aria-disabled={props.busy || undefined}
           >
             {props.icon}
           </IconButton>
