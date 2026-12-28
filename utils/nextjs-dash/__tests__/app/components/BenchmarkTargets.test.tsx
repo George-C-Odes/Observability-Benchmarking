@@ -257,11 +257,10 @@ describe('BenchmarkTargets', () => {
     expect(screen.getByText('Benchmark Targets')).toBeInTheDocument();
     expect(screen.getByText(countMatcher('2 / 33 selected'))).toBeInTheDocument();
     expect(screen.getByText('Quick filters (toggle groups)')).toBeInTheDocument();
-    expect(screen.getByText('spring')).toBeInTheDocument();
+    const groups = screen.getAllByRole('heading', { level: 6 }).map((h) => h.textContent);
+    expect(groups).toEqual(expect.arrayContaining(['Spring', 'Vert.x', 'Go', 'Django']));
     expect(screen.getAllByText('JVM').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Native').length).toBeGreaterThan(0);
-    expect(screen.getByText('go')).toBeInTheDocument();
-    expect(screen.getByText('django')).toBeInTheDocument();
   });
 
   it('applies All and None quick filters', async () => {

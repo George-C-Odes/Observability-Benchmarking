@@ -1,3 +1,5 @@
+import { findServiceGroup, SERVICE_GROUPS } from '@/lib/serviceCatalog';
+
 export interface ServiceHealth {
   name: string;
   status: 'up' | 'down' | 'pending';
@@ -56,6 +58,25 @@ export function normalizeServiceFromApi(raw: HealthApiService | null | undefined
 
 export function byName(a: ServiceHealth, b: ServiceHealth) {
   return a.name.localeCompare(b.name);
+}
+
+/** Sorts the services into the groups of the catalogue. Unknown ones come last, as "Other". */
+export function groupServices(
+  services: ServiceHealth[],
+): { title: string; services: ServiceHealth[] }[] {
+  const titled = [
+    ...SERVICE_GROUPS.map((group) => ({
+      title: group.kind === 'benchmark' ? `${group.label} Services` : group.label,
+      has: (name: string) => findServiceGroup(name) === group,
+    })),
+    { title: 'Other', has: (name: string) => !findServiceGroup(name) },
+  ];
+  return titled
+    .map(({ title, has }) => ({
+      title,
+      services: services.filter((s) => has(s.name)).sort(byName),
+    }))
+    .filter((group) => group.services.length > 0);
 }
 
 export function countByStatus(services: ServiceHealth[]): {

@@ -224,6 +224,8 @@ When a call to the orchestrator fails, the response body is `{ "error": <code>, 
 | 502    | `orchestrator_failed`      | It failed while handling the request.                                    |
 | 504    | `orchestrator_timeout`     | It did not answer in time. The request may still have been carried out.  |
 
+`POST /api/docker/control` checks a request before it calls the orchestrator. It answers `400` for a service or action it doesn't know and for recreating the orchestrator, and `403` if actions are disabled for the service (`SERVICE_ACTIONS_ENABLE_ALL`, `<SERVICE>_ACTIONS_ENABLE`).
+
 `GET /api/orchestrator/events/meta` reports every failure except `job_not_found` and `stale_run` as `502` `orchestrator_unavailable`.
 
 ### Access and cross-origin requests
@@ -273,6 +275,10 @@ Environment variables:
 - `APP_LOGS_SERVER_MAX_ENTRIES` (default: `500`)
 
 Types/defaults are centralized in `lib/runtimeConfigTypes.ts` to avoid drift between API routes and client hooks. The client-side hooks themselves are all created via a generic factory in `app/hooks/useRuntimeConfig.ts`.
+
+### Adding a service
+
+Add it to `lib/serviceCatalog.ts`, with the endpoints that load tests can call. Service Health, the service actions and Benchmark Targets all read that list. A test compares it with the health checks in the orchestrator's `application.yml`. To set its actions flag in Compose, add `<SERVICE>_ACTIONS_ENABLE` to `compose/utils.yml`.
 
 ## Development
 

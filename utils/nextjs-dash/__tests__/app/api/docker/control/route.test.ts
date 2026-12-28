@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/orchestratorClient', () => {
   return {
@@ -46,6 +46,34 @@ describe('/api/docker/control', () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('SERVICE_ACTIONS_ENABLE_ALL', 'true');
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['grafana loki', 'grafana ', '--all', 'grafana;ls', 'unknown', 'toString'])(
+    'rejects the unknown service "%s" without submitting',
+    async (service) => {
+      const res = await POST(makeRequest({ service, action: 'delete' }) as never);
+      expect(res.status).toBe(400);
+      expect(submitCommand).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not recreate the orchestrator, which runs the command itself', async () => {
+    const res = await POST(makeRequest({ service: 'orchestrator', action: 'recreate' }) as never);
+    expect(res.status).toBe(400);
+    expect(submitCommand).not.toHaveBeenCalled();
+  });
+
+  it('applies the flags that disable actions', async () => {
+    vi.stubEnv('SERVICE_ACTIONS_ENABLE_ALL', 'false');
+    vi.stubEnv('LOKI_ACTIONS_ENABLE', 'false');
+    for (const service of ['go', 'loki']) {
+      const res = await POST(makeRequest({ service, action: 'stop' }) as never);
+      expect(res.status).toBe(403);
+    }
+    expect(submitCommand).not.toHaveBeenCalled();
   });
 
   it.each([

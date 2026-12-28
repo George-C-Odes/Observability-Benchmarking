@@ -75,9 +75,9 @@ describe('useServiceHealth concurrent reads', () => {
       older.resolve(health('alloy'));
       await pending;
     });
-    expect(
-      result.current.groupedServices.observability.find((s) => s.name === 'alloy')?.status,
-    ).toBe('down');
+    expect(result.current.groupedServices[0].services.find((s) => s.name === 'alloy')?.status).toBe(
+      'down',
+    );
     expect(result.current.lastUpdatedAt).toBe(updated);
   });
 
@@ -101,7 +101,7 @@ describe('useServiceHealth concurrent reads', () => {
         );
         await pending;
       });
-      expect(result.current.groupedServices.observability.map((s) => [s.name, s.status])).toEqual([
+      expect(result.current.groupedServices[0].services.map((s) => [s.name, s.status])).toEqual([
         ['alloy', 'down'],
         ['grafana', 'down'],
       ]);
@@ -127,14 +127,14 @@ describe('useServiceHealth concurrent reads', () => {
       await pending;
     });
     expect(result.current.refreshing.size).toBe(0);
-    expect(result.current.groupedServices.observability[0].status).toBe('down');
+    expect(result.current.groupedServices[0].services[0].status).toBe('down');
   });
 });
 
 describe('useServiceHealth actions', () => {
   type Hook = Awaited<ReturnType<typeof setup>>['result'];
   const statuses = (result: Hook) =>
-    Object.fromEntries(result.current.groupedServices.observability.map((s) => [s.name, s.status]));
+    Object.fromEntries(result.current.groupedServices[0].services.map((s) => [s.name, s.status]));
 
   it('shows the new status by itself once the action has taken effect', async () => {
     const { result, client } = await setup();

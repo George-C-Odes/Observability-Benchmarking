@@ -1,3 +1,5 @@
+import { findServiceGroup } from '@/lib/serviceCatalog';
+
 export type DockerControlAction = 'start' | 'stop' | 'restart' | 'recreate' | 'delete';
 
 interface DockerControlCommandParams {
@@ -5,29 +7,12 @@ interface DockerControlCommandParams {
   action: DockerControlAction;
 }
 
-/**
- * Some benchmark services run behind docker compose profiles (OBS + SERVICES).
- * This helper centralizes that profile selection so UI and API don't drift.
- */
-function needsServicesProfiles(serviceName: string): boolean {
-  return (
-    serviceName.startsWith('spring-') ||
-    serviceName.startsWith('quarkus-') ||
-    serviceName.startsWith('micronaut-') ||
-    serviceName.startsWith('helidon-') ||
-    serviceName.startsWith('spark-') ||
-    serviceName.startsWith('javalin-') ||
-    serviceName.startsWith('dropwizard-') ||
-    serviceName.startsWith('vertx-') ||
-    serviceName.startsWith('pekko-') ||
-    serviceName.startsWith('go') ||
-    serviceName.startsWith('django-')
-  );
-}
-
+/** The benchmark services are behind Compose profiles, and need those of the stack they report to. */
 function composePrefixForService(serviceName: string): string {
   const base = 'docker compose';
-  return needsServicesProfiles(serviceName) ? `${base} --profile=OBS --profile=SERVICES` : base;
+  return findServiceGroup(serviceName)?.kind === 'benchmark'
+    ? `${base} --profile=OBS --profile=SERVICES`
+    : base;
 }
 
 /**

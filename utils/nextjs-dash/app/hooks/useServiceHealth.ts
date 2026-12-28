@@ -5,6 +5,7 @@ import { useTimedPulse } from './useTimedPulse';
 import {
   toPending,
   byName,
+  groupServices,
   countByStatus,
   type ServiceHealth,
   type ServiceMessage,
@@ -237,41 +238,7 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
     };
   }, [applyAllServices, client]);
 
-  const groupedServices = useMemo(() => {
-    const observability = services
-      .filter((s) => ['alloy', 'grafana', 'loki', 'mimir', 'pyroscope', 'tempo'].includes(s.name))
-      .sort(byName);
-    const spring = services.filter((s) => s.name.startsWith('spring-')).sort(byName);
-    const quarkus = services.filter((s) => s.name.startsWith('quarkus-')).sort(byName);
-    const micronaut = services.filter((s) => s.name.startsWith('micronaut-')).sort(byName);
-    const helidon = services.filter((s) => s.name.startsWith('helidon-')).sort(byName);
-    const spark = services.filter((s) => s.name.startsWith('spark-')).sort(byName);
-    const javalin = services.filter((s) => s.name.startsWith('javalin-')).sort(byName);
-    const dropwizard = services.filter((s) => s.name.startsWith('dropwizard-')).sort(byName);
-    const vertx = services.filter((s) => s.name.startsWith('vertx-')).sort(byName);
-    const pekko = services.filter((s) => s.name.startsWith('pekko-')).sort(byName);
-    const go = services.filter((s) => s.name.startsWith('go')).sort(byName);
-    const django = services.filter((s) => s.name.startsWith('django-')).sort(byName);
-    const utils = services
-      .filter((s) => ['nextjs-dash', 'orchestrator', 'wrk2'].includes(s.name))
-      .sort(byName);
-
-    return {
-      observability,
-      spring,
-      quarkus,
-      micronaut,
-      helidon,
-      spark,
-      javalin,
-      dropwizard,
-      vertx,
-      pekko,
-      go,
-      django,
-      utils,
-    };
-  }, [services]);
+  const groupedServices = useMemo(() => groupServices(services), [services]);
 
   const dismissMessage = useCallback(() => setMessage(null), []);
 

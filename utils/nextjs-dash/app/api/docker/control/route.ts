@@ -4,6 +4,9 @@ import { submitCommand } from '@/lib/orchestratorClient';
 import { withApiRoute } from '@/lib/routeWrapper';
 import { createScopedServerLogger } from '@/lib/scopedServerLogger';
 import { buildDockerControlCommand, type DockerControlAction } from '@/lib/dockerComposeControl';
+import { isActionSupported } from '@/lib/serviceAction';
+import { isServiceActionsEnabled } from '@/lib/serviceActionFlags';
+import { findServiceGroup } from '@/lib/serviceCatalog';
 
 /**
  * POST /api/docker/control
@@ -41,6 +44,17 @@ export const POST = withApiRoute(
     }
 
     const action: DockerControlAction = actionRaw;
+
+    // The name becomes part of a command, where "grafana loki" would mean two services.
+    if (!findServiceGroup(service)) {
+      return errorJson(400, { error: 'service is not a known service' });
+    }
+    if (!isActionSupported({ service, action })) {
+      return errorJson(400, { error: `${action} is not supported for ${service}` });
+    }
+    if (!isServiceActionsEnabled(service)) {
+      return errorJson(403, { error: `Actions are disabled for ${service}` });
+    }
 
     // NOTE: service name is used as compose service and container name, per repo convention.
     // We submit explicit docker compose commands to orchestrator.

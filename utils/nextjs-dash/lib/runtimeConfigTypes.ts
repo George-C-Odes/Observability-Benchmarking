@@ -1,3 +1,5 @@
+import { isServiceActionsDefault, SERVICE_NAMES } from '@/lib/serviceCatalog';
+
 /**
  * Shared runtime-config contracts.
  *
@@ -33,45 +35,5 @@ export type ServiceActionsRuntimeConfig = {
 };
 
 export const DEFAULT_SERVICE_ACTIONS_RUNTIME_CONFIG: ServiceActionsRuntimeConfig = {
-  enabled: {
-    // OBS
-    alloy: true,
-    grafana: true,
-    loki: true,
-    mimir: true,
-    pyroscope: true,
-    tempo: true,
-
-    // SERVICES
-    'spring-jvm-tomcat-platform': false,
-    'spring-jvm-tomcat-virtual': false,
-    'spring-jvm-netty': false,
-    'spring-native-tomcat-platform': false,
-    'spring-native-tomcat-virtual': false,
-    'spring-native-netty': false,
-    'quarkus-jvm': false,
-    'quarkus-native': false,
-    'micronaut-jvm': false,
-    'micronaut-native': false,
-    'helidon-se-jvm': false,
-    'helidon-se-native': false,
-    'helidon-mp-jvm': false,
-    'helidon-mp-native': false,
-    'spark-jvm-platform': false,
-    'spark-jvm-virtual': false,
-    'javalin-jvm-platform': false,
-    'javalin-jvm-virtual': false,
-    'dropwizard-jvm-platform': false,
-    'dropwizard-jvm-virtual': false,
-    'vertx-jvm': false,
-    'pekko-jvm': false,
-    go: false,
-    'django-platform': false,
-    'django-reactive': false,
-
-    // UTILS
-    'nextjs-dash': false,
-    orchestrator: false,
-    wrk2: false,
-  },
+  enabled: Object.fromEntries(SERVICE_NAMES.map((name) => [name, isServiceActionsDefault(name)])),
 };
