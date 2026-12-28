@@ -20,12 +20,18 @@ import ComputerIcon from '@mui/icons-material/Computer';
 import ListAltIcon from '@mui/icons-material/ListAlt';
 
 import { clearClientLogs, setClientLogsMaxEntries, subscribeClientLogs } from '@/lib/clientLogs';
+import type { BufferedLogEntry } from '@/lib/logBuffer';
+import { mergeServerLogs } from '@/lib/serverLogs';
+import { computeReconnectDelay } from '@/lib/jobRunner/random';
 import { useAppLogsConfig } from '@/app/hooks/useAppLogsConfig';
+import { useStickToBottom } from '@/app/hooks/useStickToBottom';
 
 type UiLevel = 'debug' | 'info' | 'warn' | 'error';
 type UiSource = 'client' | 'server';
 
 interface LogEntry {
+  /** Unique among entries of the same source. */
+  seq: number;
   ts: number;
   level: UiLevel;
   source: UiSource;
@@ -47,13 +53,10 @@ export default function AppLogs() {
   const { config: appLogsConfig } = useAppLogsConfig();
 
   const [clientLogs, setClientLogs] = useState<LogEntry[]>([]);
-  const [serverLogs, setServerLogs] = useState<LogEntry[]>([]);
+  const [serverLogs, setServerLogs] = useState<BufferedLogEntry[]>([]);
   const [filter, setFilter] = useState<string>('all');
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const shouldStickToBottomRef = useRef(true);
-  const hasMountedRef = useRef(false);
-  const lastServerTsRef = useRef<number | null>(null);
+  const lastServerSeqRef = useRef<number | null>(null);
   const [pulseUntilMs, setPulseUntilMs] = useState<number>(0);
   const [pulseNow, setPulseNow] = useState<number>(() => Date.now());
 
@@ -89,7 +92,7 @@ export default function AppLogs() {
   }, []);
 
   useEffect(() => {
-    lastServerTsRef.current = serverLogs.length ? serverLogs[serverLogs.length - 1].ts : null;
+    lastServerSeqRef.current = serverLogs.at(-1)?.seq ?? null;
   }, [serverLogs]);
 
   // Apply runtime-configured client log cap (in memory).
@@ -102,6 +105,7 @@ export default function AppLogs() {
     return subscribeClientLogs((entries) => {
       const mapped: LogEntry[] = entries
         .map((e) => ({
+          seq: e.seq,
           ts: e.ts,
           level: e.level as UiLevel,
           source: 'client' as const,
@@ -117,20 +121,9 @@ export default function AppLogs() {
   }, [appLogsConfig.clientMaxEntries, pulse]);
 
   const appendServerEntries = useCallback(
-    (incoming: LogEntry[]) => {
+    (incoming: BufferedLogEntry[]) => {
       if (!incoming.length) return;
-      setServerLogs((prev) => {
-        const merged = [...prev, ...incoming.map((e) => ({ ...e, source: 'server' as const }))];
-        const seen = new Set<string>();
-        const deduped: LogEntry[] = [];
-        for (const m of merged) {
-          const key = `${m.ts}|${m.level}|${m.message}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          deduped.push(m);
-        }
-        return deduped.slice(-appLogsConfig.serverMaxEntries);
-      });
+      setServerLogs((prev) => mergeServerLogs(prev, incoming, appLogsConfig.serverMaxEntries));
     },
     [appLogsConfig.serverMaxEntries],
   );
@@ -139,18 +132,9 @@ export default function AppLogs() {
     async (signal: AbortSignal) => {
       try {
         const res = await fetch('/api/logs', { signal });
-        const data = (await res.json()) as {
-          entries?: Array<{
-            ts: number;
-            level: UiLevel;
-            source: UiSource;
-            message: string;
-            meta?: unknown;
-          }>;
-        };
+        const data = (await res.json()) as { entries?: BufferedLogEntry[] };
         if (signal.aborted) return;
-        const incoming = Array.isArray(data?.entries) ? data.entries : [];
-        appendServerEntries(incoming.map((e) => ({ ...e, source: 'server' as const })));
+        appendServerEntries(Array.isArray(data?.entries) ? data.entries : []);
       } catch {
         // ignore
       }
@@ -158,14 +142,16 @@ export default function AppLogs() {
     [appendServerEntries],
   );
 
-  const connectSse = useCallback((sinceTs?: number) => {
-    const url = sinceTs ? `/api/logs/stream?sinceTs=${sinceTs}` : '/api/logs/stream';
-    return new EventSource(url);
+  const connectSse = useCallback((lastSeq: number | null) => {
+    const query = lastSeq === null ? '' : `?lastEventId=${lastSeq}`;
+    return new EventSource(`/api/logs/stream${query}`);
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     let es: EventSource | null = null;
+    let reconnectTimer: number | undefined;
+    let failedAttempts = 0;
 
     // Load a snapshot asynchronously to avoid triggering react-hooks/set-state-in-effect.
     queueMicrotask(() => {
@@ -175,10 +161,11 @@ export default function AppLogs() {
 
     const connect = () => {
       try {
-        const sinceTs = lastServerTsRef.current ?? undefined;
-        es = connectSse(sinceTs);
+        const source = connectSse(lastServerSeqRef.current);
+        es = source;
 
-        es.onopen = () => {
+        source.onopen = () => {
+          failedAttempts = 0;
           // If stream connects, we can still refresh snapshot once to backfill any missed entries.
           // Run it asynchronously so state updates happen as a reaction to an external event.
           queueMicrotask(() => {
@@ -187,35 +174,27 @@ export default function AppLogs() {
           });
         };
 
-        es.onmessage = (evt) => {
+        source.onmessage = (evt) => {
           if (controller.signal.aborted) return;
           try {
-            const parsed = JSON.parse(evt.data) as {
-              ts: number;
-              level: UiLevel;
-              message: string;
-              meta?: unknown;
-            };
-            if (!parsed?.ts || !parsed?.level || typeof parsed?.message !== 'string') return;
-            appendServerEntries([
-              {
-                ts: parsed.ts,
-                level: parsed.level,
-                source: 'server',
-                message: parsed.message,
-                meta: parsed.meta,
-              },
-            ]);
+            const parsed = JSON.parse(evt.data) as BufferedLogEntry;
+            if (!parsed?.seq || !parsed.ts || !parsed.level) return;
+            if (typeof parsed.message !== 'string') return;
+            appendServerEntries([{ ...parsed, source: 'server' }]);
             pulse();
           } catch {
             // ignore
           }
         };
 
-        es.onerror = () => {
-          // If SSE fails (proxy/browser), fall back to a snapshot and let the browser retry.
-          es?.close();
+        source.onerror = () => {
+          if (controller.signal.aborted || es !== source) return;
+          // The browser gives up after an HTTP error, such as a proxy's 502 during a
+          // restart. Close the stream and reconnect here so every failure is retried.
+          source.close();
           es = null;
+          failedAttempts += 1;
+          reconnectTimer = window.setTimeout(connect, computeReconnectDelay(failedAttempts));
           queueMicrotask(() => {
             if (controller.signal.aborted) return;
             void fallbackSnapshot(controller.signal);
@@ -233,6 +212,7 @@ export default function AppLogs() {
 
     return () => {
       controller.abort();
+      window.clearTimeout(reconnectTimer);
       es?.close();
     };
   }, [appendServerEntries, connectSse, fallbackSnapshot, pulse]);
@@ -267,39 +247,7 @@ export default function AppLogs() {
     return mergedLogs.filter((log) => log.level === filter);
   }, [filter, mergedLogs]);
 
-  // Track whether the user is near the bottom, so we don't force-scroll.
-  useEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-
-    const recompute = () => {
-      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-      shouldStickToBottomRef.current = distanceFromBottom < 40;
-    };
-
-    el.addEventListener('scroll', recompute, { passive: true });
-    recompute();
-
-    return () => {
-      el.removeEventListener('scroll', recompute);
-    };
-  }, []);
-
-  // Auto-scroll only if we were already at the bottom.
-  // Use scrollTop assignment (more stable than scrollIntoView) and skip the very first paint.
-  useEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
-    }
-
-    if (shouldStickToBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [filteredLogs.length]);
+  const stickToBottom = useStickToBottom(filteredLogs);
 
   const getLevelColor = (
     level: string,
@@ -366,7 +314,7 @@ export default function AppLogs() {
       </Box>
 
       <Paper
-        ref={scrollContainerRef}
+        {...stickToBottom}
         sx={{
           bgcolor: 'background.default',
           p: 2,
@@ -383,7 +331,9 @@ export default function AppLogs() {
             const rid = log.source === 'server' ? extractRequestId(log.meta) : null;
             return (
               <Box
-                key={`${log.ts}-${index}`}
+                // Rows must outlive the removal of older ones: the browser then keeps the
+                // scroll position on the text that the user is reading.
+                key={`${log.source}-${log.seq}`}
                 sx={{
                   py: 0.5,
                   borderBottom: index < filteredLogs.length - 1 ? 1 : 0,
