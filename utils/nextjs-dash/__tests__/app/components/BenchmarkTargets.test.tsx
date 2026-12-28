@@ -124,6 +124,34 @@ describe('BenchmarkTargets', () => {
     expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
   });
 
+  it('bases each save on the version it last loaded or saved', async () => {
+    const sent: unknown[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') return Response.json({ urls: fetchState.urls, version: 'v1' });
+      sent.push((JSON.parse(String(init.body)) as { version?: string }).version);
+      return Response.json({ success: true, version: 'v2' });
+    });
+    await renderBenchmarkTargetsAndWaitForInitialLoad();
+    for (const group of ['None', 'All']) {
+      fireEvent.click(screen.getByRole('button', { name: group }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+    }
+    expect(sent).toEqual(['v1', 'v2']);
+  });
+
+  it('shows why the orchestrator refused to save', async () => {
+    await renderBenchmarkTargetsAndWaitForInitialLoad();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ message: 'Invalid URL' }, { status: 400 }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(
+      await screen.findByText('Failed to save benchmark targets: Invalid URL'),
+    ).toBeInTheDocument();
+  });
+
   it('shows a save error when the network rejects the request', async () => {
     await renderBenchmarkTargetsAndWaitForInitialLoad();
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
@@ -220,6 +248,74 @@ describe('BenchmarkTargets', () => {
     });
     expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
   }, 20000);
+
+  describe('targets that are not in the built-in list', () => {
+    const go = 'http://go:8080/hello/virtual';
+    // Same host and endpoint name as a built-in target, so only the full URL tells them apart.
+    const otherPort = 'http://go:9090/hello/virtual';
+    const custom = 'https://my-service:8443/api/bench?size=1';
+    const save = async (count: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await screen.findByText(`Saved ${count} benchmark target(s)`);
+      return (fetchState.lastPostBody as { urls: string[] }).urls;
+    };
+
+    beforeEach(async () => {
+      fetchState.urls = [custom, go, otherPort];
+      render(<BenchmarkTargets />);
+      await waitForSelectedCount('3 / 35 selected');
+    });
+
+    it('are kept when something else changes', async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'quarkus-jvm / virtual' }));
+      expect(await save(4)).toEqual([
+        'http://quarkus-jvm:8080/hello/virtual',
+        go,
+        custom,
+        otherPort,
+      ]);
+    });
+
+    it('can be removed one by one and restored after saving', async () => {
+      fireEvent.click(screen.getByRole('button', { name: custom }));
+      expect(await save(2)).toEqual([go, otherPort]);
+      fireEvent.click(screen.getByRole('button', { name: custom }));
+      expect(await save(3)).toEqual([go, custom, otherPort]);
+    });
+
+    it('follow All and None but not the framework filters', async () => {
+      for (const name of ['Java', 'Virtual']) {
+        fireEvent.click(screen.getByRole('button', { name }));
+        fireEvent.click(screen.getByRole('button', { name }));
+      }
+      // Toggling Virtual off also clears the built-in Go target.
+      expect(await save(2)).toEqual([custom, otherPort]);
+      fireEvent.click(screen.getByRole('button', { name: 'None' }));
+      expect(await save(0)).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'All' }));
+      const all = await save(35);
+      expect(all).toEqual(expect.arrayContaining([custom, otherPort]));
+    });
+  });
+
+  it('shows no custom group when every target is built in', async () => {
+    await renderBenchmarkTargetsAndWaitForInitialLoad();
+    expect(screen.queryByText('custom')).not.toBeInTheDocument();
+  });
+
+  it('does not allow saving over targets that never loaded', async () => {
+    fetchState.getStatus = 500;
+    render(<BenchmarkTargets />);
+    await screen.findByText('Failed to load benchmark targets');
+    fireEvent.click(screen.getByRole('button', { name: 'go / virtual' }));
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+
+    fetchState.getStatus = 200;
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitForSelectedCount('2 / 33 selected');
+    fireEvent.click(screen.getByRole('button', { name: 'go / virtual' }));
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
+  });
 
   it('shows an error when reloading or saving fails', async () => {
     await renderBenchmarkTargetsAndWaitForInitialLoad();

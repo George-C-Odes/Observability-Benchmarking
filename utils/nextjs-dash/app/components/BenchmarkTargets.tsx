@@ -18,6 +18,7 @@ import SaveIcon from '@mui/icons-material/Save';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
+import { apiErrorReason, withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
 import { InwardPulse } from '@/app/components/ui/InwardPulse';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
@@ -26,7 +27,8 @@ const clientLogger = createClientLogger('BenchmarkTargets');
 
 /**
  * The master list of all known benchmark endpoints.
- * This is the superset; the targets file is a subset of these.
+ * The targets file may also hold other URLs, added by hand. Those are shown as
+ * custom targets and must survive a save.
  *
  * HTTP is intentional for synthetic /hello/* traffic between trusted Docker services
  * in local benchmark deployments, without credentials or sensitive payloads.
@@ -253,7 +255,10 @@ function badgeChipSx(
   };
 }
 
-async function readBenchmarkTargets(): Promise<Set<string>> {
+/** The version lets the orchestrator refuse to save over a file that has changed since. */
+type LoadedTargets = { urls: Set<string>; version?: string };
+
+async function readBenchmarkTargets(): Promise<LoadedTargets> {
   const response = await fetch('/api/benchmark-targets', {
     method: 'GET',
     headers: { Accept: 'application/json' },
@@ -263,8 +268,8 @@ async function readBenchmarkTargets(): Promise<Set<string>> {
     throw new Error(`Failed to load benchmark targets (HTTP ${response.status})`);
   }
 
-  const data = (await response.json()) as { urls?: string[] };
-  return new Set(data.urls ?? []);
+  const data = (await response.json()) as { urls?: string[]; version?: string };
+  return { urls: new Set(data.urls ?? []), version: data.version };
 }
 
 export default function BenchmarkTargets() {
@@ -274,34 +279,50 @@ export default function BenchmarkTargets() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const { on: savePulseOn } = useTimedPulse({ durationMs: 800, trigger: saving, allowFalsy: true });
 
-  /** Tracks the persisted set so we can compare for dirty state */
-  const [persistedUrls, setPersistedUrls] = useState<Set<string>>(new Set());
+  /**
+   * Tracks the persisted set so we can compare for dirty state. It is null until
+   * the first successful load: saving before that would overwrite unseen targets.
+   */
+  const [persistedUrls, setPersistedUrls] = useState<Set<string> | null>(null);
+
+  const [fileVersion, setFileVersion] = useState<string | undefined>();
+
+  /**
+   * Targets in the file that are not in ALL_ENDPOINTS. Set on load only, so a
+   * deselected one stays available after saving, until the next reload.
+   */
+  const [customUrls, setCustomUrls] = useState<readonly string[]>([]);
+  const endpoints = useMemo(() => [...ALL_ENDPOINTS, ...customUrls], [customUrls]);
+
+  const applyLoadedTargets = useCallback(({ urls, version }: LoadedTargets) => {
+    setSelected(new Set(urls));
+    setPersistedUrls(new Set(urls));
+    setFileVersion(version);
+    setCustomUrls([...urls].filter((url) => !ALL_ENDPOINTS.includes(url)));
+  }, []);
 
   const fetchTargets = useCallback(async () => {
     setLoading(true);
     setMessage(null);
     try {
-      const urlSet = await readBenchmarkTargets();
-      setSelected(new Set(urlSet));
-      setPersistedUrls(new Set(urlSet));
+      applyLoadedTargets(await readBenchmarkTargets());
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to load benchmark targets' });
       clientLogger.error('Failed to load benchmark targets', error);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyLoadedTargets]);
 
   useEffect(() => {
     let cancelled = false;
 
     const loadInitialTargets = async () => {
       try {
-        const urlSet = await readBenchmarkTargets();
+        const loaded = await readBenchmarkTargets();
         if (cancelled) return;
 
-        setSelected(new Set(urlSet));
-        setPersistedUrls(new Set(urlSet));
+        applyLoadedTargets(loaded);
       } catch (error) {
         if (cancelled) return;
         setMessage({ type: 'error', text: 'Failed to load benchmark targets' });
@@ -318,7 +339,7 @@ export default function BenchmarkTargets() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyLoadedTargets]);
 
   const handleToggle = useCallback((url: string) => {
     setSelected((prev) => {
@@ -332,46 +353,56 @@ export default function BenchmarkTargets() {
     });
   }, []);
 
-  const handleGroupFilter = useCallback((group: FilterGroup) => {
-    if (group.label === 'All') {
-      setSelected(new Set(ALL_ENDPOINTS));
-    } else if (group.label === 'None') {
-      setSelected(new Set());
-    } else {
-      // Toggle group: if all matching are selected, deselect them; otherwise select them
-      const matching = ALL_ENDPOINTS.filter(group.match);
-      setSelected((prev) => {
-        const next = new Set(prev);
-        const allSelected = matching.every((u) => next.has(u));
-        if (allSelected) {
-          matching.forEach((u) => next.delete(u));
-        } else {
-          matching.forEach((u) => next.add(u));
-        }
-        return next;
-      });
-    }
-  }, []);
+  const handleGroupFilter = useCallback(
+    (group: FilterGroup) => {
+      if (group.label === 'All') {
+        setSelected(new Set(endpoints));
+      } else if (group.label === 'None') {
+        setSelected(new Set());
+      } else {
+        // Toggle group: if all matching are selected, deselect them; otherwise select them
+        const matching = ALL_ENDPOINTS.filter(group.match);
+        setSelected((prev) => {
+          const next = new Set(prev);
+          const allSelected = matching.every((u) => next.has(u));
+          if (allSelected) {
+            matching.forEach((u) => next.delete(u));
+          } else {
+            matching.forEach((u) => next.add(u));
+          }
+          return next;
+        });
+      }
+    },
+    [endpoints],
+  );
 
   const handleSave = useCallback(async () => {
     setSaving(true);
     setMessage(null);
     try {
-      // Preserve original ordering from ALL_ENDPOINTS
-      const urls = ALL_ENDPOINTS.filter((u) => selected.has(u));
+      // Built-in targets in their canonical order, then custom ones in file order.
+      const urls = endpoints.filter((u) => selected.has(u));
 
       const response = await fetch('/api/benchmark-targets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urls }),
+        body: JSON.stringify({ urls, version: fileVersion }),
       });
 
       if (!response.ok) {
-        setMessage({ type: 'error', text: 'Failed to save benchmark targets' });
+        const reason = apiErrorReason(await response.text().catch(() => ''));
+        setMessage({
+          type: 'error',
+          text: withReason('Failed to save benchmark targets', reason),
+        });
         return;
       }
 
+      const saved = (await response.json().catch(() => null)) as { version?: string } | null;
       setPersistedUrls(new Set(urls));
+      // Without a new version, keep the old one: a needless refusal is safer than no check.
+      setFileVersion(saved?.version ?? fileVersion);
       setMessage({ type: 'success', text: `Saved ${urls.length} benchmark target(s)` });
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to save benchmark targets' });
@@ -379,19 +410,12 @@ export default function BenchmarkTargets() {
     } finally {
       setSaving(false);
     }
-  }, [selected]);
+  }, [selected, endpoints, fileVersion]);
 
   /** Compute dirty state from selected vs persisted state. */
   const dirty = useMemo(() => {
-    if (loading) return false;
-
-    const currentUrls = ALL_ENDPOINTS.filter((u) => selected.has(u));
-    const persistedArr = ALL_ENDPOINTS.filter((u) => persistedUrls.has(u));
-
-    return (
-      currentUrls.length !== persistedArr.length ||
-      currentUrls.some((u, i) => u !== persistedArr[i])
-    );
+    if (loading || !persistedUrls) return false;
+    return selected.size !== persistedUrls.size || [...selected].some((u) => !persistedUrls.has(u));
   }, [selected, persistedUrls, loading]);
 
   /** Group endpoints by framework/service for visual organization */
@@ -423,7 +447,7 @@ export default function BenchmarkTargets() {
     }
 
     // Add JVM / Native subgroups for Java framework groups
-    return rawGroups.map((group) => {
+    const groups: EndpointGroup[] = rawGroups.map((group) => {
       const jvmUrls = group.urls.filter((u) => urlToHost(u).includes('-jvm'));
       const nativeUrls = group.urls.filter((u) => urlToHost(u).includes('-native'));
 
@@ -435,7 +459,9 @@ export default function BenchmarkTargets() {
       if (nativeUrls.length > 0) subgroups.push({ label: 'Native', urls: nativeUrls });
       return { ...group, subgroups };
     });
-  }, []);
+    if (customUrls.length > 0) groups.push({ label: 'custom', urls: [...customUrls] });
+    return groups;
+  }, [customUrls]);
 
   if (loading) {
     return (
@@ -450,11 +476,13 @@ export default function BenchmarkTargets() {
   /** Render a single endpoint chip (shared between flat and subgroup layouts). */
   const renderEndpointChip = (url: string) => {
     const isSelected = selected.has(url);
-    const hex = endpointBadgeHex(url);
+    const isCustom = customUrls.includes(url);
+    const hex = isCustom ? undefined : endpointBadgeHex(url);
     return (
       <Tooltip key={url} title={url} arrow enterDelay={400}>
         <Chip
-          label={urlToLabel(url)}
+          // Short labels are only unique among the built-in targets.
+          label={isCustom ? url : urlToLabel(url)}
           size="medium"
           color={hex ? 'default' : isSelected ? 'primary' : 'default'}
           variant={isSelected ? 'filled' : 'outlined'}
@@ -481,7 +509,7 @@ export default function BenchmarkTargets() {
           Benchmark Targets
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
-          {selected.size} / {ALL_ENDPOINTS.length} selected
+          {selected.size} / {endpoints.length} selected
         </Typography>
       </Stack>
 
@@ -525,7 +553,8 @@ export default function BenchmarkTargets() {
                 {row.label}
               </Typography>
               {row.groups.map((group) => {
-                const matching = ALL_ENDPOINTS.filter(group.match);
+                const matching =
+                  group.label === 'All' ? endpoints : ALL_ENDPOINTS.filter(group.match);
                 const allSelected = matching.length > 0 && matching.every((u) => selected.has(u));
                 return (
                   <Chip
@@ -616,7 +645,7 @@ export default function BenchmarkTargets() {
             disabled={saving || !dirty}
             color={dirty ? 'primary' : 'inherit'}
           >
-            {saving ? 'Saving…' : dirty ? 'Save Changes' : 'Saved'}
+            {saving ? 'Saving…' : dirty || !persistedUrls ? 'Save Changes' : 'Saved'}
           </Button>
         </Box>
         <Button

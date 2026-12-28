@@ -14,7 +14,9 @@ import {
 import SaveIcon from '@mui/icons-material/Save';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import TuneIcon from '@mui/icons-material/Tune';
+import { apiErrorReason, withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
+import { notifyEnvFileSaved } from '@/lib/envFileChanges';
 import { InwardPulse } from '@/app/components/ui/InwardPulse';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
 
@@ -54,7 +56,10 @@ function parseEnvContent(content: string): EnvVariable[] {
   return variables;
 }
 
-async function readEnvFileContent(): Promise<string> {
+/** The file as last loaded or saved. The version lets the orchestrator refuse a stale save. */
+type EnvFile = { content: string; version?: string };
+
+async function readEnvFile(): Promise<EnvFile> {
   const response = await fetch('/api/env', {
     method: 'GET',
     headers: {
@@ -66,12 +71,12 @@ async function readEnvFileContent(): Promise<string> {
     throw new Error(`Failed to load environment file (HTTP ${response.status})`);
   }
 
-  const data = (await response.json()) as { content?: string };
-  return typeof data.content === 'string' ? data.content : '';
+  const { content, version } = (await response.json()) as Partial<EnvFile>;
+  return { content: typeof content === 'string' ? content : '', version };
 }
 
 export default function EnvEditor() {
-  const [envContent, setEnvContent] = useState('');
+  const [envFile, setEnvFile] = useState<EnvFile | null>(null);
   const [envVariables, setEnvVariables] = useState<EnvVariable[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -81,9 +86,9 @@ export default function EnvEditor() {
     setLoading(true);
     setMessage(null);
     try {
-      const content = await readEnvFileContent();
-      setEnvContent(content);
-      setEnvVariables(parseEnvContent(content));
+      const file = await readEnvFile();
+      setEnvFile(file);
+      setEnvVariables(parseEnvContent(file.content));
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to load environment file' });
       clientLogger.error('Failed to load env file', error);
@@ -99,11 +104,12 @@ export default function EnvEditor() {
   };
 
   const handleSave = async () => {
+    if (!envFile) return;
     setSaving(true);
     setMessage(null);
     try {
       // Reconstruct the env file content
-      const lines = envContent.split('\n');
+      const lines = envFile.content.split('\n');
       const newLines = lines.map((line) => {
         const trimmed = line.trim();
         if (trimmed.includes(':')) {
@@ -123,18 +129,24 @@ export default function EnvEditor() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ content: newContent }),
+        body: JSON.stringify({ content: newContent, version: envFile.version }),
       });
 
       if (!response.ok) {
         const bodyText = await response.text().catch(() => '');
         clientLogger.error('Failed to save env file', { status: response.status, bodyText });
-        setMessage({ type: 'error', text: 'Failed to save environment file' });
+        setMessage({
+          type: 'error',
+          text: withReason('Failed to save environment file', apiErrorReason(bodyText)),
+        });
         return;
       }
 
+      const saved = (await response.json().catch(() => null)) as { version?: string } | null;
       setMessage({ type: 'success', text: 'Environment file saved successfully!' });
-      setEnvContent(newContent);
+      // Without a new version, keep the old one: a needless refusal is safer than no check.
+      setEnvFile({ content: newContent, version: saved?.version ?? envFile.version });
+      notifyEnvFileSaved();
     } catch (error) {
       setMessage({ type: 'error', text: 'Failed to save environment file' });
       clientLogger.error('Failed to save env file', error);
@@ -148,11 +160,11 @@ export default function EnvEditor() {
 
     const loadInitialEnvFile = async () => {
       try {
-        const content = await readEnvFileContent();
+        const file = await readEnvFile();
         if (cancelled) return;
 
-        setEnvContent(content);
-        setEnvVariables(parseEnvContent(content));
+        setEnvFile(file);
+        setEnvVariables(parseEnvContent(file.content));
       } catch (error) {
         if (cancelled) return;
         setMessage({ type: 'error', text: 'Failed to load environment file' });
@@ -259,7 +271,7 @@ export default function EnvEditor() {
           variant="contained"
           startIcon={saving ? <CircularProgress size={20} /> : <SaveIcon />}
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || !envFile}
         >
           Save Changes
         </Button>

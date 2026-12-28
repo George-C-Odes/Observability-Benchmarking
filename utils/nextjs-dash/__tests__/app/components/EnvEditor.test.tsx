@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // ── Module mocks ──────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ describe('EnvEditor', () => {
         }
 
         if (url === '/api/env' && method === 'POST') {
-          return new Response('Error', { status: 500 });
+          return Response.json({ message: 'File is read-only' }, { status: 502 });
         }
 
         return new Response('Not found', { status: 404 });
@@ -190,7 +190,9 @@ describe('EnvEditor', () => {
 
     await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
-    expect(await screen.findByText('Failed to save environment file')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Failed to save environment file: File is read-only'),
+    ).toBeInTheDocument();
   });
 
   it('reloads env file when Reload button is clicked', async () => {
@@ -276,5 +278,68 @@ describe('EnvEditor', () => {
     expect(
       await screen.findByText('Edit the configuration values of the compose/.env file'),
     ).toBeInTheDocument();
+  });
+
+  describe('when the file changes elsewhere', () => {
+    const conflict = 'The file was changed after it was loaded.';
+    /** Behaves like the orchestrator: a save must be based on the current version. */
+    function mockVersionedFile() {
+      const file = { content: SAMPLE_ENV, version: 1 };
+      const versionTag = () => `v${file.version}`;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+        if (init?.method !== 'POST') {
+          return Response.json({ content: file.content, version: versionTag() });
+        }
+        const body = JSON.parse(String(init.body)) as { content: string; version?: string };
+        if (body.version !== versionTag()) {
+          return Response.json({ message: conflict }, { status: 409 });
+        }
+        file.content = body.content;
+        file.version += 1;
+        return Response.json({ success: true, version: versionTag() });
+      });
+      return file;
+    }
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    const setRate = (value: string) =>
+      fireEvent.change(screen.getByLabelText('RATE'), { target: { value } });
+
+    it('saves repeatedly, but does not overwrite a change made elsewhere', async () => {
+      const file = mockVersionedFile();
+      render(<EnvEditor />);
+      await screen.findByLabelText('RATE');
+      for (const rate of ['111', '222']) {
+        setRate(rate);
+        save();
+        expect(await screen.findByText(/saved successfully/)).toBeInTheDocument();
+        expect(file.content).toContain(`RATE: ${rate}`);
+      }
+
+      file.content = 'RATE: from the IDE\n';
+      file.version += 1;
+      setRate('333');
+      save();
+      expect(
+        await screen.findByText(`Failed to save environment file: ${conflict}`),
+      ).toBeInTheDocument();
+      expect(file.content).toBe('RATE: from the IDE\n');
+      // The edit stays visible, so that it can be made again after a reload.
+      expect(screen.getByLabelText('RATE')).toHaveValue('333');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      await waitFor(() => expect(screen.getByLabelText('RATE')).toHaveValue('from the IDE'));
+      setRate('444');
+      save();
+      expect(await screen.findByText(/saved successfully/)).toBeInTheDocument();
+      expect(file.content).toBe('RATE: 444\n');
+    });
+  });
+
+  it('does not allow saving a file that never loaded', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 502 }));
+    render(<EnvEditor />);
+    expect(await screen.findByText('Failed to load environment file')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
   });
 });
