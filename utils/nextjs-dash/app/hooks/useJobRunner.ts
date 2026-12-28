@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScriptRunnerConfig } from '@/app/hooks/useScriptRunnerConfig';
 
 import { useJobEventStream } from './useJobEventStream';
+import { useSavedJobState } from './useSavedJobState';
 import { getCryptoRandom } from '@/lib/jobRunner/random';
 
 export type { JobStatus, RunResult } from '@/lib/jobRunner/model';
@@ -12,10 +13,40 @@ import { getRestoredJobState, writePersistedState } from '@/lib/jobRunner/storag
 import type { RestoredJobState } from '@/lib/jobRunner/storage';
 import { browserJobTransport, type JobTransport } from '@/lib/jobRunner/transport';
 
+/** Kept together so that a saved log always matches the point its stream resumes from. */
+type ExecutionLog = {
+  lines: string[];
+  /** How many lines were dropped before the first one. */
+  firstLineNumber: number;
+  lastEventId: string | null;
+};
+
+const EMPTY_LOG: ExecutionLog = { lines: [], firstLineNumber: 0, lastEventId: null };
+
+function dropOldLines(log: ExecutionLog, maxLines: number): ExecutionLog {
+  const excess = log.lines.length - maxLines;
+  if (excess <= 0) return log;
+  return {
+    ...log,
+    lines: log.lines.slice(excess),
+    firstLineNumber: log.firstLineNumber + excess,
+  };
+}
+
+/**
+ * How many lines the log may hold while the user has scrolled up. Dropping old lines
+ * would move the text being read; never dropping any would let a long job fill the memory.
+ */
+const MAX_UNFOLLOWED_LOG_LINES = 5000;
+
 type UseJobRunnerState = {
   executing: boolean;
   eventLogs: string[];
+  /** The number of the first line in `eventLogs`. It grows as old lines are dropped. */
+  firstLogLineNumber: number;
   clearEventLogs: () => void;
+  /** Tells whether the user watches the end of the log. Old lines are kept longer while not. */
+  setLogFollowed: (followed: boolean) => void;
   /**
    * Fully resets the script-runner execution state (as if no runs were performed).
    * Clears persisted session state and closes any active SSE stream.
@@ -58,7 +89,16 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
   );
 
   const [executing, setExecuting] = useState(false);
-  const [eventLogs, setEventLogs] = useState<string[]>(() => restoredState?.eventLogs || []);
+  const [executionLog, setExecutionLog] = useState<ExecutionLog>(() =>
+    restoredState
+      ? {
+          ...EMPTY_LOG,
+          lines: restoredState.eventLogs,
+          lastEventId: restoredState.lastEventId,
+        }
+      : EMPTY_LOG,
+  );
+  const eventLogs = executionLog.lines;
   const [currentJobId, setCurrentJobId] = useState<string | null>(
     () => restoredState?.jobId || null,
   );
@@ -74,14 +114,33 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
   const jobGenerationRef = useRef(0);
   const runIdRef = useRef<string | null>(restoredState?.runId || null);
 
-  const streamJobEventsRef = useRef<((jobId: string, generation: number) => void) | null>(null);
+  const streamJobEventsRef = useRef<
+    ((jobId: string, generation: number, resumeAfter: string | null) => void) | null
+  >(null);
+
+  const logFollowedRef = useRef(true);
+
+  const saveJobState = useSavedJobState(runningJobIdRef);
 
   const appendLog = useCallback(
-    (line: string) => {
-      setEventLogs((prev) => {
-        const updated = [...prev, line];
-        return updated.slice(-scriptRunnerConfig.maxExecutionLogLines);
-      });
+    (line: string, eventId?: string) => {
+      const limit = scriptRunnerConfig.maxExecutionLogLines;
+      const maxLines = logFollowedRef.current ? limit : Math.max(limit, MAX_UNFOLLOWED_LOG_LINES);
+      setExecutionLog((prev) =>
+        dropOldLines(
+          { ...prev, lines: [...prev.lines, line], lastEventId: eventId || prev.lastEventId },
+          maxLines,
+        ),
+      );
+    },
+    [scriptRunnerConfig.maxExecutionLogLines],
+  );
+
+  const setLogFollowed = useCallback(
+    (followed: boolean) => {
+      logFollowedRef.current = followed;
+      if (!followed) return;
+      setExecutionLog((prev) => dropOldLines(prev, scriptRunnerConfig.maxExecutionLogLines));
     },
     [scriptRunnerConfig.maxExecutionLogLines],
   );
@@ -100,7 +159,8 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
     });
 
   const clearEventLogs = useCallback(() => {
-    setEventLogs([]);
+    // Keep the position, so that reconnecting doesn't bring the cleared text back.
+    setExecutionLog((prev) => ({ ...EMPTY_LOG, lastEventId: prev.lastEventId }));
   }, []);
 
   const reset = useCallback(() => {
@@ -109,7 +169,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
     runIdRef.current = null;
     jobGenerationRef.current += 1;
     setExecuting(false);
-    setEventLogs([]);
+    setExecutionLog(EMPTY_LOG);
     setCurrentJobId(null);
     setLastJobStatus(null);
     setLastCommand(null);
@@ -127,7 +187,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
     jobGenerationRef.current += 1;
     const generation = jobGenerationRef.current;
     const timer = window.setTimeout(() => {
-      streamJobEventsRef.current?.(restoredState.jobId, generation);
+      streamJobEventsRef.current?.(restoredState.jobId, generation, restoredState.lastEventId);
     }, 0);
 
     return () => {
@@ -139,17 +199,19 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
     const jobId = runningJobIdRef.current;
     if (!jobId) return;
 
-    writePersistedState({
+    saveJobState({
       jobId,
       runId: runIdRef.current,
       lastCommand,
       lastLabel,
       reconnectCount,
       lastJobStatus,
-      eventLogsTail: eventLogs.slice(-scriptRunnerConfig.maxExecutionLogLines),
+      eventLogsTail: executionLog.lines.slice(-scriptRunnerConfig.maxExecutionLogLines),
+      lastEventId: executionLog.lastEventId,
     });
   }, [
-    eventLogs,
+    saveJobState,
+    executionLog,
     lastJobStatus,
     reconnectCount,
     lastCommand,
@@ -159,10 +221,10 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
 
   const handleFailedSubmit = useCallback(
     (
-      outcome: { status: number; message: string; isBusy: boolean },
+      outcome: { status: number; message: string; reason?: string; isBusy: boolean },
       effectiveLabel: string,
     ): RunResult => {
-      const { status, message, isBusy } = outcome;
+      const { status, message, reason, isBusy } = outcome;
       if (isBusy) {
         appendLog('[client] Orchestrator rejected job submit as busy (503).');
         appendLog(
@@ -182,7 +244,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
         title: effectiveLabel,
       });
 
-      return { ok: false, job: null, output: `HTTP ${status} - ${message}` };
+      return { ok: false, job: null, output: `HTTP ${status} - ${message}`, busy: isBusy, reason };
     },
     [appendLog],
   );
@@ -209,6 +271,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
         reconnectCount: 0,
         lastJobStatus: queuedStatus,
         eventLogsTail: [`[client] Starting command: ${command}`],
+        lastEventId: null,
       });
 
       setLastJobStatus(queuedStatus);
@@ -232,7 +295,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
       jobGenerationRef.current += 1;
       const generation = jobGenerationRef.current;
 
-      clearEventLogs();
+      setExecutionLog(EMPTY_LOG);
       prepareRun();
       setLastJobStatus(null);
 
@@ -258,13 +321,15 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
         setExecuting(false);
       }
     },
-    [appendLog, clearEventLogs, handleFailedSubmit, handleSuccessfulSubmit, transport, prepareRun],
+    [appendLog, handleFailedSubmit, handleSuccessfulSubmit, transport, prepareRun],
   );
 
   return {
     executing,
     eventLogs,
+    firstLogLineNumber: executionLog.firstLineNumber,
     clearEventLogs,
+    setLogFollowed,
     reset,
     runCommand,
     currentJobId,

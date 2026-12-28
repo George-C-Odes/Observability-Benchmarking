@@ -14,7 +14,8 @@ type StreamOptions = {
   timeoutMs: number;
   initialReconnectCount: number;
   lastLabel: string | null;
-  appendLog: (line: string) => void;
+  /** `eventId` is set for lines that came from the job's event stream. */
+  appendLog: (line: string, eventId?: string) => void;
   runningJobIdRef: RefObject<string | null>;
   jobGenerationRef: RefObject<number>;
   runIdRef: RefObject<string | null>;
@@ -61,6 +62,7 @@ export function useJobEventStream({
   const eventSourceRef = useRef<EventSource | null>(null);
   const expectedSseCloseRef = useRef(false);
   const activeSseJobIdRef = useRef<string | null>(null);
+  const lastEventIdRef = useRef<string | null>(null);
   const streamSessionRef = useRef(0);
   const reconnectTimerRef = useRef<number | null>(null);
   const sseAutoCloseTimerRef = useRef<number | null>(null);
@@ -158,13 +160,14 @@ export function useJobEventStream({
   );
 
   const streamJobEvents = useCallback(
-    (jobId: string, generation: number) => {
+    (jobId: string, generation: number, resumeAfter: string | null = null) => {
       try {
         clearTimers();
         closeEventSource();
         const session = streamSessionRef.current;
         expectedSseCloseRef.current = false;
         activeSseJobIdRef.current = jobId;
+        lastEventIdRef.current = resumeAfter;
 
         terminalAppliedByJobRef.current.delete(jobId);
 
@@ -200,7 +203,12 @@ export function useJobEventStream({
           const runId = runIdRef.current;
           clientLogger.debug('Opening SSE', { jobId, generation, runId });
 
-          const { source: es, url: esUrl } = transport.openEventStream(jobId, runId, Date.now());
+          const { source: es, url: esUrl } = transport.openEventStream(
+            jobId,
+            runId,
+            Date.now(),
+            lastEventIdRef.current,
+          );
           appendLog(`[client] Opening event stream: ${esUrl}`);
           eventSourceRef.current = es;
 
@@ -230,6 +238,9 @@ export function useJobEventStream({
               es.close();
               return;
             }
+
+            // Each retry is a new EventSource, so the browser can't resume by itself.
+            if (event.lastEventId) lastEventIdRef.current = event.lastEventId;
 
             processSseEvent(event.data, jobId, {
               onRequestId: (rid) => {
@@ -264,10 +275,10 @@ export function useJobEventStream({
                 }
               },
               onLog: (line) => {
-                appendLog(line);
+                appendLog(line, event.lastEventId);
               },
               onRaw: (rawLine) => {
-                appendLog(rawLine);
+                appendLog(rawLine, event.lastEventId);
               },
             });
           };

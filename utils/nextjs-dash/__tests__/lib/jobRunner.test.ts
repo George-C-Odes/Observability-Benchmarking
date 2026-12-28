@@ -159,6 +159,7 @@ describe('job persistence', () => {
       reconnectCount: 0,
       lastJobStatus: null,
       eventLogs: ['c', expect.stringContaining('Reconnecting')],
+      lastEventId: null,
       shouldReconnect: true,
     });
   });
@@ -174,6 +175,7 @@ describe('job persistence', () => {
         reconnectCount: 2,
         lastJobStatus: { jobId: 'job-1', status },
         eventLogsTail: ['a', 'b', 'c'],
+        lastEventId: '7',
       });
       expect(getRestoredJobState(2)).toMatchObject({
         shouldReconnect: false,
@@ -186,6 +188,14 @@ describe('job persistence', () => {
       expect(getRestoredJobState(2)).toBeNull();
     },
   );
+  it.each([7, '-1', '7&x=1', '', null])('ignores an unusable saved event ID %j', (lastEventId) => {
+    vi.stubGlobal('sessionStorage', createMockStorage());
+    sessionStorage.setItem(
+      'scriptRunner.activeJob.v2',
+      JSON.stringify({ jobId: 'job-1', lastEventId }),
+    );
+    expect(getRestoredJobState(2)?.lastEventId).toBeNull();
+  });
   it.each(['{', 'null', '42', '{}', '{"jobId":" "}', '{"jobId":"../admin"}'])(
     'rejects invalid saved data %s',
     (stored) => {

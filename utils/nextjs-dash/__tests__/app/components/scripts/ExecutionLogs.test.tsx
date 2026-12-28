@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ExecutionLogs } from '@/app/components/scripts/ExecutionLogs';
@@ -12,18 +11,23 @@ function props() {
     statusPulseOn: false,
     maxExecutionLogLines: 500,
     eventLogs: ['starting', 'finished'],
-    executionLogRef: React.createRef<HTMLDivElement>(),
+    firstLogLineNumber: 0,
     clearEventLogs: vi.fn(),
+    onFollowingChange: vi.fn(),
     onReset: vi.fn(),
     onToggle: vi.fn(),
   };
 }
 
+/** The scrolling box comes first; the block of text inside it has the same content. */
+const logBox = () =>
+  screen.getAllByText((_text, element) => element?.textContent === 'starting\nfinished')[0];
+
 describe('ExecutionLogs', () => {
   it('renders ordered output and keeps clearing text separate from resetting the job', () => {
     const input = props();
     render(<ExecutionLogs {...input} />);
-    expect(input.executionLogRef.current?.textContent).toBe('starting\nfinished');
+    expect(logBox()).toBeInTheDocument();
     expect(screen.getByText('2 lines')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear Text' }));
     expect(input.clearEventLogs).toHaveBeenCalledOnce();
@@ -48,5 +52,15 @@ describe('ExecutionLogs', () => {
     rerender(<ExecutionLogs {...input} sseConnected showStreamIssueChip={false} />);
     expect(screen.getByText('SSE Connected')).toBeInTheDocument();
     expect(screen.queryByText(/Stream issue/)).not.toBeInTheDocument();
+  });
+
+  it('tells the owner of the log when the user scrolls up', () => {
+    const input = props();
+    render(<ExecutionLogs {...input} />);
+    const box = logBox();
+    Object.defineProperties(box, { clientHeight: { value: 100 }, scrollHeight: { value: 1000 } });
+    box.scrollTop = 200;
+    fireEvent.scroll(box);
+    expect(input.onFollowingChange).toHaveBeenLastCalledWith(false);
   });
 });

@@ -1,6 +1,5 @@
 'use client';
 
-import type { RefObject } from 'react';
 import { Box, Button, Card, CardContent, Chip, Collapse, Tooltip, Typography } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ClearAllIcon from '@mui/icons-material/ClearAll';
@@ -9,6 +8,8 @@ import ListAltIcon from '@mui/icons-material/ListAlt';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import { useStickToBottom } from '@/app/hooks/useStickToBottom';
+import { LogText } from './LogText';
 
 export function ExecutionLogs({
   sseConnected,
@@ -18,8 +19,9 @@ export function ExecutionLogs({
   statusPulseOn,
   maxExecutionLogLines,
   eventLogs,
-  executionLogRef,
+  firstLogLineNumber,
   clearEventLogs,
+  onFollowingChange,
   onReset,
   onToggle,
 }: {
@@ -30,11 +32,14 @@ export function ExecutionLogs({
   statusPulseOn: boolean;
   maxExecutionLogLines: number;
   eventLogs: string[];
-  executionLogRef: RefObject<HTMLDivElement | null>;
+  firstLogLineNumber: number;
   clearEventLogs: () => void;
+  onFollowingChange: (following: boolean) => void;
   onReset: () => void;
   onToggle: () => void;
 }) {
+  const stickToBottom = useStickToBottom(eventLogs, onFollowingChange);
+
   return (
     <Card sx={{ mb: 3 }}>
       <CardContent>
@@ -98,7 +103,9 @@ export function ExecutionLogs({
               </Button>
             </Tooltip>
 
-            <Tooltip title={`Keep last ${maxExecutionLogLines} lines`}>
+            <Tooltip
+              title={`Keeps the last ${maxExecutionLogLines} lines, and more while you are scrolled up`}
+            >
               <Chip size="small" label={`${eventLogs.length} lines`} variant="outlined" />
             </Tooltip>
           </Box>
@@ -106,7 +113,7 @@ export function ExecutionLogs({
 
         <Collapse in={showEventLogs} timeout={250}>
           <Box
-            ref={executionLogRef}
+            {...stickToBottom}
             sx={{
               mt: 1,
               p: 1.5,
@@ -124,7 +131,11 @@ export function ExecutionLogs({
               transition: 'max-height 250ms ease',
             }}
           >
-            {eventLogs.join('\n') || '—'}
+            {eventLogs.length === 0 ? (
+              '—'
+            ) : (
+              <LogText lines={eventLogs} firstLineNumber={firstLogLineNumber} />
+            )}
           </Box>
 
           <Box sx={{ mt: 1, display: 'flex', justifyContent: 'flex-end' }}>

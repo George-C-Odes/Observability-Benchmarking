@@ -244,7 +244,7 @@ Runtime config endpoint: `GET /api/script-runner/config`
 Environment variables (passed into the `nextjs-dash` container):
 
 - `SCRIPT_RUNNER_EVENT_STREAM_TIMEOUT_MS` (default: `1800000` = 30 minutes)
-- `SCRIPT_RUNNER_EXEC_LOG_MAX_LINES` (default: `500`)
+- `SCRIPT_RUNNER_EXEC_LOG_MAX_LINES` (default: `500`; up to 5000 lines are kept while you are scrolled up in the log)
 
 ### Logging
 

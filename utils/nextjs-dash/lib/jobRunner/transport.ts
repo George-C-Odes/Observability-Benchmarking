@@ -1,4 +1,5 @@
-import { normalizeJobId } from './model';
+import { apiErrorReason } from '@/lib/apiError';
+import { normalizeEventId, normalizeJobId } from './model';
 
 // UI/persisted job IDs and submit responses are untrusted. Only fixed same-origin
 // operations are exposed. Validated IDs are encoded once as query values;
@@ -6,7 +7,7 @@ import { normalizeJobId } from './model';
 
 type SubmitOutcome =
   | { success: true; jobId: string; requestId?: string }
-  | { success: false; status: number; message: string; isBusy: boolean };
+  | { success: false; status: number; message: string; reason?: string; isBusy: boolean };
 
 async function checkStreamMeta(
   request: typeof fetch,
@@ -44,7 +45,14 @@ async function submitJobCommand(
 
   if (!res.ok) {
     const bodyText = await res.text().catch(() => '');
-    return { success: false, status: res.status, message: bodyText, isBusy: res.status === 503 };
+    const reason = apiErrorReason(bodyText);
+    return {
+      success: false,
+      status: res.status,
+      message: reason ?? bodyText,
+      reason,
+      isBusy: res.status === 503,
+    };
   }
 
   const json = (await res.json().catch(() => null)) as null | {
@@ -70,10 +78,18 @@ export function createJobTransport(request: typeof fetch, open: (url: string) =>
       checkStreamMeta(request, jobId, runId),
     submitJobCommand: (command: string, label: string, tabId: string, runId: string) =>
       submitJobCommand(request, command, label, tabId, runId),
-    openEventStream: (jobId: string, runId: string | null, timestamp: number) => {
+    /** Pass the last event ID received to get only newer events; the default gets all of them. */
+    openEventStream: (
+      jobId: string,
+      runId: string | null,
+      timestamp: number,
+      lastEventId: string | null = null,
+    ) => {
       if (!normalizeJobId(jobId)) throw new Error('Invalid job id');
       const runIdParam = runId ? `&runId=${encodeURIComponent(runId)}` : '';
-      const url = `/api/orchestrator/events?jobId=${encodeURIComponent(jobId)}${runIdParam}&t=${timestamp}`;
+      const eventId = normalizeEventId(lastEventId);
+      const resumeParam = eventId ? `&lastEventId=${eventId}` : '';
+      const url = `/api/orchestrator/events?jobId=${encodeURIComponent(jobId)}${runIdParam}${resumeParam}&t=${timestamp}`;
       return { source: open(url), url };
     },
   };

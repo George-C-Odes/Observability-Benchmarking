@@ -16,9 +16,11 @@ import CodeIcon from '@mui/icons-material/Code';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import TerminalIcon from '@mui/icons-material/Terminal';
+import { useHostRepoStatus } from '@/app/hooks/useHostRepoStatus';
 import { useJobRunner } from '@/app/hooks/useJobRunner';
 import { useScripts } from '@/app/hooks/useScripts';
 import type { Script } from '@/app/hooks/useScripts';
+import { withReason } from '@/lib/apiError';
 import { createClientLogger } from '@/lib/clientLogger';
 import { ScriptSection } from './scripts/ScriptSection';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
@@ -32,7 +34,9 @@ export default function ScriptRunner() {
   const {
     executing,
     eventLogs,
+    firstLogLineNumber,
     clearEventLogs,
+    setLogFollowed,
     reset,
     runCommand,
     currentJobId,
@@ -51,6 +55,7 @@ export default function ScriptRunner() {
   const [executingName, setExecutingName] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
+  const [loadErrorDismissed, setLoadErrorDismissed] = useState(false);
   const [freeTextCommand, setFreeTextCommand] = useState('');
   const [showFreeTextInput, setShowFreeTextInput] = useState(false);
   const [copySuccess, setCopySuccess] = useState<string | null>(null);
@@ -58,8 +63,6 @@ export default function ScriptRunner() {
   const [showStreamIssueChip, setShowStreamIssueChip] = useState(false);
   const [runtimeNowMs, setRuntimeNowMs] = useState<number>(() => Date.now());
 
-  const executionLogRef = useRef<HTMLDivElement>(null);
-  const stickToBottomRef = useRef(true);
   const copyFeedbackTimeoutRef = useRef<number | null>(null);
   const mountedRef = useRef(false);
 
@@ -96,42 +99,12 @@ export default function ScriptRunner() {
     ? 'Another job is still running. Wait for it to finish before starting a new one.'
     : '';
 
-  const [envValidation, setEnvValidation] = useState<{
-    loaded: boolean;
-    hostRepoSet: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetch('/api/env', {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-        });
-        if (!res.ok) {
-          if (!cancelled) setEnvValidation({ loaded: false, hostRepoSet: false });
-          return;
-        }
-        const body = (await res.json()) as {
-          validation?: { loaded?: unknown; hostRepoSet?: unknown };
-        };
-        const loaded = Boolean(body.validation?.loaded);
-        const hostRepoSet = Boolean(body.validation?.hostRepoSet);
-        if (!cancelled) setEnvValidation({ loaded, hostRepoSet });
-      } catch {
-        if (!cancelled) setEnvValidation({ loaded: false, hostRepoSet: false });
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const envBlocked =
-    envValidation !== null && (!envValidation.loaded || !envValidation.hostRepoSet);
-  const envBlockedReason = 'HOST_REPO not set in .env';
+  const { status: hostRepoStatus, recheck: recheckHostRepo } = useHostRepoStatus();
+  const envBlocked = hostRepoStatus === 'missing' || hostRepoStatus === 'unreadable';
+  const envBlockedReason =
+    hostRepoStatus === 'unreadable'
+      ? "Can't read compose/.env. The orchestrator may be down. Use Refresh to try again."
+      : 'HOST_REPO not set in .env';
   const executeDisabled = executeBlocked || envBlocked;
   const executeDisabledReason = envBlocked ? envBlockedReason : executeBlockedReason;
 
@@ -166,15 +139,15 @@ export default function ScriptRunner() {
     [copyToClipboard],
   );
 
-  const handleRefresh = async () => {
+  const handleRefresh = () => {
     setMessage(null);
-    await refresh();
-    if (error) {
-      setMessage({ type: 'error', text: error });
-    }
+    setLoadErrorDismissed(false);
+    void refresh();
+    recheckHostRepo();
   };
 
-  const executeScript = async (scriptName: string, command: string) => {
+  /** Returns whether the orchestrator accepted the command. */
+  const executeScript = async (scriptName: string, command: string): Promise<boolean> => {
     // Starting a new run should not show stale UI from the previous run.
     setMessage(null);
     setDismissedBannerKey(null);
@@ -185,7 +158,7 @@ export default function ScriptRunner() {
 
     if (executeBlocked) {
       setMessage({ type: 'error', text: executeBlockedReason });
-      return;
+      return false;
     }
 
     // Align with what the Clear button resets.
@@ -203,17 +176,16 @@ export default function ScriptRunner() {
       // useJobRunner.runCommand sets lastJobStatus to FAILED with jobId 'N/A', and currentJobId remains null.
       // Keeping submittedRun is useful (it indicates what the user attempted to run), but we should ensure any
       // previous-job UI reporters don't linger.
-      const details = result.output?.trim();
-      const maybeBusy = details.includes('HTTP 503');
       setMessage({
         type: 'error',
-        text: maybeBusy
+        text: result.busy
           ? `Orchestrator is busy. Try again shortly.`
-          : `Failed to start "${scriptName}"`,
+          : withReason(`Failed to start "${scriptName}"`, result.reason),
       });
     }
 
     setExecutingName(null);
+    return result.ok;
   };
 
   const executeFreeText = async () => {
@@ -222,7 +194,9 @@ export default function ScriptRunner() {
       return;
     }
 
-    await executeScript('Free Text Command', freeTextCommand);
+    const accepted = await executeScript('Free Text Command', freeTextCommand);
+    // Keep a rejected command, so that it can be corrected.
+    if (!accepted) return;
     setFreeTextCommand('');
     setShowFreeTextInput(false);
   };
@@ -238,29 +212,6 @@ export default function ScriptRunner() {
       window.clearTimeout(resetTimeout);
     };
   }, [sseLastError, isTerminal, currentJobId]);
-
-  useEffect(() => {
-    const el = executionLogRef.current;
-    if (!el) return;
-
-    const onScroll = () => {
-      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-      stickToBottomRef.current = distanceFromBottom < 40;
-    };
-
-    el.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-
-    return () => el.removeEventListener('scroll', onScroll);
-  }, []);
-
-  useEffect(() => {
-    const el = executionLogRef.current;
-    if (!el) return;
-    if (stickToBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [eventLogs.length]);
 
   // Derive the banner message from current job status.
   const derivedMessage = (() => {
@@ -374,15 +325,8 @@ export default function ScriptRunner() {
         </Box>
       </Box>
 
-      {error && !message && (
-        <Alert
-          severity="error"
-          sx={{ mb: 2 }}
-          onClose={() => {
-            setMessage(null);
-            setDismissedBannerKey(bannerKey);
-          }}
-        >
+      {error && !message && !loadErrorDismissed && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLoadErrorDismissed(true)}>
           {error}
         </Alert>
       )}
@@ -482,8 +426,9 @@ export default function ScriptRunner() {
           statusPulseOn={statusPulseOn}
           maxExecutionLogLines={maxExecutionLogLines}
           eventLogs={eventLogs}
-          executionLogRef={executionLogRef}
+          firstLogLineNumber={firstLogLineNumber}
           clearEventLogs={clearEventLogs}
+          onFollowingChange={setLogFollowed}
           onReset={() => {
             setMessage(null);
             setDismissedBannerKey(null);
