@@ -30,7 +30,7 @@ class JobManagerCommandRunnerTest {
 
     var subscription =
         jobManager
-            .events(jobId)
+            .events(jobId, 0)
             .subscribe()
             .with(e -> {
               if ("terminalSummary".equals(e.type())) {

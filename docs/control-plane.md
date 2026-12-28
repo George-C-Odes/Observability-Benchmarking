@@ -71,6 +71,8 @@ The dashboard exposes a **Benchmark Targets** tab to select which service endpoi
 - Chip-based multiselect UI shows all available endpoints
 - Quick-filter group buttons for fast grouped selection (Java, JVM, Native, Spring, Helidon, Go, Python, Platform, Virtual, Reactive, All, None)
 - Changes are saved to `config/benchmark-targets.txt` via the orchestrator (`POST /v1/benchmark-targets`)
+- Comments in the file are kept; a comment stays above the URL that it precedes, or moves to the next remaining one when that URL is deselected
+- If the file was changed elsewhere after it was loaded, nothing is saved and you are asked to reload; the environment editor does the same
 - The wrk2 load generator reads this file on each run
 
 ### 3) Run curated command presets
@@ -143,6 +145,14 @@ See also:
 The orchestrator commonly mounts the Docker socket and can control the host Docker engine.
 
 Treat it as privileged and do not expose it publicly.
+
+Compose publishes ports 3001 and 3002 on `127.0.0.1` only. The dashboard has no login, and the orchestrator returns the env file, including `ORCH_API_KEY`, to unauthenticated reads. To reach them from another machine, use an SSH tunnel:
+
+```bash
+ssh -L 3001:127.0.0.1:3001 -L 3002:127.0.0.1:3002 <host>
+```
+
+Both services also refuse requests for any host name other than `localhost`, `127.0.0.1`, `[::1]` and their Compose service names, which blocks DNS rebinding. The tunnel above keeps working because the browser still uses `localhost`.
 
 ---
 

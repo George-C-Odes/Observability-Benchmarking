@@ -16,7 +16,7 @@ export class MockEventSource {
 
   // The hook assigns these handlers at runtime.
   onopen: (() => void) | null = null;
-  onmessage: ((ev: { data: string }) => void) | null = null;
+  onmessage: ((ev: { data: string; lastEventId: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   close = vi.fn();
   url: string;
@@ -34,8 +34,8 @@ export class MockEventSource {
     this.onopen?.();
   }
 
-  emitMessage(data: string): void {
-    this.onmessage?.({ data });
+  emitMessage(data: string, lastEventId = ''): void {
+    this.onmessage?.({ data, lastEventId });
   }
 
   emitError(): void {

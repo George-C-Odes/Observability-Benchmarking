@@ -56,13 +56,6 @@ describe('/api/env route', () => {
     },
   );
 
-  it('GET returns a fetch failure when the orchestrator rejects the read', async () => {
-    vi.mocked(orch.getEnvFile).mockRejectedValue(new Error('Orchestrator unavailable'));
-    const res = await GET(new NextRequest('http://localhost/api/env'));
-    expect(res.status).toBe(500);
-    expect(await res.json()).toMatchObject({ error: 'Failed to fetch env' });
-  });
-
   it('POST returns 400 when content is not a string', async () => {
     const req = new NextRequest('http://localhost/api/env', {
       method: 'POST',
@@ -76,7 +69,7 @@ describe('/api/env route', () => {
   });
 
   it('POST updates env content', async () => {
-    vi.mocked(orch.updateEnvFile).mockResolvedValue(undefined);
+    vi.mocked(orch.updateEnvFile).mockResolvedValue({ version: 'v2' });
 
     const req = new NextRequest('http://localhost/api/env', {
       method: 'POST',
@@ -86,18 +79,31 @@ describe('/api/env route', () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-    expect(orch.updateEnvFile).toHaveBeenCalledWith('A: 2');
+    expect(orch.updateEnvFile).toHaveBeenCalledWith('A: 2', undefined);
   });
 
-  it('POST returns an update failure when the orchestrator rejects the write', async () => {
-    vi.mocked(orch.updateEnvFile).mockRejectedValue(new Error('Write failed'));
+  it('POST passes the version on, and returns the new one', async () => {
+    vi.mocked(orch.updateEnvFile).mockResolvedValue({ version: 'v2' });
     const res = await POST(
       new NextRequest('http://localhost/api/env', {
         method: 'POST',
-        body: JSON.stringify({ content: 'A: 2' }),
+        body: JSON.stringify({ content: 'A: 2', version: 'v1' }),
+        headers: { 'Content-Type': 'application/json' },
       }),
     );
-    expect(res.status).toBe(500);
-    expect(await res.json()).toMatchObject({ error: 'Failed to update env' });
+    expect(orch.updateEnvFile).toHaveBeenCalledWith('A: 2', 'v1');
+    expect(await res.json()).toEqual({ success: true, version: 'v2' });
+  });
+
+  it('POST refuses an unusable version instead of saving without the check', async () => {
+    const res = await POST(
+      new NextRequest('http://localhost/api/env', {
+        method: 'POST',
+        body: JSON.stringify({ content: 'A: 2', version: 1 }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(orch.updateEnvFile).not.toHaveBeenCalled();
   });
 });

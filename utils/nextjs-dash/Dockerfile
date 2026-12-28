@@ -52,7 +52,7 @@ RUN npm run format:check && \
 FROM deps AS builder
 
 # Copy config files first (changes rarely → good cache hit rate)
-COPY --link package.json next.config.ts tsconfig.json ./
+COPY --link package.json next.config.ts proxy.ts tsconfig.json ./
 
 # Source (changes often → only this layer + build invalidated).
 COPY --link app ./app

@@ -12,13 +12,13 @@ import {
   getCommandPresets,
   getEnvFile,
   getJobStatusWithRunId,
-  orchestratorGet,
-  orchestratorPost,
+  getServiceHealth,
   submitCommand,
   submitCommandWithRunId,
   updateBenchmarkTargets,
   updateEnvFile,
 } from '@/lib/orchestratorClient';
+import { withRequestContext } from '@/lib/requestContext';
 
 describe('orchestratorClient HTTP helpers', () => {
   it('reports GET failures with the upstream status and body', async () => {
@@ -44,7 +44,16 @@ describe('orchestratorClient HTTP helpers', () => {
     expect(fetchSpy).toHaveBeenNthCalledWith(2, 'http://orchestrator:3002/v1/jobs/job-1', {
       method: 'GET',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      signal: expect.any(AbortSignal),
     });
+  });
+
+  it('exposes the upstream status so that callers need not parse the message', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response('stale', { status: 409 }),
+    );
+    await expect(getJobStatusWithRunId('job-1', 'run-1')).rejects.toMatchObject({ status: 409 });
+    await expect(submitCommand('docker compose ps')).rejects.toMatchObject({ status: 409 });
   });
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -58,14 +67,17 @@ describe('orchestratorClient HTTP helpers', () => {
       }),
     );
 
-    await expect(orchestratorGet('/v1/health', false, 'rid-123')).resolves.toEqual({ ok: true });
-    expect(fetchSpy).toHaveBeenCalledWith('http://orchestrator:3002/v1/health', {
+    await expect(withRequestContext(() => getServiceHealth('a&b'), 'rid-123')).resolves.toEqual({
+      ok: true,
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('http://orchestrator:3002/v1/health?service=a%26b', {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         'X-Request-Id': 'rid-123',
       },
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -80,9 +92,7 @@ describe('orchestratorClient HTTP helpers', () => {
       )
       .mockResolvedValueOnce(new Response('busy', { status: 503 }));
 
-    await expect(
-      orchestratorPost('/v1/run', { command: 'echo hi' }, true, 'rid-456'),
-    ).resolves.toEqual({
+    await expect(withRequestContext(() => submitCommand('echo hi'), 'rid-456')).resolves.toEqual({
       jobId: 'job-1',
     });
     expect(fetchSpy).toHaveBeenNthCalledWith(1, 'http://orchestrator:3002/v1/run', {
@@ -94,9 +104,10 @@ describe('orchestratorClient HTTP helpers', () => {
         'X-Request-Id': 'rid-456',
       },
       body: JSON.stringify({ command: 'echo hi' }),
+      signal: expect.any(AbortSignal),
     });
 
-    await expect(orchestratorPost('/v1/run', { command: 'echo hi' })).rejects.toThrow(
+    await expect(submitCommand('echo hi')).rejects.toThrow(
       'Orchestrator POST /v1/run failed (503): busy',
     );
   });
@@ -124,11 +135,13 @@ describe('orchestratorClient HTTP helpers', () => {
       );
 
     await expect(submitCommand('docker compose ps')).resolves.toEqual({ jobId: 'job-submit' });
-    await expect(submitCommandWithRunId('docker compose up', 'run-1', 'rid-789')).resolves.toEqual({
+    await expect(submitCommandWithRunId('docker compose up', 'run-1')).resolves.toEqual({
       jobId: 'job-run',
       runId: 'run-1',
     });
-    await expect(getJobStatusWithRunId('job-1', 'run/value', 'rid-status')).resolves.toEqual({
+    await expect(
+      withRequestContext(() => getJobStatusWithRunId('job-1', 'run/value'), 'rid-status'),
+    ).resolves.toEqual({
       jobId: 'job-1',
       status: 'RUNNING',
     });
@@ -168,7 +181,7 @@ describe('orchestratorClient HTTP helpers', () => {
         }),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: true }), {
+        new Response(JSON.stringify({ version: 'v2' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -180,7 +193,7 @@ describe('orchestratorClient HTTP helpers', () => {
         }),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: true }), {
+        new Response(JSON.stringify({ version: 'v2' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -188,10 +201,12 @@ describe('orchestratorClient HTTP helpers', () => {
 
     await expect(getCommandPresets()).resolves.toHaveLength(1);
     await expect(getEnvFile()).resolves.toEqual({ content: 'HOST_REPO: /repo' });
-    await expect(updateEnvFile('HOST_REPO: /changed')).resolves.toBeUndefined();
+    await expect(updateEnvFile('HOST_REPO: /changed', 'v1')).resolves.toEqual({ version: 'v2' });
     await expect(getBenchmarkTargets()).resolves.toEqual({
       urls: ['http://go:8080/hello/virtual'],
     });
-    await expect(updateBenchmarkTargets(['http://go:8080/hello/virtual'])).resolves.toBeUndefined();
+    await expect(updateBenchmarkTargets(['http://go:8080/hello/virtual'], 'v1')).resolves.toEqual({
+      version: 'v2',
+    });
   });
 });

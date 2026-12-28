@@ -1,6 +1,5 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
-import io.github.georgecodes.benchmarking.orchestrator.application.CommandPolicy.ValidatedCommand;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.nio.file.Path;
@@ -120,7 +119,7 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
    * @return the validated command with normalized compose defaults applied
    */
   @Override
-  public ValidatedCommand validate(List<String> tokens) {
+  public CommandPolicy.ValidatedCommand validate(List<String> tokens) {
     requireMinimumTokens(tokens);
 
     ComposeGlobalState globalState = new ComposeGlobalState();
@@ -135,7 +134,7 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
     addDefaultComposeFile(argv, globalState, composePath);
     addDefaultEnvFile(argv, globalState, composePath);
 
-    return new ValidatedCommand(argv, paths.workspace().root(), composeDir);
+    return new CommandPolicy.ValidatedCommand(argv, paths.workspace().root(), composeDir);
   }
 
   /**

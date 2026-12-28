@@ -79,7 +79,7 @@ class JobManagerUnitTest {
     List<JobEvent> events = new ArrayList<>();
     var subscription =
         manager
-            .events(jobId)
+            .events(jobId, 0)
             .subscribe()
             .with(event -> {
               events.add(event);
@@ -153,7 +153,7 @@ class JobManagerUnitTest {
     List<JobEvent> events = new ArrayList<>();
     var subscription =
         manager
-            .events(jobId)
+            .events(jobId, 0)
             .subscribe()
             .with(event -> {
               events.add(event);
@@ -223,7 +223,7 @@ class JobManagerUnitTest {
     List<JobEvent> events = new ArrayList<>();
     var subscription =
         manager
-            .events(jobId)
+            .events(jobId, 0)
             .subscribe()
             .with(event -> {
               events.add(event);
@@ -300,7 +300,7 @@ class JobManagerUnitTest {
     CountDownLatch terminal = new CountDownLatch(1);
     var subscription =
         manager
-            .events(jobId)
+            .events(jobId, 0)
             .subscribe()
             .with(event -> {
               if ("terminalSummary".equals(event.type())) {

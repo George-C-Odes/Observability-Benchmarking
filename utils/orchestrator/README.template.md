@@ -70,6 +70,8 @@ The Next.js dashboard consumes this API (often via a proxy route) to power the S
 - If the API key is blank/unset, authentication is **bypassed** (local dev convenience).
 - Auth is enforced via the `@RequireOrchestratorAuth` name-binding annotation (JAX-RS `ContainerRequestFilter`).
 
+- Requests must address the service as `localhost`, `127.0.0.1`, `[::1]` or `orchestrator` (the Compose service name). Any other `Host` gets `400 Bad Request`, which blocks DNS rebinding. The list is `quarkus.http.host-validation.allowed-hosts`.
+
 Because this service can control Docker on the host (it typically mounts `/var/run/docker.sock`), **treat it as privileged**.
 Do not expose it to untrusted networks.
 
@@ -84,6 +86,10 @@ Do not expose it to untrusted networks.
 Optional query param:
 - `runId` can be used as a client-side correlation key. When a job is created with a `runId`, subsequent status/event calls should pass the same `runId`.
 
+Resuming the event stream: every event has a numeric SSE `id`, starting at 1. Send the last one received as the `Last-Event-ID` header to get only newer events. Without it, or with an invalid value, the whole buffer is replayed. The buffer holds the last `ORCH_MAX_BUFFER_LINES` events (default: 10000). If the next event has already left it, the stream continues with the oldest one still held; a jump in the IDs shows the gap.
+
+Errors: an unknown job, for example after a restart, returns `404 Not Found`; a `runId` that doesn't match the job returns `409 Conflict`.
+
 ### Presets
 
 - `GET /v1/commands` — list preset commands discovered from IntelliJ `.run` XML files
@@ -95,13 +101,15 @@ Optional query param:
 
 ### Environment file management
 
-- `GET /v1/env` — return `{ content, path }` for the configured env file
-- `POST /v1/env` — update env file content (creates a backup)
+- `GET /v1/env` — return `{ content, path, version }` for the configured env file
+- `POST /v1/env` — update env file content (creates a backup); body: `{ "content": "...", "version": "..." }`
 
 ### Benchmark targets management
 
-- `GET /v1/benchmark-targets` — return `{ urls, path }` for the configured benchmark targets file
-- `POST /v1/benchmark-targets` — update the URL list (creates a backup); body: `{ "urls": ["http://...","http://..."] }`
+- `GET /v1/benchmark-targets` — return `{ urls, path, version }` for the configured benchmark targets file
+- `POST /v1/benchmark-targets` — update the URL list, keeping the comments in the file (creates a backup); body: `{ "urls": ["http://...","http://..."], "version": "..." }`
+
+`version` identifies the file content. If you send the one from your last read and the file has changed since, the update gets `409 Conflict` and nothing is written. Without `version`, the update overwrites any such change. Each update returns the new `version`.
 
 ### Quarkus built-ins
 

@@ -33,6 +33,7 @@ import SummarizeIcon from '@mui/icons-material/Summarize';
 import { buildDockerControlCommand } from '@/lib/dockerComposeControl';
 import { ActionRow } from './service-health/ActionRow';
 import { DataRow } from './service-health/DataRow';
+import { LastUpdated } from './service-health/LastUpdated';
 import { ServiceGroup } from './service-health/ServiceGroup';
 
 function ServiceResponseData({ service }: { service: ServiceHealthData }) {
@@ -102,13 +103,12 @@ export default function ServiceHealth() {
     countsPulseKey,
     loading,
     refreshing,
-    submitting,
+    acting,
     message,
     serviceActionsCfg,
     statusCounts,
     countsPulseOn,
     updatedFlashOn,
-    lastUpdatedText,
     fetchAllServices,
     refreshService,
     submitDockerControl,
@@ -127,7 +127,7 @@ export default function ServiceHealth() {
 
   const renderServiceCard = (service: ServiceHealthData) => {
     const statusUI = getStatusUI(service.status);
-    const isBusy = refreshing.has(service.name) || submitting === service.name;
+    const isBusy = refreshing.has(service.name) || acting.has(service.name);
 
     const canStart = service.status === 'down';
     const canManageContainer = service.status === 'up';
@@ -292,13 +292,7 @@ export default function ServiceHealth() {
                   label="Start"
                   ariaLabel="Start"
                   tooltipCommand={startCommand}
-                  onClick={() =>
-                    submitDockerControl(
-                      service.name,
-                      { service: service.name, action: 'start' },
-                      'start',
-                    )
-                  }
+                  onClick={() => submitDockerControl(service.name, 'start')}
                   disabled={isBusy || !canStartAction}
                   disabledReason={!actionFlags.start ? featureDisabledReason : undefined}
                   icon={<PlayArrowIcon fontSize="small" color="primary" />}
@@ -311,13 +305,7 @@ export default function ServiceHealth() {
                     label="Restart"
                     ariaLabel="Restart"
                     tooltipCommand={restartCommand}
-                    onClick={() =>
-                      submitDockerControl(
-                        service.name,
-                        { service: service.name, action: 'restart' },
-                        'restart',
-                      )
-                    }
+                    onClick={() => submitDockerControl(service.name, 'restart')}
                     disabled={isBusy || !canRestartAction}
                     disabledReason={!actionFlags.restart ? featureDisabledReason : undefined}
                     icon={<RestartAltIcon fontSize="small" color="primary" />}
@@ -327,13 +315,7 @@ export default function ServiceHealth() {
                     label="Stop"
                     ariaLabel="Stop"
                     tooltipCommand={stopCommand}
-                    onClick={() =>
-                      submitDockerControl(
-                        service.name,
-                        { service: service.name, action: 'stop' },
-                        'stop',
-                      )
-                    }
+                    onClick={() => submitDockerControl(service.name, 'stop')}
                     disabled={isBusy || !canStopAction}
                     disabledReason={!actionFlags.stop ? featureDisabledReason : undefined}
                     icon={<StopCircleIcon fontSize="small" color="error" />}
@@ -344,13 +326,7 @@ export default function ServiceHealth() {
                       label="Recreate"
                       ariaLabel="Recreate"
                       tooltipCommand={recreateCommand}
-                      onClick={() =>
-                        submitDockerControl(
-                          service.name,
-                          { service: service.name, action: 'recreate' },
-                          'recreate',
-                        )
-                      }
+                      onClick={() => submitDockerControl(service.name, 'recreate')}
                       disabled={isBusy || !canRecreateAction}
                       disabledReason={!actionFlags.recreate ? featureDisabledReason : undefined}
                       icon={<CachedIcon fontSize="small" sx={{ color: 'warning.main' }} />}
@@ -361,13 +337,7 @@ export default function ServiceHealth() {
                     label="Delete"
                     ariaLabel="Delete"
                     tooltipCommand={deleteCommand}
-                    onClick={() =>
-                      submitDockerControl(
-                        service.name,
-                        { service: service.name, action: 'delete' },
-                        'delete',
-                      )
-                    }
+                    onClick={() => submitDockerControl(service.name, 'delete')}
                     disabled={isBusy || !canDeleteAction}
                     disabledReason={!actionFlags.delete ? featureDisabledReason : undefined}
                     icon={<DeleteOutlineIcon fontSize="small" sx={{ color: 'red' }} />}
@@ -485,7 +455,11 @@ export default function ServiceHealth() {
                 data-testid="overview-last-updated"
                 title={lastUpdatedAt ? lastUpdatedAt.toLocaleString() : undefined}
               >
-                {lastUpdatedText}
+                {lastUpdatedAt ? (
+                  <LastUpdated key={lastUpdatedAt.getTime()} updatedAt={lastUpdatedAt} />
+                ) : (
+                  '—'
+                )}
               </Typography>
               {countsPulseOn && <BoltIcon fontSize="small" sx={{ color: 'warning.main' }} />}
             </Box>

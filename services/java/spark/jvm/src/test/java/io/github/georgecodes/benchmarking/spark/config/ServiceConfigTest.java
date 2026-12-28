@@ -1,8 +1,5 @@
 package io.github.georgecodes.benchmarking.spark.config;
 
-import io.github.georgecodes.benchmarking.spark.config.ServiceConfig.HandlerExecutionMode;
-import io.github.georgecodes.benchmarking.spark.config.ServiceConfig.ThreadMode;
-import io.github.georgecodes.benchmarking.spark.config.ServiceConfig.VirtualExecutionMode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -27,24 +24,24 @@ class ServiceConfigTest {
     @NullAndEmptySource
     @ValueSource(strings = {"  ", "\t"})
     void threadModeDefaultsToPlatform(String input) {
-        assertEquals(ThreadMode.PLATFORM, ThreadMode.fromEnv(input));
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.ThreadMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"virtual", "vthread", "vthreads", "vt", "VIRTUAL", " vt "})
     void threadModeVirtualVariants(String input) {
-        assertEquals(ThreadMode.VIRTUAL, ThreadMode.fromEnv(input));
+        assertEquals(ServiceConfig.ThreadMode.VIRTUAL, ServiceConfig.ThreadMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"platform", "thread", "threads", "pt", "PLATFORM", " pt "})
     void threadModePlatformVariants(String input) {
-        assertEquals(ThreadMode.PLATFORM, ThreadMode.fromEnv(input));
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.ThreadMode.fromEnv(input));
     }
 
     @Test
     void threadModeRejectsInvalid() {
-        assertThrows(IllegalArgumentException.class, () -> ThreadMode.fromEnv("bogus"));
+        assertThrows(IllegalArgumentException.class, () -> ServiceConfig.ThreadMode.fromEnv("bogus"));
     }
 
     // ── HandlerExecutionMode ────────────────────────────────────────────
@@ -53,24 +50,24 @@ class ServiceConfigTest {
     @NullAndEmptySource
     @ValueSource(strings = {"  "})
     void handlerModeDefaultsToDirect(String input) {
-        assertEquals(HandlerExecutionMode.DIRECT, HandlerExecutionMode.fromEnv(input));
+        assertEquals(ServiceConfig.HandlerExecutionMode.DIRECT, ServiceConfig.HandlerExecutionMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"direct", "DIRECT", " direct "})
     void handlerModeDirect(String input) {
-        assertEquals(HandlerExecutionMode.DIRECT, HandlerExecutionMode.fromEnv(input));
+        assertEquals(ServiceConfig.HandlerExecutionMode.DIRECT, ServiceConfig.HandlerExecutionMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"offload", "executor", "OFFLOAD", " executor "})
     void handlerModeOffload(String input) {
-        assertEquals(HandlerExecutionMode.OFFLOAD, HandlerExecutionMode.fromEnv(input));
+        assertEquals(ServiceConfig.HandlerExecutionMode.OFFLOAD, ServiceConfig.HandlerExecutionMode.fromEnv(input));
     }
 
     @Test
     void handlerModeRejectsInvalid() {
-        assertThrows(IllegalArgumentException.class, () -> HandlerExecutionMode.fromEnv("bogus"));
+        assertThrows(IllegalArgumentException.class, () -> ServiceConfig.HandlerExecutionMode.fromEnv("bogus"));
     }
 
     // ── VirtualExecutionMode ────────────────────────────────────────────
@@ -79,24 +76,24 @@ class ServiceConfigTest {
     @NullAndEmptySource
     @ValueSource(strings = {"  "})
     void virtualModeDefaultsToSpark(String input) {
-        assertEquals(VirtualExecutionMode.SPARK, VirtualExecutionMode.fromEnv(input));
+        assertEquals(ServiceConfig.VirtualExecutionMode.SPARK, ServiceConfig.VirtualExecutionMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"spark", "SPARK", " spark "})
     void virtualModeSpark(String input) {
-        assertEquals(VirtualExecutionMode.SPARK, VirtualExecutionMode.fromEnv(input));
+        assertEquals(ServiceConfig.VirtualExecutionMode.SPARK, ServiceConfig.VirtualExecutionMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"offload", "executor", "OFFLOAD", " executor "})
     void virtualModeOffload(String input) {
-        assertEquals(VirtualExecutionMode.OFFLOAD, VirtualExecutionMode.fromEnv(input));
+        assertEquals(ServiceConfig.VirtualExecutionMode.OFFLOAD, ServiceConfig.VirtualExecutionMode.fromEnv(input));
     }
 
     @Test
     void virtualModeRejectsInvalid() {
-        assertThrows(IllegalArgumentException.class, () -> VirtualExecutionMode.fromEnv("bogus"));
+        assertThrows(IllegalArgumentException.class, () -> ServiceConfig.VirtualExecutionMode.fromEnv("bogus"));
     }
 
     // ── Record construction ─────────────────────────────────────────────
@@ -105,24 +102,24 @@ class ServiceConfigTest {
     void recordFieldsAreAccessible() {
         ServiceConfig config = new ServiceConfig(
             9090,
-            ThreadMode.VIRTUAL,
+            ServiceConfig.ThreadMode.VIRTUAL,
             200,
             32, 4, 5000, 30000L,
-            HandlerExecutionMode.OFFLOAD,
+            ServiceConfig.HandlerExecutionMode.OFFLOAD,
             16,
-            VirtualExecutionMode.OFFLOAD
+            ServiceConfig.VirtualExecutionMode.OFFLOAD
         );
 
         assertEquals(9090, config.port());
-        assertEquals(ThreadMode.VIRTUAL, config.threadMode());
+        assertEquals(ServiceConfig.ThreadMode.VIRTUAL, config.threadMode());
         assertEquals(200, config.cacheSize());
         assertEquals(32, config.jettyMaxThreads());
         assertEquals(4, config.jettyMinThreads());
         assertEquals(5000, config.jettyAcceptQueueSize());
         assertEquals(30000L, config.jettyIdleTimeoutMs());
-        assertEquals(HandlerExecutionMode.OFFLOAD, config.handlerExecutionMode());
+        assertEquals(ServiceConfig.HandlerExecutionMode.OFFLOAD, config.handlerExecutionMode());
         assertEquals(16, config.platformExecutorThreads());
-        assertEquals(VirtualExecutionMode.OFFLOAD, config.virtualExecutionMode());
+        assertEquals(ServiceConfig.VirtualExecutionMode.OFFLOAD, config.virtualExecutionMode());
     }
 
     @Test
@@ -138,7 +135,7 @@ class ServiceConfigTest {
 
         ServiceConfig config = ServiceConfig.fromEnvironment();
         assertEquals(8080, config.port());
-        assertEquals(ThreadMode.PLATFORM, config.threadMode());
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, config.threadMode());
         assertEquals(50000L, config.cacheSize());
     }
 
@@ -146,23 +143,23 @@ class ServiceConfigTest {
     void defaultValues() {
         ServiceConfig config = new ServiceConfig(
             8080,
-            ThreadMode.PLATFORM,
+            ServiceConfig.ThreadMode.PLATFORM,
             50000,
             0, 0, 10000, 60000L,
-            HandlerExecutionMode.DIRECT,
+            ServiceConfig.HandlerExecutionMode.DIRECT,
             0,
-            VirtualExecutionMode.SPARK
+            ServiceConfig.VirtualExecutionMode.SPARK
         );
         assertEquals(8080, config.port());
-        assertEquals(ThreadMode.PLATFORM, config.threadMode());
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, config.threadMode());
         assertEquals(50000, config.cacheSize());
         assertEquals(0, config.jettyMaxThreads());
         assertEquals(0, config.jettyMinThreads());
         assertEquals(10000, config.jettyAcceptQueueSize());
         assertEquals(60000L, config.jettyIdleTimeoutMs());
-        assertEquals(HandlerExecutionMode.DIRECT, config.handlerExecutionMode());
+        assertEquals(ServiceConfig.HandlerExecutionMode.DIRECT, config.handlerExecutionMode());
         assertEquals(0, config.platformExecutorThreads());
-        assertEquals(VirtualExecutionMode.SPARK, config.virtualExecutionMode());
+        assertEquals(ServiceConfig.VirtualExecutionMode.SPARK, config.virtualExecutionMode());
     }
 
     @Test

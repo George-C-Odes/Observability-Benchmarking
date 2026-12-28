@@ -245,6 +245,20 @@ describe('clientLogs', () => {
       expect(latest.map((entry) => entry.message)).toEqual(['b', 'c']);
     });
 
+    it('keeps the number of an entry when older ones are dropped', () => {
+      setClientLogsMaxEntries(2);
+      installConsoleCapture();
+      let latest: ClientLogEntry[] = [];
+      subscribeClientLogs((entries) => (latest = entries));
+      console.log('a');
+      console.log('b');
+      const [a, b] = latest;
+      expect(b.seq).toBeGreaterThan(a.seq);
+      console.log('c');
+      expect(latest[0]).toEqual(b);
+      expect(latest[1].seq).toBeGreaterThan(b.seq);
+    });
+
     it('enforces new max on subsequent appends', () => {
       setClientLogsMaxEntries(2);
       installConsoleCapture();

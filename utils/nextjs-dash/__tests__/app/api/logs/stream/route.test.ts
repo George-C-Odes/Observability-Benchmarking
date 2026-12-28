@@ -4,7 +4,7 @@ import { getServerLogBuffer } from '@/lib/logBuffer';
 import { GET } from '@/app/api/logs/stream/route';
 
 describe('/api/logs/stream route', () => {
-  it.each(['', '?sinceTs=100', '?sinceTs=invalid'])(
+  it.each(['', '?lastEventId=100', '?lastEventId=invalid'])(
     'follows an initially empty buffer (%s) and avoids duplicate entries',
     async (query) => {
       vi.useFakeTimers();
@@ -52,8 +52,9 @@ describe('/api/logs/stream route', () => {
     buffer.add({ ts: 100, level: 'info', source: 'server', message: 'old' });
     buffer.add({ ts: 200, level: 'warn', source: 'server', message: 'replayed' });
 
+    const [old] = buffer.snapshot();
     const abortController = new AbortController();
-    const request = new NextRequest('http://localhost/api/logs/stream?sinceTs=100', {
+    const request = new NextRequest(`http://localhost/api/logs/stream?lastEventId=${old.seq}`, {
       signal: abortController.signal,
     });
     const response = await GET(request);
@@ -68,9 +69,11 @@ describe('/api/logs/stream route', () => {
     const decoder = new TextDecoder();
     const replay = decoder.decode((await reader.read()).value);
     expect(replay).toContain('"message":"replayed"');
+    expect(replay).toMatch(new RegExp(`^id: ${old.seq + 1}\\ndata: `));
     expect(replay).not.toContain('"message":"old"');
 
-    buffer.add({ ts: 300, level: 'error', source: 'server', message: 'followed' });
+    // Same millisecond as the entry before it.
+    buffer.add({ ts: 200, level: 'error', source: 'server', message: 'followed' });
     intervalCallbacks[1]();
     expect(decoder.decode((await reader.read()).value)).toContain('"message":"followed"');
 
@@ -82,7 +85,23 @@ describe('/api/logs/stream route', () => {
     expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('treats an invalid sinceTs as an unfiltered replay', async () => {
+  it('resumes from the Last-Event-ID header', async () => {
+    const buffer = getServerLogBuffer();
+    buffer.add({ ts: 100, level: 'info', source: 'server', message: 'seen' });
+    buffer.add({ ts: 100, level: 'info', source: 'server', message: 'unseen' });
+    const abort = new AbortController();
+    const response = GET(
+      new NextRequest('http://localhost/api/logs/stream', {
+        headers: { 'Last-Event-ID': String(buffer.snapshot()[0].seq) },
+        signal: abort.signal,
+      }),
+    );
+    const reader = response.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('"unseen"');
+    abort.abort();
+  });
+
+  it('treats an invalid lastEventId as an unfiltered replay', async () => {
     vi.spyOn(globalThis, 'setInterval').mockImplementation(
       (() => 1) as unknown as typeof setInterval,
     );
@@ -91,7 +110,7 @@ describe('/api/logs/stream route', () => {
 
     const abortController = new AbortController();
     const response = await GET(
-      new NextRequest('http://localhost/api/logs/stream?sinceTs=invalid', {
+      new NextRequest('http://localhost/api/logs/stream?lastEventId=invalid', {
         signal: abortController.signal,
       }),
     );

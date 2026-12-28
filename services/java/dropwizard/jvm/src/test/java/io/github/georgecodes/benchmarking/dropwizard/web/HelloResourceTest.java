@@ -1,7 +1,6 @@
 package io.github.georgecodes.benchmarking.dropwizard.web;
 
 import io.github.georgecodes.benchmarking.dropwizard.config.ServiceConfig;
-import io.github.georgecodes.benchmarking.dropwizard.config.ServiceConfig.ThreadMode;
 import io.github.georgecodes.benchmarking.dropwizard.domain.HelloService;
 import io.github.georgecodes.benchmarking.dropwizard.infra.CacheProvider;
 import io.micrometer.core.instrument.Counter;
@@ -26,7 +25,7 @@ class HelloResourceTest {
     private ServiceConfig platformConfig() {
         return new ServiceConfig(
             8080,
-            ThreadMode.PLATFORM,
+            ServiceConfig.ThreadMode.PLATFORM,
             100,
             0, 0, 10000, 60000L
         );
@@ -35,7 +34,7 @@ class HelloResourceTest {
     private ServiceConfig virtualConfig() {
         return new ServiceConfig(
             8080,
-            ThreadMode.VIRTUAL,
+            ServiceConfig.ThreadMode.VIRTUAL,
             100,
             0, 0, 10000, 60000L
         );

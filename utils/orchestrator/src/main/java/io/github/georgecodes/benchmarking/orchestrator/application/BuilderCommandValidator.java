@@ -1,6 +1,5 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
-import io.github.georgecodes.benchmarking.orchestrator.application.CommandPolicy.ValidatedCommand;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.List;
@@ -66,11 +65,12 @@ public final class BuilderCommandValidator implements CommandGroupValidator {
    * @return the validated command
    */
   @Override
-  public ValidatedCommand validate(List<String> tokens) {
+  public CommandPolicy.ValidatedCommand validate(List<String> tokens) {
     requireMinimumTokens(tokens);
     requirePruneSubcommand(tokens);
     parsePruneOptions(tokens).requireComplete();
-    return new ValidatedCommand(tokens, paths.workspace().root(), paths.workspace().compose());
+    return new CommandPolicy.ValidatedCommand(
+        tokens, paths.workspace().root(), paths.workspace().compose());
   }
 
   /**

@@ -34,12 +34,15 @@ import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.sse.OutboundSseEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jboss.resteasy.reactive.server.jaxrs.SseImpl;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +61,8 @@ class ResourceUnitTest {
 
   @Test
   void envResourceDelegatesAndValidatesRequest() {
-    EnvFileService.EnvFileContent content = new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env");
+    EnvFileService.EnvFileContent content =
+        new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env", "v1");
     AtomicReference<String> updated = new AtomicReference<>();
 
     EnvFileService service =
@@ -69,9 +73,9 @@ class ResourceUnitTest {
           }
 
           @Override
-          public EnvFileUpdate updateEnvFile(String newContent) {
+          public EnvFileUpdate updateEnvFile(String newContent, String expectedVersion) {
             updated.set(newContent);
-            return new EnvFileUpdate("ok", "backup");
+            return new EnvFileUpdate("ok", "backup", expectedVersion);
           }
         };
 
@@ -79,39 +83,37 @@ class ResourceUnitTest {
 
     assertEquals(content, resource.getEnvFile());
     assertEquals(
-        "backup",
-        resource.updateEnvFile(new EnvResource.EnvUpdateRequest("B=2\n")).backupFilename());
+        new EnvFileService.EnvFileUpdate("ok", "backup", "v1"),
+        resource.updateEnvFile(new EnvResource.EnvUpdateRequest("B=2\n", "v1")));
     assertEquals("B=2\n", updated.get());
     assertThrows(BadRequestException.class, () -> resource.updateEnvFile(null));
     assertThrows(
         BadRequestException.class,
-        () -> resource.updateEnvFile(new EnvResource.EnvUpdateRequest(null)));
+        () -> resource.updateEnvFile(new EnvResource.EnvUpdateRequest(null, null)));
   }
 
   @Test
   void benchmarkTargetsResourceDelegatesAndValidatesRequest() {
     BenchmarkTargetsService.BenchmarkTargetsContent content =
         new BenchmarkTargetsService.BenchmarkTargetsContent(
-            List.of("https://one.example"), "/tmp/benchmark-targets.txt");
+            List.of("https://one.example"), "/tmp/benchmark-targets.txt", "v1");
     AtomicReference<List<String>> updated = new AtomicReference<>();
 
     BenchmarkTargetsResource resource = getBenchmarkTargetsResource(content, updated);
 
     assertEquals(content, resource.getTargets());
     assertEquals(
-        "backup",
-        resource
-            .updateTargets(
-                new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(
-                    List.of("https://two.example")))
-            .backupFilename());
+        new BenchmarkTargetsService.BenchmarkTargetsUpdate("ok", "backup", "v1"),
+        resource.updateTargets(
+            new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(
+                List.of("https://two.example"), "v1")));
     assertEquals(List.of("https://two.example"), updated.get());
     assertThrows(BadRequestException.class, () -> resource.updateTargets(null));
     assertThrows(
         BadRequestException.class,
         () ->
             resource.updateTargets(
-                new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(null)));
+                new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(null, null)));
   }
 
   private static @NonNull BenchmarkTargetsResource getBenchmarkTargetsResource(
@@ -125,9 +127,9 @@ class ResourceUnitTest {
           }
 
           @Override
-          public BenchmarkTargetsUpdate updateTargets(List<String> urls) {
+          public BenchmarkTargetsUpdate updateTargets(List<String> urls, String expectedVersion) {
             updated.set(urls);
-            return new BenchmarkTargetsUpdate("ok", "backup");
+            return new BenchmarkTargetsUpdate("ok", "backup", expectedVersion);
           }
         };
 
@@ -176,6 +178,7 @@ class ResourceUnitTest {
     AtomicReference<String> submittedRunId = new AtomicReference<>();
     AtomicReference<UUID> validatedJobId = new AtomicReference<>();
     AtomicReference<String> validatedRunId = new AtomicReference<>();
+    AtomicLong resumedAfter = new AtomicLong();
 
     CommandPolicy policy =
         new CommandPolicy(emptyPathsConfig(), emptyCommandGroupValidatorRegistry()) {
@@ -219,7 +222,8 @@ class ResourceUnitTest {
 
           @Override
           public Multi<io.github.georgecodes.benchmarking.orchestrator.application.job.JobEvent>
-              events(UUID id) {
+              events(UUID id, long afterSequence) {
+            resumedAfter.set(afterSequence);
             return Multi.createFrom()
                 .items(
                     io.github.georgecodes.benchmarking.orchestrator.application.job.JobEvent.status(
@@ -252,10 +256,23 @@ class ResourceUnitTest {
     assertEquals(jobId, validatedJobId.get());
     assertEquals("run-1", validatedRunId.get());
 
-    List<JobEvent> events =
-        resource.events(jobId, "run-1").collect().asList().await().indefinitely();
+    List<OutboundSseEvent> events =
+        resource
+            .events(jobId, "run-1", "7", new SseImpl())
+            .collect()
+            .asList()
+            .await()
+            .indefinitely();
     assertEquals(2, events.size());
-    assertEquals("terminalSummary", events.get(1).type());
+    assertEquals("terminalSummary", ((JobEvent) events.get(1).getData()).type());
+    assertEquals(7, resumedAfter.get());
+
+    // Without a usable ID the client gets the whole stream.
+    for (String unusable : new String[] {null, "", "-1", "1x", "9".repeat(19)}) {
+      resumedAfter.set(-1);
+      resource.events(jobId, "run-1", unusable, new SseImpl());
+      assertEquals(0, resumedAfter.get());
+    }
   }
 
   private static ServiceHealthConfig emptyHealthConfig() {

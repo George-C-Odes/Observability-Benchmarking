@@ -33,12 +33,16 @@ class ExceptionMapperAndJobEventTest {
             mapper.toResponse(
                 new BenchmarkTargetsService.BenchmarkTargetsException(
                     "invalid", ServiceException.Type.VALIDATION_ERROR));
+        Response conflict =
+            mapper.toResponse(
+                new EnvFileService.EnvFileException("changed", ServiceException.Type.CONFLICT));
         Response io =
             mapper.toResponse(
                 new EnvFileService.EnvFileException(
                     "io", ServiceException.Type.IO_ERROR, new IllegalStateException("boom")))) {
       assertEquals(404, notFound.getStatus());
       assertEquals(400, validation.getStatus());
+      assertEquals(409, conflict.getStatus());
       assertEquals(500, io.getStatus());
     }
   }

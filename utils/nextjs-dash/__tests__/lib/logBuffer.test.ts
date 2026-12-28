@@ -23,15 +23,50 @@ describe('logBuffer', () => {
     },
   );
 
-  it('stores entries and can snapshot sinceTs', () => {
+  const entry = (message: string, ts = 100) =>
+    ({ ts, level: 'info', source: 'server', message }) as const;
+  const messages = (buffer: ReturnType<typeof getServerLogBuffer>, afterSeq?: number) =>
+    buffer.snapshot({ afterSeq }).map((e) => e.message);
+
+  it('tells apart entries from the same millisecond, and survives a clock set back', () => {
     const buffer = getServerLogBuffer();
+    buffer.add(entry('one'));
+    const [{ seq }] = buffer.snapshot();
+    buffer.add(entry('two'));
+    buffer.add(entry('three', 50));
+    expect(messages(buffer, seq)).toEqual(['two', 'three']);
+  });
+
+  it('keeps counting after it is cleared', () => {
+    const buffer = getServerLogBuffer();
+    buffer.add(entry('before'));
+    const [{ seq }] = buffer.snapshot();
     buffer.clear();
+    expect(messages(buffer, seq)).toEqual([]);
+    buffer.add(entry('after'));
+    expect(messages(buffer, seq)).toEqual(['after']);
+  });
 
-    const t1 = Date.now();
-    buffer.add({ ts: t1, level: 'info', source: 'server', message: 'one' });
-    buffer.add({ ts: t1 + 5, level: 'info', source: 'server', message: 'two' });
+  it('gives a reader from before a restart everything since', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    try {
+      const old = getServerLogBuffer();
+      for (let i = 0; i < 900; i++) old.add(entry('old'));
+      const seq = old.snapshot().at(-1)!.seq;
 
-    expect(buffer.snapshot().length).toBe(2);
-    expect(buffer.snapshot({ sinceTs: t1 }).map((e) => e.message)).toEqual(['two']);
+      vi.setSystemTime(1_000_001);
+      globalThis.__NEXTJS_DASH_LOG_BUFFER__ = undefined;
+      // More entries than the old buffer had, so counting from zero would hide some.
+      for (let i = 0; i < 950; i++) getServerLogBuffer().add(entry('new'));
+      expect(messages(getServerLogBuffer(), seq)).toHaveLength(950);
+
+      // The clock went back, so the new numbers are lower than the old ones.
+      vi.setSystemTime(500_000);
+      globalThis.__NEXTJS_DASH_LOG_BUFFER__ = undefined;
+      getServerLogBuffer().add(entry('newest'));
+      expect(messages(getServerLogBuffer(), seq)).toEqual(['newest']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

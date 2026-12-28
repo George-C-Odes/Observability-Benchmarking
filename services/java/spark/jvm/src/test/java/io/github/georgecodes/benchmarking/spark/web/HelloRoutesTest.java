@@ -1,9 +1,6 @@
 package io.github.georgecodes.benchmarking.spark.web;
 
 import io.github.georgecodes.benchmarking.spark.config.ServiceConfig;
-import io.github.georgecodes.benchmarking.spark.config.ServiceConfig.HandlerExecutionMode;
-import io.github.georgecodes.benchmarking.spark.config.ServiceConfig.ThreadMode;
-import io.github.georgecodes.benchmarking.spark.config.ServiceConfig.VirtualExecutionMode;
 import io.github.georgecodes.benchmarking.spark.domain.HelloService;
 import io.github.georgecodes.benchmarking.spark.infra.CacheProvider;
 import io.micrometer.core.instrument.Counter;
@@ -77,9 +74,9 @@ class HelloRoutesTest {
     }
 
     private ServiceConfig config(
-        ThreadMode threadMode,
-        HandlerExecutionMode handlerExecutionMode,
-        VirtualExecutionMode virtualExecutionMode
+        ServiceConfig.ThreadMode threadMode,
+        ServiceConfig.HandlerExecutionMode handlerExecutionMode,
+        ServiceConfig.VirtualExecutionMode virtualExecutionMode
     ) {
         return new ServiceConfig(
             8080,
@@ -92,8 +89,11 @@ class HelloRoutesTest {
         );
     }
 
-    private ServiceConfig config(ThreadMode threadMode, HandlerExecutionMode handlerExecutionMode) {
-        return config(threadMode, handlerExecutionMode, VirtualExecutionMode.SPARK);
+    private ServiceConfig config(
+        ServiceConfig.ThreadMode threadMode,
+        ServiceConfig.HandlerExecutionMode handlerExecutionMode
+    ) {
+        return config(threadMode, handlerExecutionMode, ServiceConfig.VirtualExecutionMode.SPARK);
     }
 
     private ExecutorService newExecutor() {
@@ -107,7 +107,12 @@ class HelloRoutesTest {
         HelloService service = new HelloService(CacheProvider.create(10));
 
         HelloRoutes routes = assertDoesNotThrow(
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), service, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                service,
+                registry
+            ));
         assertNotNull(routes);
     }
 
@@ -116,7 +121,12 @@ class HelloRoutesTest {
         HelloService service = new HelloService(CacheProvider.create(10));
 
         HelloRoutes routes = assertDoesNotThrow(
-            () -> new HelloRoutes(config(ThreadMode.VIRTUAL, HandlerExecutionMode.DIRECT), newExecutor(), service, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.VIRTUAL, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                service,
+                registry
+            ));
         assertNotNull(routes);
     }
 
@@ -133,13 +143,23 @@ class HelloRoutesTest {
         HelloService service = new HelloService(CacheProvider.create(10));
 
         assertThrows(NullPointerException.class,
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), null, service, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                null,
+                service,
+                registry
+            ));
     }
 
     @Test
     void rejectsNullHelloService() {
         assertThrows(NullPointerException.class,
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), null, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                null,
+                registry
+            ));
     }
 
     @Test
@@ -147,14 +167,24 @@ class HelloRoutesTest {
         HelloService service = new HelloService(CacheProvider.create(10));
 
         assertThrows(NullPointerException.class,
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), service, null));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                service,
+                null
+            ));
     }
 
     @Test
     void counterRegisteredInPlatformMode() {
         HelloService service = new HelloService(CacheProvider.create(10));
 
-        new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), service, registry);
+        new HelloRoutes(
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+            newExecutor(),
+            service,
+            registry
+        );
 
         assertNotNull(registry.find("hello.request.count")
             .tag("endpoint", "/hello/platform")
@@ -166,7 +196,12 @@ class HelloRoutesTest {
         MeterRegistry reg = new SimpleMeterRegistry();
         HelloService service = new HelloService(CacheProvider.create(10));
 
-        new HelloRoutes(config(ThreadMode.VIRTUAL, HandlerExecutionMode.DIRECT), newExecutor(), service, reg);
+        new HelloRoutes(
+            config(ServiceConfig.ThreadMode.VIRTUAL, ServiceConfig.HandlerExecutionMode.DIRECT),
+            newExecutor(),
+            service,
+            reg
+        );
 
         assertNotNull(reg.find("hello.request.count")
             .tag("endpoint", "/hello/virtual")
@@ -180,7 +215,12 @@ class HelloRoutesTest {
         MeterRegistry reg = new SimpleMeterRegistry();
         HelloService service = new HelloService(CacheProvider.create(10));
 
-        new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), service, reg);
+        new HelloRoutes(
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+            newExecutor(),
+            service,
+            reg
+        );
 
         Counter counter = reg.find("hello.request.count")
             .tag("endpoint", "/hello/platform")
@@ -194,7 +234,7 @@ class HelloRoutesTest {
     @Test
     void readyEndpointReturnsUp() throws Exception {
         int sparkPort = startRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -210,7 +250,7 @@ class HelloRoutesTest {
     void platformEndpointReturnsResponseAndIncrementsCounter() throws Exception {
         MeterRegistry meterRegistry = new SimpleMeterRegistry();
         int sparkPort = startRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             meterRegistry
@@ -233,7 +273,7 @@ class HelloRoutesTest {
     void virtualEndpointReturnsResponseAndIncrementsCounter() throws Exception {
         MeterRegistry meterRegistry = new SimpleMeterRegistry();
         int sparkPort = startRoutes(
-            config(ThreadMode.VIRTUAL, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.VIRTUAL, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             meterRegistry
@@ -255,7 +295,7 @@ class HelloRoutesTest {
     @Test
     void inactiveEndpointReturnsNotFound() throws Exception {
         int sparkPort = startRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -269,7 +309,7 @@ class HelloRoutesTest {
     @Test
     void platformOffloadEndpointUsesExecutor() throws Exception {
         int sparkPort = startRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.OFFLOAD),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.OFFLOAD),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -284,7 +324,11 @@ class HelloRoutesTest {
     @Test
     void virtualOffloadEndpointUsesExecutorWhenConfigured() throws Exception {
         int sparkPort = startRoutes(
-            config(ThreadMode.VIRTUAL, HandlerExecutionMode.DIRECT, VirtualExecutionMode.OFFLOAD),
+            config(
+                ServiceConfig.ThreadMode.VIRTUAL,
+                ServiceConfig.HandlerExecutionMode.DIRECT,
+                ServiceConfig.VirtualExecutionMode.OFFLOAD
+            ),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -316,7 +360,7 @@ class HelloRoutesTest {
     @Test
     void submitAndJoinUnwrapsExceptionCause() {
         HelloRoutes routes = new HelloRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.OFFLOAD),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.OFFLOAD),
             new FailingExecutorService(new InterruptedException("boom")),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -333,7 +377,7 @@ class HelloRoutesTest {
     @Test
     void submitAndJoinRethrowsExecutionExceptionWhenCauseIsNotException() {
         HelloRoutes routes = new HelloRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.OFFLOAD),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.OFFLOAD),
             new FailingExecutorService(new AssertionError("boom")),
             new HelloService(CacheProvider.create(10)),
             registry

@@ -69,6 +69,34 @@ class InMemoryJobStoreTest {
   }
 
   @Test
+  void testResumesAfterAnEventWithoutRepeatingOrLosingAny() {
+    InMemoryJobStore store = new InMemoryJobStore();
+    UUID id = store.create(100, null);
+    for (int i = 0; i < 130; i++) {
+      store.emit(id, JobEvent.log("stdout", "line-" + i));
+    }
+    // Two events came before the first line, so line-N has sequence N + 3.
+    AssertSubscriber<JobEvent> resumed =
+        store.events(id, 130).subscribe().withSubscriber(AssertSubscriber.create(512));
+    AssertSubscriber<JobEvent> tooOld =
+        store.events(id, 1).subscribe().withSubscriber(AssertSubscriber.create(512));
+    store.emit(id, JobEvent.log("stdout", "live"));
+
+    assertEquals(
+        List.of("line-128", "line-129", "live"),
+        resumed.getItems().stream().map(JobEvent::message).toList(),
+        "only newer events should be replayed, followed by live ones");
+    assertEquals(
+        List.of(131L, 132L, 133L),
+        resumed.getItems().stream().map(JobEvent::sequence).toList(),
+        "numbering should continue after old events leave the buffer");
+    assertEquals(
+        "line-30",
+        tooOld.getItems().getFirst().message(),
+        "resuming before the buffer should start at the oldest retained event");
+  }
+
+  @Test
   void testKeepsMinimumAndRequestedReplayBounds() {
     assertReplayBound(1, 100);
     assertReplayBound(120, 120);
@@ -137,7 +165,7 @@ class InMemoryJobStoreTest {
       Future<?> subscription =
           executor.submit(() ->
               store
-                  .events(id)
+                  .events(id, 0)
                   .onItem()
                   .invoke(event -> {
                     if ("QUEUED".equals(event.message())) {
@@ -198,7 +226,7 @@ class InMemoryJobStoreTest {
   }
 
   private static AssertSubscriber<JobEvent> subscribe(InMemoryJobStore store, UUID id) {
-    return store.events(id).subscribe().withSubscriber(AssertSubscriber.create(512));
+    return store.events(id, 0).subscribe().withSubscriber(AssertSubscriber.create(512));
   }
 
   private static void assertReplayBound(int requested, int expected) {
@@ -209,7 +237,7 @@ class InMemoryJobStoreTest {
     }
     List<JobEvent> replay =
         store
-            .events(id)
+            .events(id, 0)
             .select()
             .first(expected)
             .collect()

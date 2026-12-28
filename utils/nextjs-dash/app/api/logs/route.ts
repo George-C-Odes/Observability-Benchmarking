@@ -1,31 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerLogBuffer } from '@/lib/logBuffer';
-
-interface LogEntryResponse {
-  ts: number;
-  level: 'debug' | 'info' | 'warn' | 'error';
-  source: 'server' | 'client';
-  message: string;
-  meta?: unknown;
-}
+import { getServerLogBuffer, readLastSeq } from '@/lib/logBuffer';
+import { withApiRoute } from '@/lib/routeWrapper';
 
 /**
- * GET /api/logs?sinceTs=...
- * Returns buffered Next.js server logs.
+ * GET /api/logs?lastEventId=...
+ * Returns buffered Next.js server logs, or only those after the given entry.
  */
 export function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const sinceTsRaw = searchParams.get('sinceTs');
-  const sinceTs = sinceTsRaw ? Number(sinceTsRaw) : undefined;
-
-  const entries = getServerLogBuffer().snapshot({
-    sinceTs: Number.isFinite(sinceTs) ? sinceTs : undefined,
-  });
-
-  return NextResponse.json({ entries: entries as LogEntryResponse[] });
+  const entries = getServerLogBuffer().snapshot({ afterSeq: readLastSeq(request) });
+  return NextResponse.json({ entries });
 }
 
-export function DELETE() {
+export const DELETE = withApiRoute({ name: 'LOGS_API' }, function DELETE() {
   getServerLogBuffer().clear();
   return NextResponse.json({ ok: true });
-}
+});

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerLogBuffer } from '@/lib/logBuffer';
+import { getServerLogBuffer, readLastSeq } from '@/lib/logBuffer';
 
 export const runtime = 'nodejs';
 
@@ -7,28 +7,28 @@ export const runtime = 'nodejs';
  * GET /api/logs/stream
  * Server-Sent Events stream of buffered Next.js server logs.
  *
- * Client can pass `sinceTs` to replay recent items.
+ * Each event carries the entry's number as its ID. A client resumes after the last one it
+ * got by passing it as `lastEventId` or in the `Last-Event-ID` header.
  */
 export function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const sinceTsRaw = searchParams.get('sinceTs');
-  const sinceTs = sinceTsRaw ? Number(sinceTsRaw) : undefined;
+  const afterSeq = readLastSeq(request);
 
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const send = (payload: unknown) => {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+      let lastSeq = afterSeq;
+      const sendNew = () => {
+        for (const entry of getServerLogBuffer().snapshot({ afterSeq: lastSeq })) {
+          controller.enqueue(
+            encoder.encode(`id: ${entry.seq}\ndata: ${JSON.stringify(entry)}\n\n`),
+          );
+          lastSeq = entry.seq;
+        }
       };
 
       // Initial replay
-      const initial = getServerLogBuffer().snapshot({
-        sinceTs: Number.isFinite(sinceTs) ? sinceTs : undefined,
-      });
-      for (const entry of initial) {
-        send(entry);
-      }
+      sendNew();
 
       // Keep-alive ping (proxies/load balancers)
       const keepAlive = setInterval(() => {
@@ -36,20 +36,7 @@ export function GET(request: NextRequest) {
       }, 15000);
 
       // Poll-based follow (simple, reliable in Next.js)
-      let lastTs = initial.length
-        ? initial[initial.length - 1].ts
-        : Number.isFinite(sinceTs)
-          ? (sinceTs as number)
-          : 0;
-      const follow = setInterval(() => {
-        const newer = getServerLogBuffer().snapshot({ sinceTs: lastTs });
-        if (newer.length) {
-          lastTs = newer[newer.length - 1].ts;
-          for (const entry of newer) {
-            send(entry);
-          }
-        }
-      }, 1000);
+      const follow = setInterval(sendNew, 1000);
 
       const onAbort = () => {
         clearInterval(keepAlive);

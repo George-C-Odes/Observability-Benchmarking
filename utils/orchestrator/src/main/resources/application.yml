@@ -148,6 +148,10 @@ quarkus:
     disabled: true
   http:
     host: 0.0.0.0
+    # Blocks DNS rebinding: a hostile domain that resolves to 127.0.0.1 could read /v1/env.
+    # The last entry is the Compose service name used by the dashboard.
+    host-validation:
+      allowed-hosts: 'localhost,127.0.0.1,[::1],orchestrator'
     limits:
       max-body-size: 10M
     port: 3002

@@ -1,7 +1,7 @@
 import type { JobStatus } from './model';
-import { normalizeJobId, isTerminalStatus, computeRestoredLogs } from './model';
+import { normalizeEventId, normalizeJobId, isTerminalStatus, computeRestoredLogs } from './model';
 
-type PersistedJobState = {
+export type PersistedJobState = {
   jobId: string;
   runId: string | null;
   lastCommand: string | null;
@@ -10,6 +10,8 @@ type PersistedJobState = {
   lastJobStatus: JobStatus | null;
   /** Tail of the execution log so refresh can resume without losing progress. */
   eventLogsTail: string[];
+  /** The newest event included in `eventLogsTail`; the stream resumes after it. */
+  lastEventId: string | null;
 };
 
 export type RestoredJobState = {
@@ -20,6 +22,7 @@ export type RestoredJobState = {
   reconnectCount: number;
   lastJobStatus: JobStatus | null;
   eventLogs: string[];
+  lastEventId: string | null;
   shouldReconnect: boolean;
 };
 
@@ -77,6 +80,7 @@ export function getRestoredJobState(maxExecutionLogLines: number): RestoredJobSt
     reconnectCount: persisted.reconnectCount || 0,
     lastJobStatus,
     eventLogs,
+    lastEventId: normalizeEventId(persisted.lastEventId),
     shouldReconnect,
   };
 }

@@ -1,8 +1,6 @@
 package io.github.georgecodes.benchmarking.orchestrator.resource;
 
 import io.github.georgecodes.benchmarking.orchestrator.application.BenchmarkTargetsService;
-import io.github.georgecodes.benchmarking.orchestrator.application.BenchmarkTargetsService.BenchmarkTargetsContent;
-import io.github.georgecodes.benchmarking.orchestrator.application.BenchmarkTargetsService.BenchmarkTargetsUpdate;
 import io.github.georgecodes.benchmarking.orchestrator.security.RequireOrchestratorAuth;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
@@ -42,7 +40,7 @@ public class BenchmarkTargetsResource {
    */
   @GET
   @Operation(summary = "Retrieve benchmark target URLs")
-  public BenchmarkTargetsContent getTargets() {
+  public BenchmarkTargetsService.BenchmarkTargetsContent getTargets() {
     return benchmarkTargetsService.readTargets();
   }
 
@@ -50,13 +48,15 @@ public class BenchmarkTargetsResource {
    * Request body for updating benchmark targets.
    *
    * @param urls the new list of benchmark target URLs
+   * @param version the version from the last read; omit it to overwrite any changes made since
    */
-  public record BenchmarkTargetsUpdateRequest(List<String> urls) {
+  public record BenchmarkTargetsUpdateRequest(List<String> urls, String version) {
 
     /**
      * Creates an update request with an immutable copy of the provided URL list.
      *
      * @param urls the new list of benchmark target URLs
+     * @param version the version from the last read
      */
     public BenchmarkTargetsUpdateRequest {
       if (urls != null) {
@@ -81,10 +81,11 @@ public class BenchmarkTargetsResource {
           @Content(
               mediaType = "application/json",
               schema = @Schema(implementation = BenchmarkTargetsUpdateRequest.class)))
-  public BenchmarkTargetsUpdate updateTargets(BenchmarkTargetsUpdateRequest request) {
+  public BenchmarkTargetsService.BenchmarkTargetsUpdate updateTargets(
+      BenchmarkTargetsUpdateRequest request) {
     if (request == null || request.urls() == null) {
       throw new BadRequestException("urls list is required");
     }
-    return benchmarkTargetsService.updateTargets(request.urls());
+    return benchmarkTargetsService.updateTargets(request.urls(), request.version());
   }
 }

@@ -20,7 +20,8 @@ async function setup() {
       .fn<ServiceHealthClient['readAll']>()
       .mockResolvedValue([health('alloy'), health('grafana')]),
     readOne: vi.fn<ServiceHealthClient['readOne']>(),
-    submitAction: vi.fn<ServiceHealthClient['submitAction']>(),
+    submitAction: vi.fn<ServiceHealthClient['submitAction']>().mockResolvedValue('job-1'),
+    readJob: vi.fn<ServiceHealthClient['readJob']>().mockResolvedValue({ status: 'SUCCEEDED' }),
   };
   const hook = renderHook(() => useServiceHealth(client));
   await act(async () => {});
@@ -127,5 +128,98 @@ describe('useServiceHealth concurrent reads', () => {
     });
     expect(result.current.refreshing.size).toBe(0);
     expect(result.current.groupedServices.observability[0].status).toBe('down');
+  });
+});
+
+describe('useServiceHealth actions', () => {
+  type Hook = Awaited<ReturnType<typeof setup>>['result'];
+  const statuses = (result: Hook) =>
+    Object.fromEntries(result.current.groupedServices.observability.map((s) => [s.name, s.status]));
+
+  it('shows the new status by itself once the action has taken effect', async () => {
+    const { result, client } = await setup();
+    const job = Promise.withResolvers<{ status: 'SUCCEEDED' }>();
+    client.readJob.mockReturnValueOnce(job.promise);
+    client.readOne.mockResolvedValue(health('grafana', 'down'));
+
+    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    expect(statuses(result)).toEqual({ alloy: 'up', grafana: 'pending' });
+
+    await act(async () => job.resolve({ status: 'SUCCEEDED' }));
+    expect(statuses(result)).toEqual({ alloy: 'up', grafana: 'down' });
+    expect(result.current.acting.size).toBe(0);
+    expect(result.current.message).toMatchObject({
+      type: 'success',
+      text: 'Finished stop for grafana. It is down.',
+    });
+  });
+
+  it('keeps the new status when an older full refresh ends after the action', async () => {
+    const { result, client } = await setup();
+    const job = Promise.withResolvers<{ status: 'SUCCEEDED' }>();
+    client.readJob.mockReturnValueOnce(job.promise);
+    client.readOne.mockResolvedValue(health('grafana', 'down'));
+    const older = Promise.withResolvers<ServiceHealth[]>();
+    client.readAll.mockReturnValueOnce(older.promise);
+
+    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    await act(async () => void result.current.fetchAllServices());
+    await act(async () => job.resolve({ status: 'SUCCEEDED' }));
+    await act(async () => older.resolve([health('alloy', 'down'), health('grafana')]));
+    expect(statuses(result)).toEqual({ alloy: 'down', grafana: 'down' });
+  });
+
+  it('keeps each service busy until its own action ends', async () => {
+    const { result, client } = await setup();
+    const alloy = Promise.withResolvers<string>();
+    client.submitAction.mockReturnValueOnce(alloy.promise).mockRejectedValueOnce(new Error('busy'));
+    client.readOne.mockResolvedValue(health('grafana'));
+
+    await act(async () => void result.current.submitDockerControl('alloy', 'restart'));
+    await act(async () => void result.current.submitDockerControl('grafana', 'restart'));
+    expect(statuses(result)).toEqual({ alloy: 'pending', grafana: 'up' });
+
+    // A full refresh reads the old state while the action is still running.
+    await act(async () => void (await result.current.fetchAllServices()));
+    expect(statuses(result)).toEqual({ alloy: 'pending', grafana: 'up' });
+    expect([...result.current.acting]).toEqual(['alloy']);
+  });
+
+  it('says why a command failed and shows the real status again', async () => {
+    const { result, client } = await setup();
+    client.readJob.mockResolvedValue({ status: 'FAILED', lastLine: 'no such service: grafana' });
+    client.readOne.mockResolvedValue(health('grafana'));
+    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    expect(result.current.message).toMatchObject({
+      type: 'error',
+      text: 'Failed to stop grafana: no such service: grafana',
+    });
+    expect(statuses(result)).toEqual({ alloy: 'up', grafana: 'up' });
+  });
+
+  it('says when a service did not come up', async () => {
+    vi.useFakeTimers();
+    const { result, client } = await setup();
+    const broken = { ...health('grafana', 'down'), error: 'connection refused' };
+    client.readOne.mockResolvedValue(broken);
+    await act(async () => {
+      void result.current.submitDockerControl('grafana', 'restart');
+      await vi.runAllTimersAsync();
+    });
+    expect(result.current.message).toMatchObject({
+      type: 'error',
+      text: 'Finished restart for grafana, but it is still down: connection refused',
+    });
+    expect(statuses(result).grafana).toBe('down');
+  });
+
+  it('stops following when unmounted', async () => {
+    vi.useFakeTimers();
+    const { result, client, unmount } = await setup();
+    client.readJob.mockResolvedValue({ status: 'RUNNING' });
+    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

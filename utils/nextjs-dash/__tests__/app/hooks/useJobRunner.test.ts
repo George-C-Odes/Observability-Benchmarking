@@ -59,6 +59,7 @@ describe('useJobRunner', () => {
       'job-injected',
       expect.any(String),
       expect.any(Number),
+      null,
     );
     expect(fetchSpy).not.toHaveBeenCalled();
     unmount();
@@ -252,6 +253,7 @@ describe('useJobRunner', () => {
       ok: false,
       job: null,
       output: 'HTTP 502 - Invalid submit response from orchestrator: expected a non-empty jobId.',
+      busy: false,
     });
     expect(result.current.lastJobStatus).toMatchObject({
       jobId: 'N/A',
@@ -281,6 +283,22 @@ describe('useJobRunner', () => {
     expect(result.current.eventLogs.join('\n')).toContain(
       '[client] Submit failed: HTTP 422 - invalid command',
     );
+  });
+
+  it('gives the reason from a JSON error response instead of its raw text', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ error: 'orchestrator_rejected', message: 'Not allowed' }, { status: 400 }),
+    );
+    const { result } = renderHook(() => useJobRunner());
+
+    await act(async () => {
+      expect(await result.current.runCommand('rm x', 'Remove')).toMatchObject({
+        reason: 'Not allowed',
+        busy: false,
+      });
+    });
+
+    expect(result.current.eventLogs).toContain('[client] Submit failed: HTTP 400 - Not allowed');
   });
 
   it('reports a busy orchestrator with retry guidance', async () => {
@@ -584,5 +602,43 @@ describe('useJobRunner', () => {
     expect(result.current.lastLabel).toBe('Completed test');
     expect(result.current.eventLogs).toEqual(['two', 'three', 'four']);
     expect(MockEventSource.instances).toHaveLength(0);
+  });
+
+  it('keeps the lines being read while the user has scrolled up, up to a limit', async () => {
+    const source = new MockEventSource('/injected');
+    const transport = {
+      submitJobCommand: vi.fn().mockResolvedValue({ success: true, jobId: 'job-1' }),
+      checkStreamMeta: vi.fn(),
+      openEventStream: () => ({ source: source as unknown as EventSource, url: '/injected' }),
+    };
+    const { result } = renderHook(() => useJobRunner(transport));
+    await act(async () => {
+      await result.current.runCommand('echo hi', 'Test');
+    });
+    let count = 0;
+    const print = (lines: number) =>
+      act(() => {
+        for (let i = 0; i < lines; i++) {
+          source.emitMessage(JSON.stringify({ type: 'log', message: `${++count}` }));
+        }
+      });
+    print(3);
+    expect(result.current.eventLogs).toEqual(['1', '2', '3']);
+
+    act(() => result.current.setLogFollowed(false));
+    print(4);
+    expect(result.current.eventLogs).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+
+    // Without a limit, a page left like this would grow for as long as the job prints.
+    print(5000);
+    expect(result.current.eventLogs).toHaveLength(5000);
+    expect(result.current.eventLogs.at(-1)).toBe('5007');
+
+    act(() => result.current.setLogFollowed(true));
+    expect(result.current.eventLogs).toEqual(['5005', '5006', '5007']);
+    print(1);
+    expect(result.current.eventLogs).toEqual(['5006', '5007', '5008']);
+    // The printed lines, plus the lines that the dashboard itself added before them.
+    expect(result.current.firstLogLineNumber).toBe(5007);
   });
 });

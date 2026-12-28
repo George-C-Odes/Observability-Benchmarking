@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@/__tests__/_helpers/mockOrchestratorConfig';
-import { setActiveRunId } from '@/lib/scriptRunnerRunState';
 
 const mod = (await import('@/app/api/orchestrator/events/route')) as unknown as {
   GET: (req: Request) => Promise<Response>;
@@ -22,22 +21,14 @@ function makeSseResponseFromChunk(chunk: Uint8Array) {
 
 describe('/api/orchestrator/events route', () => {
   afterEach(() => {
-    setActiveRunId(null);
     vi.restoreAllMocks();
   });
 
-  it('rejects missing jobs and stale runs before making an upstream request', async () => {
+  it('rejects missing jobs before making an upstream request', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const missing = await GET(new Request('http://localhost/api/orchestrator/events'));
     expect(missing.status).toBe(400);
-    await expect(missing.json()).resolves.toEqual({ error: 'jobId is required' });
-    setActiveRunId('current');
-    const stale = await GET(
-      new Request('http://localhost/api/orchestrator/events?jobId=job-1&runId=old'),
-    );
-    expect(stale.status).toBe(409);
-    expect(stale.headers.get('x-request-id')).toBeTruthy();
-    await expect(stale.json()).resolves.toMatchObject({ error: 'stale_run' });
+    await expect(missing.json()).resolves.toEqual({ error: 'A valid jobId is required' });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -83,26 +74,52 @@ describe('/api/orchestrator/events route', () => {
     expect(res.headers.get('cache-control')).toContain('no-store');
   });
 
+  it.each([
+    ['42', { 'Last-Event-ID': '42' }],
+    ['', {}],
+    ['-1', {}],
+    ['1%0d%0aX-Injected:1', {}],
+    ['9'.repeat(19), {}],
+  ])('resumes after event ID %j only when it is valid', async (lastEventId, expected) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(''));
+    await GET(
+      new Request(
+        `http://localhost/api/orchestrator/events?jobId=job-1&lastEventId=${lastEventId}`,
+        {
+          headers: { 'X-Request-Id': 'test-stream' },
+        },
+      ),
+    );
+    expect(fetchSpy).toHaveBeenCalledWith('http://orchestrator:3002/v1/jobs/job-1/events', {
+      headers: {
+        Accept: 'text/event-stream',
+        Authorization: 'Bearer x',
+        'X-Request-Id': 'test-stream',
+        ...expected,
+      },
+    });
+  });
+
   it('closes cleanly when upstream has no body', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null));
     const res = await GET(new Request('http://localhost/api/orchestrator/events?jobId=job-1'));
     await expect(res.text()).resolves.toBe(': connected jobId=job-1\n\n');
   });
 
-  it('preserves upstream failure status and details', async () => {
+  it('says that the orchestrator no longer knows the job', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response('job expired', { status: 404 }),
     );
     const res = await GET(new Request('http://localhost/api/orchestrator/events?jobId=job-1'));
     expect(res.status).toBe(404);
-    await expect(res.json()).resolves.toMatchObject({ jobId: 'job-1', details: 'job expired' });
+    await expect(res.json()).resolves.toMatchObject({ jobId: 'job-1', error: 'job_not_found' });
   });
 
   it('returns a structured error when the upstream connection fails', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('connection refused'));
     const res = await GET(new Request('http://localhost/api/orchestrator/events?jobId=job-1'));
-    expect(res.status).toBe(500);
-    await expect(res.json()).resolves.toMatchObject({ error: 'Failed to stream job events' });
+    expect(res.status).toBe(502);
+    await expect(res.json()).resolves.toMatchObject({ error: 'orchestrator_unreachable' });
   });
 
   it('closes the client stream even when upstream cancellation rejects', async () => {

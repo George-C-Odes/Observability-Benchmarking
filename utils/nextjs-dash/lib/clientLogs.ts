@@ -1,6 +1,8 @@
 import type { LogLevel } from './logBuffer';
 
 export interface ClientLogEntry {
+  /** Identifies the entry. Later entries have higher numbers. */
+  seq: number;
   ts: number;
   level: Extract<LogLevel, 'info' | 'warn' | 'error' | 'debug'>;
   message: string;
@@ -13,6 +15,7 @@ declare global {
   var __NEXTJS_DASH_CLIENT_LOGS__:
     | {
         entries: ClientLogEntry[];
+        lastSeq: number;
         subscribers: Set<Subscriber>;
         installed: boolean;
         maxEntries: number;
@@ -24,6 +27,7 @@ function getState() {
   if (!globalThis.__NEXTJS_DASH_CLIENT_LOGS__) {
     globalThis.__NEXTJS_DASH_CLIENT_LOGS__ = {
       entries: [],
+      lastSeq: 0,
       subscribers: new Set(),
       installed: false,
       maxEntries: 1000,
@@ -53,7 +57,8 @@ function append(level: ClientLogEntry['level'], args: unknown[]) {
     })
     .join(' ');
 
-  s.entries.push({ ts: Date.now(), level, message });
+  s.lastSeq += 1;
+  s.entries.push({ seq: s.lastSeq, ts: Date.now(), level, message });
   if (s.entries.length > s.maxEntries) {
     s.entries = s.entries.slice(s.entries.length - s.maxEntries);
   }

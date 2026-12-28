@@ -142,10 +142,11 @@ public class JobManager {
    * Returns a replayable event stream for a job.
    *
    * @param id the job identifier
+   * @param afterSequence replays only events newer than this one; 0 replays all of them
    * @return the event stream for the job
    */
-  public Multi<JobEvent> events(UUID id) {
-    return jobStore.events(id);
+  public Multi<JobEvent> events(UUID id, long afterSequence) {
+    return jobStore.events(id, afterSequence);
   }
 
   /**

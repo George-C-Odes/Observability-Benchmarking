@@ -20,7 +20,9 @@ public abstract class ServiceException extends RuntimeException {
     /** I/O error during file or network operations (→ 500). */
     IO_ERROR,
     /** Client-side validation error (→ 400). */
-    VALIDATION_ERROR
+    VALIDATION_ERROR,
+    /** The resource changed after the client read it (→ 409). */
+    CONFLICT
   }
 
   /** Coarse error category for this exception. */

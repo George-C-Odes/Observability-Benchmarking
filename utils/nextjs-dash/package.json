@@ -4,10 +4,10 @@
   "private": true,
   "packageManager": "npm@12.2.3",
   "scripts": {
-    "dev": "next dev -p 3001",
+    "dev": "next dev -p 3001 -H 127.0.0.1",
     "prebuild": "npm run verify",
     "build": "next build",
-    "start": "next start -p 3001 -H 0.0.0.0",
+    "start": "next start -p 3001 -H 127.0.0.1",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings .",

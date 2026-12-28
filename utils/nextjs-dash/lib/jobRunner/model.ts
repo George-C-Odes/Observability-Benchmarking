@@ -14,6 +14,10 @@ export type RunResult = {
   ok: boolean;
   job: JobStatus | null;
   output: string;
+  /** Set when the orchestrator refused the job because another one is running. */
+  busy?: boolean;
+  /** Why the job was not started, in words meant for the user. */
+  reason?: string;
 };
 
 export function normalizeJobId(jobId: unknown): string | null {
@@ -27,6 +31,11 @@ export function normalizeJobId(jobId: unknown): string | null {
     return null;
   const trimmed = jobId.trim();
   return /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(trimmed) ? trimmed : null;
+}
+
+/** Accepts only the numeric event IDs that the orchestrator issues, as used to resume a stream. */
+export function normalizeEventId(eventId: unknown): string | null {
+  return typeof eventId === 'string' && /^\d{1,18}$/.test(eventId) ? eventId : null;
 }
 
 export function normalizeString(v: unknown): string | null {

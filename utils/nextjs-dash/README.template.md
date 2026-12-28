@@ -45,7 +45,7 @@ Common workflows:
 
 1. **Edit environment configuration**
    - Update values in `compose/.env` (for example: load generator targets, rates, enabled services).
-   - Save changes; the orchestrator persists the file (with a backup).
+   - Save changes; the orchestrator persists the file (with a backup). If the file was changed elsewhere after it was loaded, nothing is saved and you are asked to reload. The same applies to the benchmark targets.
 
 2. **Configure benchmark targets**
    - Select which service endpoints to include in the benchmark run via a chip-based multiselect UI.
@@ -122,6 +122,7 @@ Some environments terminate long-lived HTTP connections.
 - UI components live under `app/components/*`.
   - Domain sub-directories group related pieces (e.g. `service-health/`, `scripts/`, `ui/`).
   - Tab content components are lazy-loaded (`React.lazy`) and mounted on first visit to keep initial load fast.
+  - A tab that crashes, or whose code fails to download, shows the error and a **Try again** button; the other tabs keep working. Errors outside the tabs are caught by `app/error.tsx` and `app/global-error.tsx`.
 - Reusable hooks live under `app/hooks/*`.
   - Runtime-config hooks are created via a generic factory (`useRuntimeConfig.ts`) to avoid boilerplate duplication.
 - Next.js should remain a _presentation layer_.
@@ -152,7 +153,7 @@ Some environments terminate long-lived HTTP connections.
 - **Generic runtime-config hook factory** (`app/hooks/useRuntimeConfig.ts`): all four config-fetching hooks now use a shared `createRuntimeConfigHook<T>()` factory, removing ~120 lines of duplicated fetch/parse/error/loading boilerplate (DRY / Open-Closed Principle).
 - **Extracted `ServiceHealth` sub-components**: `ActionRow`, `DataRow`, and `ServiceGroup` moved into `app/components/service-health/` as standalone `React.memo`-wrapped components, reducing `ServiceHealth.tsx` by ~300 lines and eliminating per-render re-creation of inline component definitions.
 - **Memoized presentational components**: `ScriptCard`, `ScriptSection`, `ResourceCard`, and `Section` wrapped with `React.memo`; callback functions in `ScriptRunner` stabilized with `useCallback`.
-- **Benchmark targets management**: chip-based multiselect UI (`BenchmarkTargets.tsx`) with quick-filter buttons organized into four labeled rows — **Language** (All, None, Java, Go, Python), **Framework** (Spring, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Django), **Runtime** (JVM, Native, CPython), **Endpoint** (Platform, Virtual, Reactive) — for selecting which service endpoints to include in benchmark runs. Java framework groups display JVM / Native subgroup headings when applicable. Filter and chip colors use exact badge hex values from the main README. Changes persist to `config/benchmark-targets.txt` via the orchestrator API.
+- **Benchmark targets management**: chip-based multiselect UI (`BenchmarkTargets.tsx`) with quick-filter buttons organized into four labeled rows — **Language** (All, None, Java, Go, Python), **Framework** (Spring, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Django), **Runtime** (JVM, Native, CPython), **Endpoint** (Platform, Virtual, Reactive) — for selecting which service endpoints to include in benchmark runs. Java framework groups display JVM / Native subgroup headings when applicable. Filter and chip colors use exact badge hex values from the main README. Changes persist to `config/benchmark-targets.txt` via the orchestrator API. URLs added to that file by hand appear in a **Custom** group and are kept on save; All and None include them, the other filters do not.
 
 ## Features
 
@@ -204,6 +205,35 @@ Orchestrator (Quarkus) endpoints used by the router:
 - Benchmark targets: `GET/POST /v1/benchmark-targets` (POST requires Authorization)
 - Aggregated service health: `GET /v1/health`
 
+### Orchestrator errors
+
+When a call to the orchestrator fails, the response body is `{ "error": <code>, "message": <reason> }`:
+
+| Status | `error`                    | Meaning                                                                  |
+| ------ | -------------------------- | ------------------------------------------------------------------------ |
+| 4xx    | `orchestrator_rejected`    | The orchestrator refused the request. The status and reason are its own. |
+| 404    | `job_not_found`            | Job routes only: it does not know the job, for example after a restart.  |
+| 409    | `stale_run`                | Job routes only: the job belongs to another run.                         |
+| 503    | `orchestrator_busy`        | Another job is running.                                                  |
+| 502    | `orchestrator_auth_failed` | It refused the dashboard's key. Check `ORCH_API_KEY`.                    |
+| 502    | `orchestrator_unreachable` | It could not be reached, or its answer was unreadable.                   |
+| 502    | `orchestrator_failed`      | It failed while handling the request.                                    |
+| 504    | `orchestrator_timeout`     | It did not answer in time. The request may still have been carried out.  |
+
+`GET /api/orchestrator/events/meta` reports every failure except `job_not_found` and `stale_run` as `502` `orchestrator_unavailable`.
+
+### Access and cross-origin requests
+
+The dashboard has no login and adds the orchestrator key to the requests it forwards, so:
+
+- Compose publishes it on `127.0.0.1` only, and `npm run dev` and `npm start` listen there too. To use it from another machine, prefer an SSH tunnel (`ssh -L 3001:127.0.0.1:3001 <host>`) over publishing the port.
+- Every request must address it as `localhost`, `127.0.0.1`, `[::1]` or `nextjs-dash` (the Compose service name), or it gets `400`. This blocks DNS rebinding.
+- State-changing routes accept requests from the dashboard's own origin only. Browser requests from any other origin get `403`, including other ports on localhost.
+- `POST` requests must send `Content-Type: application/json`, or they get `415`. Command-line clients work as long as they set it.
+- Other pages cannot embed the dashboard in a frame.
+
+The checks live in `lib/requestGuard.ts`. `proxy.ts` applies the host check to every request. `withApiRoute` applies the origin and content-type checks, so every state-changing route must use that wrapper.
+
 ## Runtime configuration (env-driven)
 
 Some UI behaviors are configured at runtime via Next.js API routes (so changing docker-compose env vars and recreating the container is enough; no rebuild needed).
@@ -215,7 +245,7 @@ Runtime config endpoint: `GET /api/script-runner/config`
 Environment variables (passed into the `nextjs-dash` container):
 
 - `SCRIPT_RUNNER_EVENT_STREAM_TIMEOUT_MS` (default: `1800000` = 30 minutes)
-- `SCRIPT_RUNNER_EXEC_LOG_MAX_LINES` (default: `500`)
+- `SCRIPT_RUNNER_EXEC_LOG_MAX_LINES` (default: `500`; up to 5000 lines are kept while you are scrolled up in the log)
 
 ### Logging
 
@@ -332,7 +362,7 @@ docker buildx build --load -t {{NEXTJS_DASH_IMAGE}} -f utils/nextjs-dash/Dockerf
 macOS/Linux (bash):
 
 ```bash
-docker run -p 3001:3001 \
+docker run -p 127.0.0.1:3001:3001 \
   -v $(pwd)/../compose/.env:/app/compose/.env \
   -v $(pwd)/../.run:/app/.run \
   {{NEXTJS_DASH_IMAGE}}
@@ -341,7 +371,7 @@ docker run -p 3001:3001 \
 Windows (PowerShell):
 
 ```powershell
-docker run -p 3001:3001 `
+docker run -p 127.0.0.1:3001:3001 `
   -v "${PWD}\..\compose\.env:/app/compose/.env" `
   -v "${PWD}\..\.run:/app/.run" `
   {{NEXTJS_DASH_IMAGE}}
