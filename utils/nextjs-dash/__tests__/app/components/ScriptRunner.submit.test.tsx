@@ -51,6 +51,8 @@ describe('while a script is being submitted', () => {
     fireEvent.click(button('Execute A'));
     expect(button('Execute B')).toHaveAttribute('aria-disabled', 'true');
     expect(button('Execute B')).toHaveAttribute('title', 'Another script is being started.');
+    // The reason is about the others, not about the script that is starting.
+    expect(button('Executing... A')).not.toHaveAccessibleDescription();
     fireEvent.click(button('Execute B'));
     fireEvent.click(button('Executing... A'));
     // A reset would drop the job that is about to start.
@@ -78,6 +80,7 @@ it('moves the focus out of the custom command box before it closes', async () =>
   button('Execute').focus();
   fireEvent.click(button('Execute'));
   expect(button('Execute')).toHaveFocus();
+  expect(button('Execute')).not.toHaveAccessibleDescription();
   await answer(Response.json({ jobId: 'job-c' }));
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(toggle).toHaveFocus();

@@ -77,7 +77,7 @@ export const ScriptCard = React.memo(function ScriptCard({
         />
       </CardContent>
       <CardActions>
-        <Tooltip title={executeDisabledReason ?? ''} describeChild arrow>
+        <Tooltip title={executing ? '' : (executeDisabledReason ?? '')} describeChild arrow>
           <BusyButton
             size="small"
             variant="contained"

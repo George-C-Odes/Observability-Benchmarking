@@ -102,6 +102,7 @@ export default function ScriptRunner() {
   // From the click until the orchestrator answers. A second submit in between would replace the
   // first one here, and its job would run without being shown.
   const submitting = executing || executingName !== null;
+  const startingFreeText = executingName === FREE_TEXT_NAME;
   const jobRunning = Boolean(currentJobId) && isRunning;
   const executeBlocked = submitting || jobRunning;
   const executeBlockedReason = submitting
@@ -383,11 +384,11 @@ export default function ScriptRunner() {
               sx={{ mb: 2 }}
             />
             <Box sx={{ display: 'flex', gap: 2 }}>
-              <Tooltip title={executeDisabledReason} describeChild arrow>
+              <Tooltip title={startingFreeText ? '' : executeDisabledReason} describeChild arrow>
                 <BusyButton
                   variant="contained"
                   startIcon={<PlayArrowIcon />}
-                  busy={executingName === FREE_TEXT_NAME}
+                  busy={startingFreeText}
                   blocked={executeDisabled || !freeTextCommand.trim()}
                   onClick={() => void executeFreeText()}
                 >
