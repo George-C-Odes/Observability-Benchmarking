@@ -62,7 +62,12 @@ export function ConfirmActionDialog({
         <Button ref={focusOnMount} onClick={onCancel}>
           Cancel
         </Button>
-        <Button color="error" variant="contained" onClick={() => onConfirm(request)}>
+        <Button
+          color="error"
+          variant="contained"
+          // The buttons can still be clicked while the closed dialog fades out.
+          onClick={open ? () => onConfirm(request) : undefined}
+        >
           {verb}
         </Button>
       </DialogActions>

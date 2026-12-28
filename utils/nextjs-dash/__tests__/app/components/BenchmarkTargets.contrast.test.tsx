@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Paper } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
 import { afterEach, expect, it, vi } from 'vitest';
 import BenchmarkTargets from '@/app/components/BenchmarkTargets';
@@ -40,25 +41,26 @@ const CHIPS = [
 ];
 
 it.each([
-  ['dark', 'None', [19, 47, 76]],
-  ['dark', 'All', [19, 47, 76]],
-  ['light', 'None', [245, 245, 245]],
-  ['light', 'All', [245, 245, 245]],
-] as [string, string, Rgb][])(
-  'keeps the chips readable on the %s theme with "%s" selected',
-  async (theme, filter, paper) => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ urls: [] }));
-    render(
-      <ThemeProvider theme={createCustomTheme(theme)}>
+  ['dark', 'None'],
+  ['dark', 'All'],
+  ['light', 'None'],
+  ['light', 'All'],
+])('keeps the chips readable on the %s theme with "%s" selected', async (theme, filter) => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ urls: [] }));
+  render(
+    <ThemeProvider theme={createCustomTheme(theme)}>
+      <Paper>
         <BenchmarkTargets />
-      </ThemeProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: filter }));
-    for (const name of CHIPS) {
-      const style = getComputedStyle(screen.getByRole('button', { name }));
-      const background = toRgb(style.backgroundColor, paper);
-      const ratio = contrast(toRgb(style.color, background), background);
-      expect(ratio, `${name}: ${style.color} on ${background.join()}`).toBeGreaterThanOrEqual(4.5);
-    }
-  },
-);
+      </Paper>
+    </ThemeProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: filter }));
+  for (const name of CHIPS) {
+    const chip = screen.getByRole('button', { name });
+    const paper = getComputedStyle(chip.closest('.MuiPaper-root')!).backgroundColor;
+    const style = getComputedStyle(chip);
+    const background = toRgb(style.backgroundColor, toRgb(paper, [0, 0, 0]));
+    const ratio = contrast(toRgb(style.color, background), background);
+    expect(ratio, `${name}: ${style.color} on ${background.join()}`).toBeGreaterThanOrEqual(4.5);
+  }
+});

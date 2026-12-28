@@ -255,6 +255,22 @@ describe('ServiceHealth', () => {
     expect(screen.getByRole('article', { name: 'grafana' })).toHaveFocus();
   });
 
+  it.each([
+    ['Cancel', 0],
+    ['Delete', 1],
+  ])('ignores Delete while the dialog closes after %s', async (first, sent) => {
+    mockHealthResponse([{ name: 'grafana', status: 'up' }]);
+    await renderServiceHealth();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete grafana' }));
+    const dialog = within(screen.getByRole('alertdialog'));
+    const confirm = dialog.getByRole('button', { name: 'Delete' });
+    fireEvent.click(dialog.getByRole('button', { name: first }));
+    expect(confirm).toBeInTheDocument();
+    fireEvent.click(confirm);
+    expect(postedActions()).toHaveLength(sent);
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+  });
+
   it('runs actions that can be undone without asking', async () => {
     mockHealthResponse([{ name: 'grafana', status: 'up' }]);
     await renderServiceHealth();
