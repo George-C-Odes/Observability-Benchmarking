@@ -35,7 +35,11 @@ describe('/api/docker/control', () => {
 
   it('returns 500 for malformed JSON without submitting', async () => {
     const res = await POST(
-      new Request('http://localhost/api/docker/control', { method: 'POST', body: '{' }) as never,
+      new Request('http://localhost/api/docker/control', {
+        method: 'POST',
+        body: '{',
+        headers: { 'Content-Type': 'application/json' },
+      }) as never,
     );
     expect(res.status).toBe(500);
     expect(submitCommand).not.toHaveBeenCalled();

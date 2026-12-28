@@ -24,6 +24,7 @@ vi.mock('@/lib/loggingTypes', () => ({
 }));
 
 vi.mock('@/lib/apiResponses', () => ({
+  errorJson: vi.fn((status: number, body: object) => ({ status, body })),
   errorFromUnknown: vi.fn((status: number, _error: unknown, fallbackMessage: string) => ({
     __mocked: true,
     status,
@@ -44,8 +45,9 @@ import type { NextRequest } from 'next/server';
 function fakeRequest(
   method = 'GET',
   pathname = '/api/test',
-  headers: Record<string, string> = {},
+  extraHeaders: Record<string, string> = {},
 ): NextRequest {
+  const headers: Record<string, string> = { 'content-type': 'application/json', ...extraHeaders };
   const url = new URL(pathname, 'http://localhost:3001');
   return {
     method,
@@ -158,6 +160,26 @@ describe('withApiRoute', () => {
       expect(mockLogger.debug).toHaveBeenCalledTimes(2);
       expect(mockLogger.info).not.toHaveBeenCalled();
     }
+  });
+
+  it('refuses a cross-site write before the handler runs and logs why', async () => {
+    const mockLogger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    vi.mocked(createScopedServerLogger).mockReturnValue(
+      mockLogger as unknown as ReturnType<typeof createScopedServerLogger>,
+    );
+    const handler = vi.fn();
+    const wrapped = withApiRoute({ name: 'TEST_API' }, handler);
+
+    const result = await wrapped(
+      fakeRequest('POST', '/api/test', { 'sec-fetch-site': 'cross-site' }),
+    );
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: 403, body: { error: 'cross_origin_request' } });
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'POST /api/test rejected',
+      expect.objectContaining({ reason: 'cross_origin_request' }),
+    );
   });
 
   it('catches handler errors and returns an error response', async () => {

@@ -19,6 +19,7 @@ describe('/api/benchmark-targets route', () => {
         new NextRequest('http://localhost/api/benchmark-targets', {
           method: 'POST',
           body: JSON.stringify({ urls }),
+          headers: { 'Content-Type': 'application/json' },
         }),
       );
       expect(res.status).toBe(400);
@@ -44,14 +45,6 @@ describe('/api/benchmark-targets route', () => {
     expect(body.urls).toEqual(mockUrls);
   });
 
-  it('GET returns 500 when orchestrator fails', async () => {
-    vi.mocked(orch.getBenchmarkTargets).mockRejectedValue(new Error('connection refused'));
-
-    const req = new NextRequest('http://localhost/api/benchmark-targets', { method: 'GET' });
-    const res = await GET(req);
-    expect(res.status).toBe(500);
-  });
-
   it('POST returns 400 when urls is not an array', async () => {
     const req = new NextRequest('http://localhost/api/benchmark-targets', {
       method: 'POST',
@@ -75,7 +68,7 @@ describe('/api/benchmark-targets route', () => {
   });
 
   it('POST updates benchmark targets', async () => {
-    vi.mocked(orch.updateBenchmarkTargets).mockResolvedValue(undefined);
+    vi.mocked(orch.updateBenchmarkTargets).mockResolvedValue({ version: 'v2' });
 
     const urls = ['http://quarkus-jvm:8080/hello/platform'];
     const req = new NextRequest('http://localhost/api/benchmark-targets', {
@@ -86,6 +79,31 @@ describe('/api/benchmark-targets route', () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-    expect(orch.updateBenchmarkTargets).toHaveBeenCalledWith(urls);
+    expect(orch.updateBenchmarkTargets).toHaveBeenCalledWith(urls, undefined);
+  });
+
+  it('POST passes the version on, and returns the new one', async () => {
+    vi.mocked(orch.updateBenchmarkTargets).mockResolvedValue({ version: 'v2' });
+    const res = await POST(
+      new NextRequest('http://localhost/api/benchmark-targets', {
+        method: 'POST',
+        body: JSON.stringify({ urls: ['http://go:8080/x'], version: 'v1' }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    expect(orch.updateBenchmarkTargets).toHaveBeenCalledWith(['http://go:8080/x'], 'v1');
+    expect(await res.json()).toEqual({ success: true, version: 'v2' });
+  });
+
+  it('POST refuses an unusable version instead of saving without the check', async () => {
+    const res = await POST(
+      new NextRequest('http://localhost/api/benchmark-targets', {
+        method: 'POST',
+        body: JSON.stringify({ urls: ['http://go:8080/x'], version: 1 }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(orch.updateBenchmarkTargets).not.toHaveBeenCalled();
   });
 });

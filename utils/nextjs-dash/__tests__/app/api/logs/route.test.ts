@@ -31,35 +31,25 @@ describe('/api/logs route', () => {
     expect(json.entries[1].message).toBe('two');
   });
 
-  it('GET filters entries by sinceTs query param', async () => {
+  it.each([
+    ['only the entries after lastEventId', (seq: number) => `${seq}`, ['two']],
+    ['everything for an invalid lastEventId', () => 'nope', ['one', 'two']],
+  ])('GET returns %s', async (_case, id, expected) => {
     const buffer = getServerLogBuffer();
-    buffer.add({ ts: 100, level: 'info', source: 'server', message: 'old' });
-    buffer.add({ ts: 200, level: 'info', source: 'server', message: 'new' });
+    buffer.add({ ts: 100, level: 'info', source: 'server', message: 'one' });
+    buffer.add({ ts: 100, level: 'info', source: 'server', message: 'two' });
+    const lastEventId = id(buffer.snapshot()[0].seq);
 
-    const req = new NextRequest('http://localhost/api/logs?sinceTs=100', { method: 'GET' });
-    const res = await GET(req);
-    expect(res.status).toBe(200);
+    const res = GET(new NextRequest(`http://localhost/api/logs?lastEventId=${lastEventId}`));
     const json = (await res.json()) as { entries: { message: string }[] };
-    expect(json.entries).toHaveLength(1);
-    expect(json.entries[0].message).toBe('new');
-  });
-
-  it('GET ignores invalid sinceTs gracefully', async () => {
-    const buffer = getServerLogBuffer();
-    buffer.add({ ts: 100, level: 'info', source: 'server', message: 'msg' });
-
-    const req = new NextRequest('http://localhost/api/logs?sinceTs=notanumber', { method: 'GET' });
-    const res = await GET(req);
-    expect(res.status).toBe(200);
-    const json = (await res.json()) as { entries: { message: string }[] };
-    expect(json.entries).toHaveLength(1);
+    expect(json.entries.map((e) => e.message)).toEqual(expected);
   });
 
   it('DELETE clears the buffer', async () => {
     const buffer = getServerLogBuffer();
     buffer.add({ ts: 100, level: 'info', source: 'server', message: 'msg' });
 
-    const res = await DELETE();
+    const res = await DELETE(new NextRequest('http://localhost/api/logs', { method: 'DELETE' }));
     expect(res.status).toBe(200);
     const json = (await res.json()) as { ok: boolean };
     expect(json.ok).toBe(true);

@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { orchestratorConfig } from '@/lib/config';
 import { createScopedServerLogger } from '@/lib/scopedServerLogger';
 import { errorFromUnknown, errorJson } from '@/lib/apiResponses';
+import {
+  describeJobRejection,
+  describeOrchestratorFailure,
+  OrchestratorUnavailableError,
+  readOrchestratorError,
+} from '@/lib/orchestratorError';
 import { withApiRoute } from '@/lib/routeWrapper';
 import type { ApiRouteContext } from '@/lib/routeWrapper';
-import { getActiveRunId } from '@/lib/scriptRunnerRunState';
+import { normalizeEventId, normalizeJobId } from '@/lib/jobRunner/model';
 
 async function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
   try {
@@ -17,39 +23,30 @@ async function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>): Pr
 /**
  * GET /api/orchestrator/events
  * Streams job events from the orchestrator using Server-Sent Events (SSE)
- * This proxies the SSE stream from orchestrator to the browser
+ * This proxies the SSE stream from orchestrator to the browser.
+ * `lastEventId` resumes the stream after that event instead of replaying the job.
  */
 export const GET = withApiRoute(
   { name: 'ORCH_EVENTS_API' },
   async function GET(request: NextRequest, ctx: ApiRouteContext) {
     const serverLogger = createScopedServerLogger('ORCH_EVENTS_API');
     const { searchParams } = new URL(request.url);
-    const jobId = searchParams.get('jobId');
+    const jobId = normalizeJobId(searchParams.get('jobId'));
     const preflight = searchParams.get('preflight');
     const runId = searchParams.get('runId');
+    const lastEventId = normalizeEventId(searchParams.get('lastEventId'));
     const requestId = ctx.requestId;
     const correlationOptions = requestId ? { headers: { 'X-Request-Id': requestId } } : undefined;
 
     try {
       if (!jobId) {
-        return errorJson(400, { error: 'jobId is required' }, correlationOptions);
-      }
-
-      const activeRunId = getActiveRunId();
-      if (runId && activeRunId && runId !== activeRunId) {
-        serverLogger.debug('Rejecting stale SSE stream request', { jobId, runId, activeRunId });
-        return errorJson(
-          409,
-          { error: 'stale_run', message: 'This SSE stream request is for a stale run.' },
-          correlationOptions,
-        );
+        return errorJson(400, { error: 'A valid jobId is required' }, correlationOptions);
       }
 
       serverLogger.debug('SSE request received', {
         jobId,
         runId: runId ?? null,
         preflight: Boolean(preflight),
-        activeRunId: activeRunId ?? null,
       });
 
       if (preflight) {
@@ -63,33 +60,21 @@ export const GET = withApiRoute(
       }
 
       const url = `${orchestratorConfig.url}/v1/jobs/${jobId}/events${runId ? `?runId=${encodeURIComponent(runId)}` : ''}`;
+      const operation = `GET /v1/jobs/${jobId}/events`;
       const response = await fetch(url, {
         headers: {
           Accept: 'text/event-stream',
+          ...(lastEventId ? { 'Last-Event-ID': lastEventId } : {}),
           ...(requestId ? { 'X-Request-Id': requestId } : {}),
           ...(orchestratorConfig.apiKey
             ? { Authorization: `Bearer ${orchestratorConfig.apiKey}` }
             : {}),
         },
+      }).catch((error: unknown) => {
+        throw new OrchestratorUnavailableError(operation, error);
       });
 
-      if (!response.ok) {
-        const bodyText = await response.text().catch(() => '');
-        serverLogger.warn('Orchestrator SSE returned non-OK', {
-          status: response.status,
-          bodyText,
-          jobId,
-        });
-        return errorJson(
-          response.status,
-          {
-            error: `Failed to connect to orchestrator events (${response.status})`,
-            jobId,
-            details: bodyText,
-          },
-          correlationOptions,
-        );
-      }
+      if (!response.ok) throw await readOrchestratorError(operation, response);
 
       // Create a new ReadableStream that proxies the orchestrator's stream.
       // Important: handle client aborts; otherwise, the controller may be closed while we're still enqueuing.
@@ -174,6 +159,12 @@ export const GET = withApiRoute(
         },
       });
     } catch (error: unknown) {
+      const failure = describeJobRejection(error) ?? describeOrchestratorFailure(error);
+      if (failure) {
+        const { status, ...body } = failure;
+        serverLogger.warn('Orchestrator did not open the event stream', error);
+        return errorJson(status, { ...body, jobId }, correlationOptions);
+      }
       serverLogger.error('Error streaming events', error);
       return errorFromUnknown(500, error, 'Failed to stream job events');
     }

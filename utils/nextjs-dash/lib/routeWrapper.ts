@@ -5,7 +5,9 @@ import { envString } from '@/lib/env';
 import { DEFAULT_LOGGING_RUNTIME_CONFIG } from '@/lib/loggingTypes';
 
 import { getRequestId, withRequestContext } from './requestContext';
-import { errorFromUnknown } from './apiResponses';
+import { errorFromUnknown, errorJson } from './apiResponses';
+import { describeOrchestratorFailure } from './orchestratorError';
+import { checkUnsafeRequest } from './requestGuard';
 
 export type ApiRouteContext = {
   requestId: string;
@@ -24,7 +26,9 @@ type WrapOpts = {
  * Standard wrapper for Next.js route handlers:
  * - adds a per-request requestId (propagated via AsyncLocalStorage)
  * - logs start/end/error in a consistent way
- * - converts thrown errors into our standard error JSON response
+ * - refuses state-changing requests from other origins before the handler runs
+ * - translates failed orchestrator calls, so handlers need not catch them
+ * - converts other thrown errors into our standard error JSON response
  */
 function applyServerLoggingFromEnv() {
   {
@@ -77,6 +81,7 @@ export function withApiRoute<TResponse>(opts: WrapOpts, handler: Handler<TRespon
         'ENV_API',
         'APP_LOGS_CONFIG_API',
         'APP_HEALTH_API',
+        'LOGS_API',
       ]);
       const logLevel: 'debug' | 'info' = noisyPrefixes.has(opts.name) ? 'debug' : 'info';
 
@@ -84,6 +89,13 @@ export function withApiRoute<TResponse>(opts: WrapOpts, handler: Handler<TRespon
         requestId,
         ...(incomingRid ? { incomingRequestId: incomingRid } : {}),
       });
+
+      const rejection = checkUnsafeRequest(req);
+      if (rejection) {
+        const { status, ...body } = rejection;
+        serverLogger.warn(`${method} ${url} rejected`, { requestId, reason: body.error });
+        return errorJson(status, body) as unknown as TResponse;
+      }
 
       try {
         const ctx: ApiRouteContext = { requestId };
@@ -94,6 +106,14 @@ export function withApiRoute<TResponse>(opts: WrapOpts, handler: Handler<TRespon
         });
         return res;
       } catch (e) {
+        const failure = describeOrchestratorFailure(e);
+        if (failure) {
+          const { status, ...body } = failure;
+          // Rejections and "busy" are ordinary answers; the rest needs attention.
+          const level = status < 500 || status === 503 ? 'warn' : 'error';
+          serverLogger[level](`${method} ${url} failed upstream`, e);
+          return errorJson(status, body) as unknown as TResponse;
+        }
         serverLogger.error(`${method} ${url} error`, e);
         // We deliberately always return our standard error response shape here.
         return errorFromUnknown(500, e, 'Internal Server Error') as unknown as TResponse;

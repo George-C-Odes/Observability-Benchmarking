@@ -204,6 +204,35 @@ Orchestrator (Quarkus) endpoints used by the router:
 - Benchmark targets: `GET/POST /v1/benchmark-targets` (POST requires Authorization)
 - Aggregated service health: `GET /v1/health`
 
+### Orchestrator errors
+
+When a call to the orchestrator fails, the response body is `{ "error": <code>, "message": <reason> }`:
+
+| Status | `error`                    | Meaning                                                                  |
+| ------ | -------------------------- | ------------------------------------------------------------------------ |
+| 4xx    | `orchestrator_rejected`    | The orchestrator refused the request. The status and reason are its own. |
+| 404    | `job_not_found`            | Job routes only: it does not know the job, for example after a restart.  |
+| 409    | `stale_run`                | Job routes only: the job belongs to another run.                         |
+| 503    | `orchestrator_busy`        | Another job is running.                                                  |
+| 502    | `orchestrator_auth_failed` | It refused the dashboard's key. Check `ORCH_API_KEY`.                    |
+| 502    | `orchestrator_unreachable` | It could not be reached, or its answer was unreadable.                   |
+| 502    | `orchestrator_failed`      | It failed while handling the request.                                    |
+| 504    | `orchestrator_timeout`     | It did not answer in time. The request may still have been carried out.  |
+
+`GET /api/orchestrator/events/meta` reports every failure except `job_not_found` and `stale_run` as `502` `orchestrator_unavailable`.
+
+### Access and cross-origin requests
+
+The dashboard has no login and adds the orchestrator key to the requests it forwards, so:
+
+- Compose publishes it on `127.0.0.1` only, and `npm run dev` and `npm start` listen there too. To use it from another machine, prefer an SSH tunnel (`ssh -L 3001:127.0.0.1:3001 <host>`) over publishing the port.
+- Every request must address it as `localhost`, `127.0.0.1`, `[::1]` or `nextjs-dash` (the Compose service name), or it gets `400`. This blocks DNS rebinding.
+- State-changing routes accept requests from the dashboard's own origin only. Browser requests from any other origin get `403`, including other ports on localhost.
+- `POST` requests must send `Content-Type: application/json`, or they get `415`. Command-line clients work as long as they set it.
+- Other pages cannot embed the dashboard in a frame.
+
+The checks live in `lib/requestGuard.ts`. `proxy.ts` applies the host check to every request. `withApiRoute` applies the origin and content-type checks, so every state-changing route must use that wrapper.
+
 ## Runtime configuration (env-driven)
 
 Some UI behaviors are configured at runtime via Next.js API routes (so changing docker-compose env vars and recreating the container is enough; no rebuild needed).
@@ -332,7 +361,7 @@ docker buildx build --load -t {{NEXTJS_DASH_IMAGE}} -f utils/nextjs-dash/Dockerf
 macOS/Linux (bash):
 
 ```bash
-docker run -p 3001:3001 \
+docker run -p 127.0.0.1:3001:3001 \
   -v $(pwd)/../compose/.env:/app/compose/.env \
   -v $(pwd)/../.run:/app/.run \
   {{NEXTJS_DASH_IMAGE}}
@@ -341,7 +370,7 @@ docker run -p 3001:3001 \
 Windows (PowerShell):
 
 ```powershell
-docker run -p 3001:3001 `
+docker run -p 127.0.0.1:3001:3001 `
   -v "${PWD}\..\compose\.env:/app/compose/.env" `
   -v "${PWD}\..\.run:/app/.run" `
   {{NEXTJS_DASH_IMAGE}}

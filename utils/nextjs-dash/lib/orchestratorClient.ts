@@ -5,6 +5,18 @@
 
 import 'server-only';
 import { orchestratorConfig } from './config';
+import {
+  OrchestratorError,
+  OrchestratorUnavailableError,
+  readOrchestratorError,
+} from './orchestratorError';
+import { getRequestId } from './requestContext';
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+/** Job lookups are answered from memory, so a slow answer means trouble upstream. */
+const JOB_STATUS_TIMEOUT_MS = 5_000;
+/** The orchestrator probes services in batches, each up to ORCH_HEALTH_TIMEOUT_MS (10 s). */
+const HEALTH_TIMEOUT_MS = 90_000;
 
 /**
  * TypeScript interfaces for type safety
@@ -26,88 +38,64 @@ interface CommandPreset {
   sourceFile: string;
 }
 
-interface EnvFileContent {
+/**
+ * Identifies the content of a file. An update that sends one gets 409 if the file changed
+ * since; an update without one overwrites any such change.
+ */
+interface FileVersion {
+  version?: string;
+}
+
+interface EnvFileContent extends FileVersion {
   content: string;
 }
 
-interface BenchmarkTargetsContent {
+interface BenchmarkTargetsContent extends FileVersion {
   urls: string[];
   path?: string;
 }
 
-/**
- * Base headers for orchestrator requests
- */
-const getHeaders = (includeAuth: boolean = false, requestId?: string): HeadersInit => {
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  };
-
-  if (requestId) {
-    headers['X-Request-Id'] = requestId;
-  }
-
-  if (includeAuth) {
-    headers['Authorization'] = `Bearer ${orchestratorConfig.apiKey}`;
-  }
-
-  return headers;
+type RequestOptions = {
+  /** Sent as JSON. A request with a body is a write, which needs the API key. */
+  body?: unknown;
+  timeoutMs?: number;
 };
 
-/**
- * Make a GET request to the orchestrator
- */
-export async function orchestratorGet<T = unknown>(
+/** @throws OrchestratorError or OrchestratorUnavailableError, which `withApiRoute` translates */
+async function request<T>(
+  method: 'GET' | 'POST',
   endpoint: string,
-  requireAuth: boolean = false,
-  requestId?: string,
+  { body, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {},
 ): Promise<T> {
-  const url = `${orchestratorConfig.url}${endpoint}`;
+  const operation = `${method} ${endpoint}`;
+  const requestId = getRequestId();
+  const isWrite = body !== undefined;
 
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: getHeaders(requireAuth, requestId),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Orchestrator GET ${endpoint} failed (${response.status}): ${errorText}`);
+  try {
+    const response = await fetch(`${orchestratorConfig.url}${endpoint}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(requestId ? { 'X-Request-Id': requestId } : {}),
+        ...(isWrite ? { Authorization: `Bearer ${orchestratorConfig.apiKey}` } : {}),
+      },
+      ...(isWrite ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) throw await readOrchestratorError(operation, response);
+    return (await response.json()) as T;
+  } catch (error) {
+    if (error instanceof OrchestratorError) throw error;
+    throw new OrchestratorUnavailableError(operation, error);
   }
-
-  return response.json();
-}
-
-/**
- * Make a POST request to the orchestrator
- */
-export async function orchestratorPost<T = unknown>(
-  endpoint: string,
-  body: unknown,
-  requireAuth: boolean = true,
-  requestId?: string,
-): Promise<T> {
-  const url = `${orchestratorConfig.url}${endpoint}`;
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: getHeaders(requireAuth, requestId),
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Orchestrator POST ${endpoint} failed (${response.status}): ${errorText}`);
-  }
-
-  return response.json();
 }
 
 /**
  * Submit a command for execution
  */
 export async function submitCommand(command: string): Promise<{ jobId: string }> {
-  return orchestratorPost('/v1/run', { command });
+  return request('POST', '/v1/run', { body: { command } });
 }
 
 /**
@@ -116,56 +104,66 @@ export async function submitCommand(command: string): Promise<{ jobId: string }>
 export async function submitCommandWithRunId(
   command: string,
   runId: string | null,
-  requestId?: string,
 ): Promise<{ jobId: string; runId?: string | null }> {
   const body: { command: string; runId?: string } = { command };
   if (runId) body.runId = runId;
-  return orchestratorPost('/v1/run', body, true, requestId);
+  return request('POST', '/v1/run', { body });
 }
 
 /**
- * Get job status by jobId and runId.
+ * Get job status by jobId and runId. Pass a jobId that `normalizeJobId` accepted,
+ * because it becomes part of the upstream path.
  */
 export async function getJobStatusWithRunId(
   jobId: string,
   runId: string | null,
-  requestId?: string | null,
 ): Promise<JobStatus> {
   const suffix = runId ? `?runId=${encodeURIComponent(runId)}` : '';
-  return orchestratorGet<JobStatus>(`/v1/jobs/${jobId}${suffix}`, false, requestId ?? undefined);
+  return request('GET', `/v1/jobs/${jobId}${suffix}`, { timeoutMs: JOB_STATUS_TIMEOUT_MS });
 }
 
 /**
  * Get command presets from the orchestrator
  */
 export async function getCommandPresets(): Promise<CommandPreset[]> {
-  return orchestratorGet<CommandPreset[]>('/v1/commands', false);
+  return request('GET', '/v1/commands');
 }
 
 /**
  * Get environment file content
  */
 export async function getEnvFile(): Promise<EnvFileContent> {
-  return orchestratorGet<EnvFileContent>('/v1/env', false);
+  return request('GET', '/v1/env');
 }
 
 /**
  * Update environment file content
  */
-export async function updateEnvFile(content: string): Promise<void> {
-  await orchestratorPost('/v1/env', { content });
+export async function updateEnvFile(content: string, version?: string): Promise<FileVersion> {
+  return request('POST', '/v1/env', { body: { content, version } });
 }
 
 /**
  * Get benchmark target URLs
  */
 export async function getBenchmarkTargets(): Promise<BenchmarkTargetsContent> {
-  return orchestratorGet<BenchmarkTargetsContent>('/v1/benchmark-targets', false);
+  return request('GET', '/v1/benchmark-targets');
 }
 
 /**
  * Update benchmark target URLs
  */
-export async function updateBenchmarkTargets(urls: string[]): Promise<void> {
-  await orchestratorPost('/v1/benchmark-targets', { urls });
+export async function updateBenchmarkTargets(
+  urls: string[],
+  version?: string,
+): Promise<FileVersion> {
+  return request('POST', '/v1/benchmark-targets', { body: { urls, version } });
+}
+
+/**
+ * Get the health of one service, or of all of them
+ */
+export async function getServiceHealth(service: string | null): Promise<unknown> {
+  const suffix = service ? `?service=${encodeURIComponent(service)}` : '';
+  return request('GET', `/v1/health${suffix}`, { timeoutMs: HEALTH_TIMEOUT_MS });
 }

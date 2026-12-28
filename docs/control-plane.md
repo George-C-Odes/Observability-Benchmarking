@@ -151,6 +151,8 @@ Compose publishes ports 3001 and 3002 on `127.0.0.1` only. The dashboard has no 
 ssh -L 3001:127.0.0.1:3001 -L 3002:127.0.0.1:3002 <host>
 ```
 
+Both services also refuse requests for any host name other than `localhost`, `127.0.0.1`, `[::1]` and their Compose service names, which blocks DNS rebinding. The tunnel above keeps working because the browser still uses `localhost`.
+
 ---
 
 ## Screenshots (control plane UI)

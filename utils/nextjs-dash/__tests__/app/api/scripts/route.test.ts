@@ -37,15 +37,4 @@ describe('/api/scripts route', () => {
       ],
     });
   });
-
-  it('returns a 500 response when orchestrator lookup fails', async () => {
-    vi.mocked(orch.getCommandPresets).mockRejectedValue(new Error('lookup failed'));
-
-    const res = await GET(new Request('http://localhost/api/scripts') as never);
-    expect(res.status).toBe(500);
-    await expect(res.json()).resolves.toEqual({
-      error: 'Failed to fetch scripts from orchestrator service',
-      details: 'lookup failed',
-    });
-  });
 });

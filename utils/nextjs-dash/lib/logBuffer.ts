@@ -1,6 +1,8 @@
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
-interface BufferedLogEntry {
+export interface BufferedLogEntry {
+  /** Identifies the entry. Later entries have higher numbers. */
+  seq: number;
   ts: number; // epoch millis
   level: LogLevel;
   source: 'server' | 'client';
@@ -18,21 +20,28 @@ interface BufferedLogEntry {
 class LogBuffer {
   private readonly maxEntries: number;
   private entries: BufferedLogEntry[] = [];
+  /**
+   * Starts from the clock, so that numbers also grow across restarts. Otherwise a browser
+   * that outlives a restart would skip new entries as already seen.
+   */
+  private lastSeq = Date.now() * 1000;
 
   constructor(maxEntries: number) {
     this.maxEntries = maxEntries;
   }
 
-  add(entry: BufferedLogEntry) {
-    this.entries.push(entry);
+  add(entry: Omit<BufferedLogEntry, 'seq'>) {
+    this.lastSeq += 1;
+    this.entries.push({ seq: this.lastSeq, ...entry });
     if (this.entries.length > this.maxEntries) {
       this.entries = this.entries.slice(this.entries.length - this.maxEntries);
     }
   }
 
-  snapshot(opts?: { sinceTs?: number }) {
-    const sinceTs = opts?.sinceTs;
-    return sinceTs ? this.entries.filter((e) => e.ts > sinceTs) : [...this.entries];
+  /** Returns the entries after `afterSeq`, or all of them if this buffer never got that far. */
+  snapshot({ afterSeq }: { afterSeq?: number } = {}) {
+    if (afterSeq === undefined || afterSeq > this.lastSeq) return [...this.entries];
+    return this.entries.filter((e) => e.seq > afterSeq);
   }
 
   clear() {
@@ -50,6 +59,13 @@ function readMaxEntriesFromEnv(defaultValue: number): number {
   if (!raw) return defaultValue;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : defaultValue;
+}
+
+/** Reads the number of the last entry a client has, or undefined if it has none. */
+export function readLastSeq(request: Request): number | undefined {
+  const raw =
+    request.headers.get('last-event-id') ?? new URL(request.url).searchParams.get('lastEventId');
+  return raw && /^\d+$/.test(raw) ? Number(raw) : undefined;
 }
 
 export function getServerLogBuffer(opts?: { maxEntries?: number }) {
