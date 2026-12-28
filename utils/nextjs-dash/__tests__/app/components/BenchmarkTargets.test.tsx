@@ -113,8 +113,9 @@ describe('BenchmarkTargets', () => {
     expect([pressed('quarkus-jvm / virtual'), pressed('Quarkus')]).toEqual(['true', 'mixed']);
     fireEvent.click(screen.getByRole('button', { name: 'Quarkus' }));
     expect(pressed('Quarkus')).toBe('true');
-    // "None" is a command, not a toggle.
-    expect(pressed('None')).toBeNull();
+    // These two are commands, not toggles.
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect([pressed('All'), pressed('None')]).toEqual([null, null]);
   });
 
   it('keeps the targets in place while reloading, but not editable', async () => {

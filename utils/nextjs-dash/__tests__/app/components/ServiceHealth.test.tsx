@@ -264,6 +264,27 @@ describe('ServiceHealth', () => {
     await screen.findByText(/Submitted stop for grafana/);
   });
 
+  it('keeps the focus on the Refresh button of a card, and ignores clicks meanwhile', async () => {
+    const grafana: MockService = { name: 'grafana', status: 'up' };
+    mockHealthResponse([grafana]);
+    await renderServiceHealth();
+    const next = Promise.withResolvers<{ services: MockService[] }>();
+    vi.mocked(fetchJson).mockClear().mockReturnValue(next.promise);
+    const refresh = screen.getByRole('button', { name: 'Refresh grafana' });
+    refresh.focus();
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    expect(fetchJson).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    expect(refresh).toBeEnabled();
+    expect(refresh).toHaveFocus();
+
+    await act(async () => next.resolve({ services: [grafana] }));
+    expect(refresh).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(refresh);
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the cards and the focus in place during Refresh All', async () => {
     mockHealthResponse([{ name: 'grafana', status: 'up' }]);
     await renderServiceHealth();
@@ -312,7 +333,9 @@ describe('ServiceHealth', () => {
       redirect: 'error',
     });
     expect(screen.getByTestId('overview-down')).toHaveTextContent('1');
-    expect(within(getServiceCard('grafana')).getByLabelText('Refresh grafana')).toBeEnabled();
+    expect(within(getServiceCard('grafana')).getByLabelText('Refresh grafana')).not.toHaveAttribute(
+      'aria-disabled',
+    );
   });
 
   it('retains service data after an empty or failed individual refresh', async () => {
@@ -326,7 +349,7 @@ describe('ServiceHealth', () => {
       await act(async () => {
         fireEvent.click(refresh);
       });
-      expect(refresh).toBeEnabled();
+      expect(refresh).not.toHaveAttribute('aria-disabled');
       expect(within(getServiceCard('grafana')).getByText('UP')).toBeInTheDocument();
     }
     expect(fetchJson).toHaveBeenCalledTimes(3);
@@ -666,7 +689,7 @@ describe('ServiceHealth', () => {
 
     const goCard = getServiceCard('go');
 
-    expect(within(goCard).getByLabelText('Refresh go')).not.toBeDisabled();
+    expect(within(goCard).getByLabelText('Refresh go')).not.toHaveAttribute('aria-disabled');
 
     expect(within(goCard).getByLabelText('Stop go')).toBeDisabled();
     expect(within(goCard).getByLabelText('Restart go')).toBeDisabled();

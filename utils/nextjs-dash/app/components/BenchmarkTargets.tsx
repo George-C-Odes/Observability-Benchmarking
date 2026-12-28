@@ -260,9 +260,9 @@ function toggleChipSx(hex: string | undefined, on: boolean, fallback: ThemeColor
   };
 }
 
-/** The pressed state of a quick filter, or undefined for "None", which is not a toggle. */
+/** The pressed state of a quick filter. "All" and "None" only set the selection, so have none. */
 function filterPressed(group: FilterGroup, selectedCount: number, matchingCount: number) {
-  if (group.label === 'None') return undefined;
+  if (group.label === 'All' || group.label === 'None') return undefined;
   if (selectedCount === 0) return false;
   return selectedCount === matchingCount ? true : 'mixed';
 }

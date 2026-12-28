@@ -11,6 +11,8 @@ interface ActionRowProps {
   tooltipCommand: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Ignores clicks without `disabled`, which would take the keyboard focus from the button. */
+  busy?: boolean;
   icon: React.ReactNode;
   disabledReason?: string;
   kind?: 'refresh' | 'normal';
@@ -25,6 +27,7 @@ interface ActionRowProps {
  */
 export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
   const isRefresh = props.kind === 'refresh';
+  const inactive = props.disabled || props.busy;
 
   const tooltip = (
     <Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap' }}>
@@ -54,7 +57,7 @@ export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
         variant="caption"
         sx={{
           width: 64,
-          color: props.disabled ? 'text.disabled' : isRefresh ? 'primary.main' : 'text.secondary',
+          color: inactive ? 'text.disabled' : isRefresh ? 'primary.main' : 'text.secondary',
           fontWeight: isRefresh ? 800 : 600,
           lineHeight: 1.2,
         }}
@@ -71,9 +74,11 @@ export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
               width: 28,
               height: 28,
               p: 0.5,
+              color: props.busy ? 'action.disabled' : undefined,
             }}
-            onClick={props.onClick}
+            onClick={props.busy ? undefined : props.onClick}
             disabled={props.disabled}
+            aria-disabled={props.busy || undefined}
           >
             {props.icon}
           </IconButton>

@@ -307,7 +307,7 @@ export default function ServiceHealth() {
                 service={service.name}
                 tooltipCommand={upstreamHealthUrl}
                 onClick={() => refreshService(service.name)}
-                disabled={isBusy}
+                busy={isBusy}
                 icon={
                   refreshing.has(service.name) ? (
                     <CircularProgress size={18} />
