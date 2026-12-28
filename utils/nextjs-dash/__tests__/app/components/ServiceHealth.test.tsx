@@ -229,11 +229,17 @@ describe('ServiceHealth', () => {
           { name: 'loki', status: 'up' },
         ],
       })
-      .mockRejectedValueOnce(new Error('submit failed'))
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Request failed (400)'), {
+          bodyText: JSON.stringify({ error: 'orchestrator_rejected', message: 'Not allowed' }),
+        }),
+      )
       .mockResolvedValueOnce({ services: [{ name: 'grafana', status: 'down', error: 'offline' }] });
     await renderServiceHealth();
     fireEvent.click(within(getServiceCard('grafana')).getByLabelText('Stop'));
-    expect(await screen.findByText('Failed to submit stop for grafana.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Failed to submit stop for grafana: Not allowed'),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(within(getServiceCard('grafana')).getByText('DOWN')).toBeInTheDocument(),
     );
@@ -274,6 +280,26 @@ describe('ServiceHealth', () => {
     expect(await screen.findByText('loki')).toBeInTheDocument();
     expect(screen.queryByText(/dashboard backend unreachable/)).not.toBeInTheDocument();
     expect(screen.getByTestId('overview-down')).toHaveTextContent('1');
+  });
+
+  it('does not re-render the service cards when the last-updated clock ticks', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      mockHealthResponse([{ name: 'loki', status: 'up' }]);
+      render(<ServiceHealth />);
+      await screen.findByText('loki');
+      const ticks = vi.mocked(setInterval).mock.calls.map(([tick]) => tick as () => void);
+      // ServiceHealth calls this hook once per render.
+      const renders = useServiceActionsConfigMock.mock.calls.length;
+      act(() => {
+        vi.setSystemTime(Date.now() + 120_000);
+        ticks.forEach((tick) => tick());
+      });
+      expect(screen.getByTestId('overview-last-updated')).toHaveTextContent('2m ago');
+      expect(useServiceActionsConfigMock).toHaveBeenCalledTimes(renders);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ages the last-updated label and releases its interval on unmount', async () => {

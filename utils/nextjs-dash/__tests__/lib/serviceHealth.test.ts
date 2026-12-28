@@ -5,6 +5,7 @@ import {
   byName,
   countByStatus,
   formatExactTime,
+  formatLastUpdated,
   formatRelativeSince,
   normalizeServiceFromApi,
   toPending,
@@ -76,6 +77,14 @@ describe('service health model', () => {
     );
     expect(formatExactTime(then)).toContain('34');
   });
+  it('labels the last update with its age and exact time until it is a day old', () => {
+    const then = new Date(2026, 0, 1, 12, 34, 56);
+    const at = (elapsed: number) => formatLastUpdated(then, then.getTime() + elapsed);
+    expect(at(6000)).toBe(`6s ago · ${formatExactTime(then)}`);
+    // A clock that moved backwards must not produce a negative age.
+    expect(at(-6000)).toBe(`Just now · ${formatExactTime(then)}`);
+    expect(at(86400000)).toBe(then.toLocaleString());
+  });
 });
 
 describe('service health request boundary', () => {
@@ -119,11 +128,11 @@ describe('service health request boundary', () => {
         }),
       )
       .mockResolvedValueOnce(Response.json({ services: [{ name: 'go', status: 'UP' }] }))
-      .mockResolvedValueOnce(Response.json({ success: true }));
+      .mockResolvedValueOnce(Response.json({ success: true, jobId: 'job-1' }));
     const client = createServiceHealthClient(fetchJson);
     expect((await client.readAll()).map((s) => s.name)).toEqual(['alloy', 'go']);
     expect(await client.readOne('go')).toMatchObject({ name: 'go', status: 'up' });
-    await client.submitAction({ service: 'go', action: 'restart' });
+    expect(await client.submitAction({ service: 'go', action: 'restart' })).toBe('job-1');
     expect(fetchSpy.mock.calls).toEqual([
       ['/api/health', { redirect: 'error' }],
       ['/api/health?service=go', { redirect: 'error' }],
@@ -137,6 +146,18 @@ describe('service health request boundary', () => {
         },
       ],
     ]);
+  });
+  it('reads a job, and tells a forgotten job from a failed read', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ status: 'RUNNING' }))
+      .mockResolvedValueOnce(Response.json({ error: 'job_not_found' }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({}, { status: 502 }));
+    const client = createServiceHealthClient(fetchJson);
+    expect(await client.readJob('a&b')).toEqual({ status: 'RUNNING' });
+    expect(fetchSpy.mock.calls[0][0]).toBe('/api/orchestrator/status?jobId=a%26b');
+    expect(await client.readJob('job-1')).toBeNull();
+    await expect(client.readJob('job-1')).rejects.toThrow('502');
   });
   it('handles an empty list or missing individual result', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({}));

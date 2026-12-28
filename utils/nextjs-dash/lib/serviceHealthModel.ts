@@ -89,6 +89,15 @@ export function formatRelativeSince(nowMs: number, thenMs: number): string {
   return new Date(thenMs).toLocaleString();
 }
 
+/** Label for the overview clock: relative age plus the exact time. */
+export function formatLastUpdated(updatedAt: Date, nowMs: number): string {
+  const thenMs = updatedAt.getTime();
+  const relative = formatRelativeSince(nowMs, thenMs);
+  // From one day on, the relative part is already an explicit date and time.
+  if (nowMs - thenMs >= 24 * 60 * 60_000) return relative;
+  return `${relative} · ${formatExactTime(updatedAt)}`;
+}
+
 export function formatExactTime(d: Date): string {
   // Keep it short and consistent (HH:MM:SS), independent of locale.
   return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
