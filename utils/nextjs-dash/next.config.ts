@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   reactStrictMode: true,
 
-  async headers() {
+  headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
 
