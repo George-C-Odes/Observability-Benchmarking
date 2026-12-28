@@ -446,8 +446,8 @@ test('Claude review stays label-only, read-only and limited to same-repository P
     'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
   });
   assert.deepEqual(review.permissions, { contents: 'read', 'pull-requests': 'read', 'id-token': 'write' });
-  assert.equal(review.steps.length, 3);
-  const [checkout, stage, action] = review.steps;
+  assert.equal(review.steps.length, 4);
+  const [checkout, stage, action, completed] = review.steps;
   // Trusted main only; the action fetches the PR head itself. This repository is public, so
   // that fetch needs no checkout credential (AUTOMATION.md covers a change of visibility).
   assert.match(checkout.uses, /^actions\/checkout@[a-f0-9]{40}$/);
@@ -461,7 +461,8 @@ test('Claude review stays label-only, read-only and limited to same-repository P
     'test -f "$RUNNER_TEMP/claude-review/.apm/skills/change-review/SKILL.md"',
     '',
   ].join('\n'));
-  assert.deepEqual(Object.keys(action), ['name', 'uses', 'with']);
+  assert.deepEqual(Object.keys(action), ['name', 'id', 'uses', 'with']);
+  assert.equal(action.id, 'review');
   assert.match(action.uses, /^anthropics\/claude-code-action@[a-f0-9]{40}$/);
   assert.match(source, /uses: anthropics\/claude-code-action@[a-f0-9]{40} # v\d+\.\d+\.\d+\n/);
 
@@ -515,11 +516,26 @@ test('Claude review stays label-only, read-only and limited to same-repository P
     '--add-dir ${{ runner.temp }}/claude-review',
     '--allowedTools "mcp__github_inline_comment__create_inline_comment,'
       + 'Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*)"',
-    '--disallowedTools "Edit,MultiEdit,Write,NotebookEdit,'
+    // The step after the review reads this result.
+    `--json-schema '${JSON.stringify({
+      type: 'object',
+      properties: { complete: { type: 'boolean' } },
+      required: ['complete'],
+      additionalProperties: false,
+    })}'`,
+    // The action stops at the first result, so work that ends later would be lost.
+    '--disallowedTools "Agent,CronCreate,Monitor,ScheduleWakeup,Edit,MultiEdit,Write,NotebookEdit,'
       + 'Bash(git add:*),Bash(git rm:*),Bash(git commit:*),Bash(git push:*),Bash(env:*),Bash(printenv:*)"',
   ].join(' '));
 
+  // Without this step a review that stopped halfway, or never ran, passes. A missing result
+  // must count as incomplete.
+  assert.deepEqual(Object.keys(completed), ['name', 'if', 'run']);
+  assert.equal(completed.if, "fromJSON(steps.review.outputs.structured_output || '{}').complete != true");
+  assert.match(completed.run, /\nexit 1\n$/);
+
   const prompt = inputs.prompt.replaceAll(/\s+/g, ' ');
+  assert.ok(prompt.includes('Set `complete` in the structured result to true only after you have reviewed every changed area'));
   // The contract and the rules it routes to are read from the copies staged from main.
   assert.ok(prompt.includes('Follow the review contract at ${{ runner.temp }}/claude-review/.apm/skills/change-review/SKILL.md.'));
   assert.ok(prompt.includes('the rule files it routes to: `.apm/instructions/`, `.apm/skills/` and '

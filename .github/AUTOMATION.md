@@ -313,6 +313,17 @@ usage counts against that Claude subscription.
   the allowlist because their `--output` option can write files that later steps
   execute. The prompt directs Claude to `gh pr diff`, because the action's
   built-in instructions suggest `git diff`.
+- Claude does the whole review in one session, without helper agents. The action
+  stops at the session's first result and drops work that finishes later
+  ([claude-code-action#1499](https://github.com/anthropics/claude-code-action/issues/1499)):
+  a review that waits for a background helper ends halfway, without findings. The
+  workflow therefore denies `Agent`, `CronCreate`, `Monitor` and `ScheduleWakeup`
+  (tool names checked with Claude Code 2.1.345). Reconsider this when the action
+  waits for background work.
+- Claude also reports whether the review is complete, as a structured result
+  (`--json-schema`). The job fails when it reports `false` or when there is no
+  result, so a green job means that Claude reported a finished review. Add the
+  label again to retry.
 - The label cleanup job runs inline with no checkout: a default checkout is the
   PR merge commit, which must not run with its `pull-requests: write` token. It
   also reads `actions` (this run's start time) and `issues` (the latest label
@@ -328,9 +339,9 @@ usage counts against that Claude subscription.
   default.
 - A PR that changes `claude_review.yml` cannot be reviewed by it. The app-token
   exchange requires the workflow to match `main`, so the action logs "Workflow
-  validation failed" and skips; the job still succeeds and the label is cleared,
-  but no review is posted. Test a workflow change by labelling another PR after
-  it merges.
+  validation failed" and skips: no review is posted, the job fails for lack of a
+  result, and the label is cleared. Test a workflow change by labelling another PR
+  after it merges.
 
 ## Repository settings and rollout
 
