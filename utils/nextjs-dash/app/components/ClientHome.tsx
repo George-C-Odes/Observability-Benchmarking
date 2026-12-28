@@ -1,6 +1,6 @@
 'use client';
 
-import React, { lazy, Suspense, useState, useCallback, useSyncExternalStore } from 'react';
+import React, { useState, useCallback, useSyncExternalStore } from 'react';
 import {
   Box,
   Container,
@@ -14,74 +14,23 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
-  CircularProgress,
 } from '@mui/material';
 import type { SelectChangeEvent } from '@mui/material/Select';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 
-// Lazy-load heavy tab content so only the active tab's JS bundle is downloaded on demand.
-const ServiceHealth = lazy(() => import('./ServiceHealth'));
-const ScriptRunner = lazy(() => import('./ScriptRunner'));
-const EnvEditor = lazy(() => import('./EnvEditor'));
-const BenchmarkTargets = lazy(() => import('./BenchmarkTargets'));
-const AppLogs = lazy(() => import('./AppLogs'));
-const SystemInfo = lazy(() => import('./SystemInfo'));
-const ProjectHub = lazy(() => import('./ProjectHub'));
-
 import { useDashboardTheme } from '../Providers';
 import { themeOptions } from '../theme';
+import { LazyTabPanel } from './ui/LazyTabPanel';
 
-/**
- * Lazy-mount tab panel: children are mounted only once the tab has been visited
- * at least once ("mount once, keep alive"). This prevents all 7 tabs from
- * mounting simultaneously (the root cause of laggy initial tab transitions),
- * while avoiding a re-mount/re-fetch when switching back to a previously visited tab.
- */
-interface LazyTabPanelProps {
-  children?: React.ReactNode;
-  index: number;
-  value: number;
-  visited: boolean;
-}
-
-function LazyTabPanel({ children, value, index, visited }: LazyTabPanelProps) {
-  const isActive = value === index;
-
-  // Don't render the subtree at all until the tab has been visited.
-  if (!visited) return null;
-
-  return (
-    <Box
-      role="tabpanel"
-      id={`tabpanel-${index}`}
-      aria-labelledby={`tab-${index}`}
-      sx={{
-        display: isActive ? 'block' : 'none',
-        p: 3,
-        opacity: isActive ? 1 : 0,
-        transform: isActive ? 'translateY(0px)' : 'translateY(8px)',
-        transition: 'opacity 180ms ease, transform 180ms ease',
-      }}
-    >
-      <Suspense
-        fallback={
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              minHeight: '200px',
-            }}
-          >
-            <CircularProgress />
-          </Box>
-        }
-      >
-        {children}
-      </Suspense>
-    </Box>
-  );
-}
+const TABS = [
+  { label: 'Service Health', load: () => import('./ServiceHealth') },
+  { label: 'Script Runner', load: () => import('./ScriptRunner') },
+  { label: 'Environment Config', load: () => import('./EnvEditor') },
+  { label: 'Benchmark Targets', load: () => import('./BenchmarkTargets') },
+  { label: 'Logs', load: () => import('./AppLogs') },
+  { label: 'System Info', load: () => import('./SystemInfo') },
+  { label: 'Project Hub', load: () => import('./ProjectHub') },
+];
 
 function getInitialTab(): number {
   if (typeof window === 'undefined') return 0;
@@ -201,43 +150,22 @@ export default function ClientHome() {
               variant="scrollable"
               scrollButtons={false}
             >
-              <Tab label="Service Health" />
-              <Tab label="Script Runner" />
-              <Tab label="Environment Config" />
-              <Tab label="Benchmark Targets" />
-              <Tab label="Logs" />
-              <Tab label="System Info" />
-              <Tab label="Project Hub" />
+              {TABS.map(({ label }) => (
+                <Tab key={label} label={label} />
+              ))}
             </Tabs>
           </Box>
 
-          <LazyTabPanel value={tabValue} index={0} visited={visitedTabs.has(0)}>
-            <ServiceHealth />
-          </LazyTabPanel>
-
-          <LazyTabPanel value={tabValue} index={1} visited={visitedTabs.has(1)}>
-            <ScriptRunner />
-          </LazyTabPanel>
-
-          <LazyTabPanel value={tabValue} index={2} visited={visitedTabs.has(2)}>
-            <EnvEditor />
-          </LazyTabPanel>
-
-          <LazyTabPanel value={tabValue} index={3} visited={visitedTabs.has(3)}>
-            <BenchmarkTargets />
-          </LazyTabPanel>
-
-          <LazyTabPanel value={tabValue} index={4} visited={visitedTabs.has(4)}>
-            <AppLogs />
-          </LazyTabPanel>
-
-          <LazyTabPanel value={tabValue} index={5} visited={visitedTabs.has(5)}>
-            <SystemInfo />
-          </LazyTabPanel>
-
-          <LazyTabPanel value={tabValue} index={6} visited={visitedTabs.has(6)}>
-            <ProjectHub />
-          </LazyTabPanel>
+          {TABS.map(({ label, load }, index) => (
+            <LazyTabPanel
+              key={label}
+              label={label}
+              load={load}
+              index={index}
+              active={tabValue === index}
+              visited={visitedTabs.has(index)}
+            />
+          ))}
         </Paper>
       </Container>
     </>

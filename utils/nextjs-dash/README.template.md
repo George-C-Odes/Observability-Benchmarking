@@ -122,6 +122,7 @@ Some environments terminate long-lived HTTP connections.
 - UI components live under `app/components/*`.
   - Domain sub-directories group related pieces (e.g. `service-health/`, `scripts/`, `ui/`).
   - Tab content components are lazy-loaded (`React.lazy`) and mounted on first visit to keep initial load fast.
+  - A tab that crashes, or whose code fails to download, shows the error and a **Try again** button; the other tabs keep working. Errors outside the tabs are caught by `app/error.tsx` and `app/global-error.tsx`.
 - Reusable hooks live under `app/hooks/*`.
   - Runtime-config hooks are created via a generic factory (`useRuntimeConfig.ts`) to avoid boilerplate duplication.
 - Next.js should remain a _presentation layer_.
