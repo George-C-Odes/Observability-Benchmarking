@@ -89,6 +89,27 @@ describe('createCustomTheme', () => {
   });
 });
 
+describe('motion', () => {
+  const REDUCIBLE = '@media (prefers-reduced-motion: no-preference)';
+
+  /** Collects the paths of all transforms that also apply with reduced motion. */
+  function unconditionalTransforms(styles: unknown, path = ''): string[] {
+    if (!styles || typeof styles !== 'object') return [];
+    return Object.entries(styles).flatMap(([key, value]) => {
+      if (key === REDUCIBLE) return [];
+      if (key === 'transform') return [path];
+      return unconditionalTransforms(value, `${path}/${key}`);
+    });
+  }
+
+  it('moves nothing for users who ask for reduced motion', () => {
+    const theme = createCustomTheme('dark');
+    expect(unconditionalTransforms(theme.components)).toEqual([]);
+    expect(JSON.stringify(theme.components)).toContain(REDUCIBLE);
+    expect(theme.motion.reducedMotion).toBe('system');
+  });
+});
+
 // ── default export ────────────────────────────────────────────────────
 
 describe('default export', () => {

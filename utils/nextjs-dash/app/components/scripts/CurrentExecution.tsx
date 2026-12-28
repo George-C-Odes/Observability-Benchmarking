@@ -113,7 +113,7 @@ export function CurrentExecution({
             flexWrap: 'wrap',
           }}
         >
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 260 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: { sm: 260 } }}>
             <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <TerminalIcon fontSize="small" /> Current Execution
             </Typography>
@@ -156,7 +156,7 @@ export function CurrentExecution({
               </Box>
 
               {!sseConnected && Boolean(currentJobId) && !isTerminal && (
-                <Tooltip title={sseLastError ?? 'Disconnected'}>
+                <Tooltip title={sseLastError ?? 'Disconnected'} describeChild>
                   <Chip
                     size="small"
                     icon={<LinkOffIcon fontSize="small" />}
@@ -303,7 +303,7 @@ function ExecutionTiming({
     pageJob?.lastLine ?? (eventLogs.length > 0 ? eventLogs[eventLogs.length - 1] : undefined);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 260, flex: 1 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: { sm: 260 }, flex: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="caption" color="text.secondary">
           Runtime:

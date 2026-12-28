@@ -79,9 +79,6 @@ export function LazyTabPanel({ label, load, index, active, visited }: LazyTabPan
       sx={{
         display: active ? 'block' : 'none',
         p: 3,
-        opacity: active ? 1 : 0,
-        transform: active ? 'translateY(0px)' : 'translateY(8px)',
-        transition: 'opacity 180ms ease, transform 180ms ease',
       }}
     >
       <TabErrorBoundary label={label}>

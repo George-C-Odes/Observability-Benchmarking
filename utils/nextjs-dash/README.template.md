@@ -62,6 +62,10 @@ Common workflows:
    - Browser/client logs (captured from `console.*`)
    - Next.js server logs (buffered and streamable)
 
+5. **Check and control services**
+   - See which services are up, and start, restart, stop, recreate or delete their containers.
+   - Delete asks for confirmation. So does Stop for the dashboard and the orchestrator, because the dashboard can't start those two again.
+
 ## Usage (recommended)
 
 ### Option A: Run via Docker Compose (the normal path)

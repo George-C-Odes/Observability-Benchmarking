@@ -10,6 +10,12 @@ describe('InwardPulse', () => {
     );
 
     expect(container.firstChild).toBeTruthy();
+
+    // With reduced motion the ring still shows, but doesn't move.
+    const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+    const animated = rules.filter((rule) => /animation:[^;]*inwardPulse/.test(rule.cssText));
+    expect(animated).toHaveLength(1);
+    expect(animated[0].cssText).toMatch(/^@media \(prefers-reduced-motion: no-preference\)/);
   });
 
   it('renders an inactive pulse ring with custom sx', () => {

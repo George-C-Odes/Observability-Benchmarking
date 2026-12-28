@@ -23,14 +23,15 @@ vi.mock('@mui/material', async () => {
       onClick,
       disabled,
       children,
-      ...props
+      'aria-pressed': ariaPressed,
     }: {
       label?: React.ReactNode;
       onClick?: () => void;
       disabled?: boolean;
       children?: React.ReactNode;
+      'aria-pressed'?: boolean | 'mixed';
     }) => (
-      <button type="button" onClick={onClick} disabled={disabled} {...props}>
+      <button type="button" onClick={onClick} disabled={disabled} aria-pressed={ariaPressed}>
         {label ?? children}
       </button>
     ),
@@ -101,6 +102,37 @@ function installFetchMock() {
 }
 
 describe('BenchmarkTargets', () => {
+  it('exposes which targets and quick filters are selected', async () => {
+    fetchState.urls = [];
+    render(<BenchmarkTargets />);
+    await waitForSelectedCount('0 / 33 selected');
+    const pressed = (name: string) =>
+      screen.getByRole('button', { name }).getAttribute('aria-pressed');
+    expect([pressed('quarkus-jvm / virtual'), pressed('Quarkus')]).toEqual(['false', 'false']);
+    fireEvent.click(screen.getByRole('button', { name: 'quarkus-jvm / virtual' }));
+    expect([pressed('quarkus-jvm / virtual'), pressed('Quarkus')]).toEqual(['true', 'mixed']);
+    fireEvent.click(screen.getByRole('button', { name: 'Quarkus' }));
+    expect(pressed('Quarkus')).toBe('true');
+    // "None" is a command, not a toggle.
+    expect(pressed('None')).toBeNull();
+  });
+
+  it('keeps the targets in place while reloading, but not editable', async () => {
+    await renderBenchmarkTargetsAndWaitForInitialLoad();
+    const reload = Promise.withResolvers<Response>();
+    vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(reload.promise);
+    const button = screen.getByRole('button', { name: 'Reload' });
+    button.focus();
+    fireEvent.click(screen.getByText('None'));
+    fireEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(screen.getByText('go / virtual').closest('[inert]')).not.toBeNull();
+    expect(screen.getByText('None').closest('[inert]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    await act(async () => reload.resolve(Response.json({ urls: fetchState.urls })));
+    expect(screen.getByText('go / virtual').closest('[inert]')).toBeNull();
+  });
+
   it('toggles a group on and off and can remove an individual selection', async () => {
     fetchState.urls = [];
     render(<BenchmarkTargets />);

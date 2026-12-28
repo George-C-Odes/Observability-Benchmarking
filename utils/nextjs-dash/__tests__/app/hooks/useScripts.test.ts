@@ -107,9 +107,14 @@ describe('useScripts', () => {
     const { result } = renderHook(() => useScripts());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    await act(async () => {
-      await result.current.refresh();
+    let refresh!: Promise<void>;
+    act(() => {
+      refresh = result.current.refresh();
     });
+    // `loading` would replace the page with a spinner.
+    expect(result.current).toMatchObject({ loading: false, refreshing: true });
+    await act(async () => refresh);
+    expect(result.current.refreshing).toBe(false);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(result.current.error).toBeNull();

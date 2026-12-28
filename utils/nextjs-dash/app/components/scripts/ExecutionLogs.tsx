@@ -43,8 +43,17 @@ export function ExecutionLogs({
   return (
     <Card sx={{ mb: 3 }}>
       <CardContent>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 1,
+            mb: 1,
+          }}
+        >
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
             <ListAltIcon />
             <Typography variant="h6">Execution Logs</Typography>
             <Chip
@@ -104,6 +113,7 @@ export function ExecutionLogs({
             </Tooltip>
 
             <Tooltip
+              describeChild
               title={`Keeps the last ${maxExecutionLogLines} lines, and more while you are scrolled up`}
             >
               <Chip size="small" label={`${eventLogs.length} lines`} variant="outlined" />

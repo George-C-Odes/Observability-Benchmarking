@@ -6,7 +6,8 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
 interface ActionRowProps {
   label: string;
-  ariaLabel: string;
+  /** Part of the button's name, since every card has the same actions. */
+  service: string;
   tooltipCommand: string;
   onClick: () => void;
   disabled?: boolean;
@@ -23,7 +24,6 @@ interface ActionRowProps {
  *  2. Wrapped with React.memo to skip re-renders when props are unchanged.
  */
 export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
-  const isDelete = props.ariaLabel === 'Delete';
   const isRefresh = props.kind === 'refresh';
 
   const tooltip = (
@@ -64,14 +64,13 @@ export const ActionRow = React.memo(function ActionRow(props: ActionRowProps) {
       <Tooltip disableInteractive placement="left" title={tooltip}>
         <span>
           <IconButton
-            aria-label={props.ariaLabel}
+            aria-label={`${props.label} ${props.service}`}
             type="button"
             size="small"
             sx={{
               width: 28,
               height: 28,
               p: 0.5,
-              color: isDelete ? 'error.main' : undefined,
             }}
             onClick={props.onClick}
             disabled={props.disabled}

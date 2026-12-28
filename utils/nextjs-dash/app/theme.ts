@@ -1,6 +1,7 @@
 'use client';
 
 import { createTheme } from '@mui/material/styles';
+import { MOTION_OK } from '@/app/motion';
 import { themeOptions } from '@/app/themeOptions';
 
 export { themeOptions } from '@/app/themeOptions';
@@ -35,19 +36,27 @@ export function createCustomTheme(themeId: string) {
         fontWeight: 500,
       },
     },
+    // Turns off MUI's own transitions for users who ask their system for less motion.
+    motion: { reducedMotion: 'system' },
     components: {
+      MuiTypography: {
+        defaultProps: {
+          // The page title is the only h1, so section titles start at h2 whatever their size.
+          variantMapping: { h5: 'h2', h6: 'h3', subtitle2: 'h3' },
+        },
+      },
       MuiCard: {
         styleOverrides: {
           root: {
             backgroundImage: 'none',
             transition: 'transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out',
             '&:hover': {
-              transform: 'translateY(-4px)',
               boxShadow:
                 option.mode === 'dark'
                   ? '0 8px 24px rgba(0, 0, 0, 0.4)'
                   : '0 8px 24px rgba(0, 0, 0, 0.15)',
             },
+            [MOTION_OK]: { '&:hover': { transform: 'translateY(-4px)' } },
           },
         },
       },
@@ -56,9 +65,7 @@ export function createCustomTheme(themeId: string) {
           root: {
             textTransform: 'none',
             transition: 'all 0.3s ease-in-out',
-            '&:hover': {
-              transform: 'scale(1.05)',
-            },
+            [MOTION_OK]: { '&:hover': { transform: 'scale(1.05)' } },
           },
         },
       },
@@ -67,9 +74,7 @@ export function createCustomTheme(themeId: string) {
           root: {
             fontWeight: 500,
             transition: 'all 0.2s ease-in-out',
-            '&:hover': {
-              transform: 'scale(1.1)',
-            },
+            [MOTION_OK]: { '&:hover': { transform: 'scale(1.1)' } },
           },
         },
       },
@@ -77,9 +82,7 @@ export function createCustomTheme(themeId: string) {
         styleOverrides: {
           root: {
             transition: 'all 0.2s ease-in-out',
-            '&:hover': {
-              transform: 'rotate(15deg) scale(1.1)',
-            },
+            [MOTION_OK]: { '&:hover': { transform: 'rotate(15deg) scale(1.1)' } },
           },
         },
       },
@@ -94,9 +97,7 @@ export function createCustomTheme(themeId: string) {
         styleOverrides: {
           root: {
             transition: 'all 0.3s ease-in-out',
-            '&:hover': {
-              transform: 'translateY(-2px)',
-            },
+            [MOTION_OK]: { '&:hover': { transform: 'translateY(-2px)' } },
           },
         },
       },

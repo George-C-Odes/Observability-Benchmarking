@@ -2,6 +2,7 @@
 
 import { Box } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
+import { MOTION_OK } from '@/app/motion';
 
 type InwardPulseProps = {
   /** Controls whether the pulse animation is active. */
@@ -42,7 +43,9 @@ export function InwardPulse({
         borderRadius,
         border: `2px solid ${color}`,
         opacity: active ? 1 : 0,
-        animation: active ? `inwardPulse ${durationMs}ms ease-in-out` : 'none',
+        [MOTION_OK]: {
+          animation: active ? `inwardPulse ${durationMs}ms ease-in-out` : 'none',
+        },
         pointerEvents: 'none',
         filter: 'blur(0.2px)',
         '@keyframes inwardPulse': {

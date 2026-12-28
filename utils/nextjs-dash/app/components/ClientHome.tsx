@@ -32,21 +32,21 @@ const TABS = [
   { label: 'Project Hub', load: () => import('./ProjectHub') },
 ];
 
+/** Reads a saved tab number, or 0 if there is no such tab, which would leave the page empty. */
+function toTabIndex(saved: string | null | undefined): number {
+  const index = Number(saved);
+  return TABS[index] ? index : 0;
+}
+
 function getInitialTab(): number {
   if (typeof window === 'undefined') return 0;
 
   // Prefer the value injected pre-hydration to prevent initial render mismatch.
   const attr = document.documentElement.dataset.dashboardTab;
-  if (attr) {
-    const parsed = Number.parseInt(attr, 10);
-    if (!Number.isNaN(parsed)) return parsed;
-  }
+  if (attr) return toTabIndex(attr);
 
   try {
-    const saved = localStorage.getItem('dashboardTab');
-    if (!saved) return 0;
-    const parsed = Number.parseInt(saved, 10);
-    return Number.isNaN(parsed) ? 0 : parsed;
+    return toTabIndex(localStorage.getItem('dashboardTab'));
   } catch {
     return 0;
   }
@@ -95,9 +95,9 @@ export default function ClientHome() {
   return (
     <>
       <AppBar position="static">
-        <Toolbar>
+        <Toolbar sx={{ flexWrap: 'wrap', rowGap: 1.5, py: 1.5 }}>
           <DashboardIcon sx={{ mr: 2 }} />
-          <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
+          <Typography variant="h6" component="h1" sx={{ flex: '1 1 200px' }}>
             Observability Benchmarking Dashboard
           </Typography>
           <FormControl sx={{ minWidth: 200 }} size="small">
@@ -140,7 +140,7 @@ export default function ClientHome() {
         </Toolbar>
       </AppBar>
 
-      <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
+      <Container component="main" maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
         <Paper elevation={3}>
           <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
             <Tabs
@@ -148,10 +148,11 @@ export default function ClientHome() {
               onChange={handleTabChange}
               aria-label="dashboard tabs"
               variant="scrollable"
-              scrollButtons={false}
+              scrollButtons="auto"
+              allowScrollButtonsMobile
             >
-              {TABS.map(({ label }) => (
-                <Tab key={label} label={label} />
+              {TABS.map(({ label }, index) => (
+                <Tab key={label} id={`tab-${index}`} label={label} />
               ))}
             </Tabs>
           </Box>

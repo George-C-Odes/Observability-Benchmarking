@@ -32,9 +32,11 @@ describe('ScriptCard', () => {
     expect(screen.getByText('Build All')).toBeInTheDocument();
     expect(screen.getByText('Build every dashboard image')).toBeInTheDocument();
     expect(screen.getByText('docker')).toBeInTheDocument();
+    // The tooltip with the command must not replace the visible name.
+    expect(screen.getByText('Build All')).not.toHaveAttribute('aria-label');
 
-    await user.click(screen.getByRole('button', { name: /copy command/i }));
-    await user.click(screen.getByRole('button', { name: 'Execute' }));
+    await user.click(screen.getByRole('button', { name: 'Copy command for Build All' }));
+    await user.click(screen.getByRole('button', { name: 'Execute Build All' }));
 
     expect(onCopyAction).toHaveBeenCalledOnce();
     expect(onExecuteAction).toHaveBeenCalledOnce();
@@ -55,7 +57,9 @@ describe('ScriptCard', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Executing...' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /copied!/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Executing... Build All' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Copied command for Build All' }),
+    ).toBeInTheDocument();
   });
 });

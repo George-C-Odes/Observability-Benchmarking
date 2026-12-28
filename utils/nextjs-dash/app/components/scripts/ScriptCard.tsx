@@ -42,20 +42,27 @@ export const ScriptCard = React.memo(function ScriptCard({
   onCopyAction,
   onExecuteAction,
 }: ScriptCardProps) {
+  const executeText = executing ? 'Executing...' : 'Execute';
+
   return (
     <Card key={script.name} sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <CardContent sx={{ flexGrow: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <TerminalIcon sx={{ mr: 1, color: accentColor }} />
-            <Tooltip title={script.command} arrow placement="top">
+            <Tooltip title={script.command} describeChild arrow placement="top">
               <Typography variant="h6" component="div" sx={{ fontSize: '0.95rem' }}>
                 {script.name}
               </Typography>
             </Tooltip>
           </Box>
           <Tooltip title={copySuccess ? 'Copied!' : 'Copy command'} arrow>
-            <IconButton size="small" onClick={onCopyAction} sx={{ ml: 1 }}>
+            <IconButton
+              aria-label={`${copySuccess ? 'Copied' : 'Copy'} command for ${script.name}`}
+              size="small"
+              onClick={onCopyAction}
+              sx={{ ml: 1 }}
+            >
               <ContentCopyIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -80,10 +87,11 @@ export const ScriptCard = React.memo(function ScriptCard({
                 executing ? <CircularProgress size={16} color="inherit" /> : <PlayArrowIcon />
               }
               onClick={onExecuteAction}
+              aria-label={`${executeText} ${script.name}`}
               disabled={executing || Boolean(executeDisabled)}
               fullWidth
             >
-              {executing ? 'Executing...' : 'Execute'}
+              {executeText}
             </Button>
           </span>
         </Tooltip>

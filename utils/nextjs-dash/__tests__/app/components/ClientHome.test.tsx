@@ -16,6 +16,7 @@ vi.mock('@mui/material', async () => {
   };
 
   type MockTabProps = {
+    id?: string;
     label: React.ReactNode;
     selected?: boolean;
     onSelect?: (event: React.SyntheticEvent) => void;
@@ -35,8 +36,9 @@ vi.mock('@mui/material', async () => {
         })}
       </div>
     ),
-    Tab: ({ label, selected, onSelect }: MockTabProps) => (
+    Tab: ({ id, label, selected, onSelect }: MockTabProps) => (
       <button
+        id={id}
         type="button"
         role="tab"
         aria-selected={selected ? 'true' : 'false'}
@@ -203,8 +205,8 @@ describe('ClientHome', () => {
     expect(systemTab).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('defaults to tab 0 for invalid localStorage value', async () => {
-    localStorage.setItem('dashboardTab', 'not-a-number');
+  it.each(['not-a-number', '7', '-1', '1.5'])('opens tab 0 for saved tab "%s"', async (saved) => {
+    localStorage.setItem('dashboardTab', saved);
     await renderClientHomeAndWaitForActiveTab();
 
     expect(screen.getByRole('tab', { name: 'Service Health' })).toHaveAttribute(
@@ -255,6 +257,11 @@ describe('ClientHome', () => {
     const panel = screen.getByRole('tabpanel');
     expect(panel).toBeInTheDocument();
     expect(panel).toHaveAttribute('id', 'tabpanel-0');
+    expect(panel).toHaveAccessibleName('Service Health');
+    expect(screen.getByRole('main')).toContainElement(panel);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Observability Benchmarking Dashboard',
+    );
   });
 
   it('switches all seven tabs without crashing', async () => {
