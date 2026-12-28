@@ -287,7 +287,9 @@ describe('ServiceHealth', () => {
     try {
       mockHealthResponse([{ name: 'loki', status: 'up' }]);
       render(<ServiceHealth />);
-      await screen.findByText('loki');
+      // Not findBy: it can return before the effect that starts the clock has run.
+      await act(async () => {});
+      expect(screen.getByText('loki')).toBeInTheDocument();
       const ticks = vi.mocked(setInterval).mock.calls.map(([tick]) => tick as () => void);
       // ServiceHealth calls this hook once per render.
       const renders = useServiceActionsConfigMock.mock.calls.length;
