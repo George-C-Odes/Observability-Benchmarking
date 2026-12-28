@@ -7,6 +7,7 @@ import org.jboss.logging.MDC;
 /**
  * Application-layer event emitted during job execution.
  *
+ * @param sequence position in the job's event stream, starting at 1; 0 until the job publishes it
  * @param type event type
  * @param stream output stream or system stream
  * @param ts event timestamp
@@ -21,6 +22,7 @@ import org.jboss.logging.MDC;
  * @param requestId request correlation identifier when present
  */
 public record JobEvent(
+    long sequence,
     String type,
     String stream,
     Instant ts,
@@ -43,6 +45,7 @@ public record JobEvent(
    */
   public static JobEvent log(String stream, String message) {
     return new JobEvent(
+        0,
         "log",
         stream,
         Instant.now(),
@@ -65,6 +68,7 @@ public record JobEvent(
    */
   public static JobEvent status(String message) {
     return new JobEvent(
+        0,
         "status",
         "system",
         Instant.now(),
@@ -127,6 +131,29 @@ public record JobEvent(
         "terminalSummary", jobId, jobStatus, createdAt, startedAt, finishedAt, exitCode, lastLine);
   }
 
+  /**
+   * Copies this event with its position in the job's event stream.
+   *
+   * @param position the assigned position
+   * @return the numbered event
+   */
+  JobEvent withSequence(long position) {
+    return new JobEvent(
+        position,
+        type,
+        stream,
+        ts,
+        message,
+        jobId,
+        jobStatus,
+        createdAt,
+        startedAt,
+        finishedAt,
+        exitCode,
+        lastLine,
+        requestId);
+  }
+
   private static JobEvent snapshot(
       String type,
       UUID jobId,
@@ -137,6 +164,7 @@ public record JobEvent(
       Integer exitCode,
       String lastLine) {
     return new JobEvent(
+        0,
         type,
         "system",
         Instant.now(),

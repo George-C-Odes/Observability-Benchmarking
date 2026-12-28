@@ -73,7 +73,7 @@ class JobInfrastructureTest {
     store.markFinished(jobId, "SUCCEEDED", Instant.parse("2026-01-01T00:00:02Z"), 0);
 
     AssertSubscriber<JobEvent> subscriber =
-        store.events(jobId).subscribe().withSubscriber(AssertSubscriber.create(20));
+        store.events(jobId, 0).subscribe().withSubscriber(AssertSubscriber.create(20));
     subscriber.awaitCompletion();
 
     List<JobEvent> events = subscriber.getItems();
@@ -111,9 +111,13 @@ class JobInfrastructureTest {
 
     UUID unknownJobId = UUID.randomUUID();
     assertThrows(
-        IllegalArgumentException.class,
+        JobNotFoundException.class,
         () -> store.status(unknownJobId),
         "requesting the status of an unknown job should fail");
+    assertThrows(
+        JobNotFoundException.class,
+        () -> store.validateRunId(unknownJobId, "run-1"),
+        "an unknown job should not be reported as a run mismatch");
   }
 
   @Test
@@ -126,7 +130,7 @@ class JobInfrastructureTest {
     }
 
     List<JobEvent> replayed =
-        store.events(jobId).select().first(100).collect().asList().await().indefinitely();
+        store.events(jobId, 0).select().first(100).collect().asList().await().indefinitely();
 
     assertFalse(
         replayed.stream().anyMatch(event -> "line-0".equals(event.message())),
@@ -163,7 +167,7 @@ class JobInfrastructureTest {
           }
 
           @Override
-          public Multi<JobEvent> events(UUID jobId) {
+          public Multi<JobEvent> events(UUID jobId, long afterSequence) {
             throw new UnsupportedOperationException();
           }
 

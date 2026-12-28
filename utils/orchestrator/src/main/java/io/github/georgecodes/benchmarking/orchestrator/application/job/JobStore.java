@@ -28,9 +28,10 @@ public interface JobStore {
    * Returns a replayable event stream for the job.
    *
    * @param jobId the job identifier
+   * @param afterSequence replays only events newer than this one; 0 replays all of them
    * @return the replayable event stream for the job
    */
-  Multi<JobEvent> events(UUID jobId);
+  Multi<JobEvent> events(UUID jobId, long afterSequence);
 
   /**
    * Emits an event for the job and persists/buffers it.
@@ -64,6 +65,7 @@ public interface JobStore {
    * @param jobId the job identifier
    * @param runId the run identifier supplied by the caller
    * @throws JobRunConflictException on mismatch
+   * @throws JobNotFoundException when a run ID is given for an unknown job
    */
   void validateRunId(UUID jobId, String runId);
 }

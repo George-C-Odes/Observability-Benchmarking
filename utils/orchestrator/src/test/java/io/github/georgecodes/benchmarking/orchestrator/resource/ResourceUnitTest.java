@@ -34,12 +34,15 @@ import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.sse.OutboundSseEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jboss.resteasy.reactive.server.jaxrs.SseImpl;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -176,6 +179,7 @@ class ResourceUnitTest {
     AtomicReference<String> submittedRunId = new AtomicReference<>();
     AtomicReference<UUID> validatedJobId = new AtomicReference<>();
     AtomicReference<String> validatedRunId = new AtomicReference<>();
+    AtomicLong resumedAfter = new AtomicLong();
 
     CommandPolicy policy =
         new CommandPolicy(emptyPathsConfig(), emptyCommandGroupValidatorRegistry()) {
@@ -219,7 +223,8 @@ class ResourceUnitTest {
 
           @Override
           public Multi<io.github.georgecodes.benchmarking.orchestrator.application.job.JobEvent>
-              events(UUID id) {
+              events(UUID id, long afterSequence) {
+            resumedAfter.set(afterSequence);
             return Multi.createFrom()
                 .items(
                     io.github.georgecodes.benchmarking.orchestrator.application.job.JobEvent.status(
@@ -252,10 +257,23 @@ class ResourceUnitTest {
     assertEquals(jobId, validatedJobId.get());
     assertEquals("run-1", validatedRunId.get());
 
-    List<JobEvent> events =
-        resource.events(jobId, "run-1").collect().asList().await().indefinitely();
+    List<OutboundSseEvent> events =
+        resource
+            .events(jobId, "run-1", "7", new SseImpl())
+            .collect()
+            .asList()
+            .await()
+            .indefinitely();
     assertEquals(2, events.size());
-    assertEquals("terminalSummary", events.get(1).type());
+    assertEquals("terminalSummary", ((JobEvent) events.get(1).getData()).type());
+    assertEquals(7, resumedAfter.get());
+
+    // Without a usable ID the client gets the whole stream.
+    for (String unusable : new String[] {null, "", "-1", "1x", "9".repeat(19)}) {
+      resumedAfter.set(-1);
+      resource.events(jobId, "run-1", unusable, new SseImpl());
+      assertEquals(0, resumedAfter.get());
+    }
   }
 
   private static ServiceHealthConfig emptyHealthConfig() {

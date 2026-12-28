@@ -27,6 +27,9 @@ final class InMemoryJob {
   /** Guarded by this job's monitor, together with replay/registration and event publication. */
   private final Deque<JobEvent> buffer;
 
+  /** Sequence of the newest event. Guarded by this job's monitor, like the buffer. */
+  private long lastSequence;
+
   private final int maxLines;
 
   /** Concurrent removal allows termination callbacks to run independently of publication. */
@@ -75,7 +78,7 @@ final class InMemoryJob {
             previous.lastLine()));
   }
 
-  /** Buffers an event and publishes it to the current subscribers in replay order. */
+  /** Numbers and buffers an event, then publishes it to subscribers in replay order. */
   synchronized void emit(JobEvent event) {
     if ("log".equals(event.type()) && event.message() != null) {
       state.updateAndGet(previous ->
@@ -91,12 +94,14 @@ final class InMemoryJob {
     if (buffer.size() >= maxLines) {
       buffer.removeFirst();
     }
-    buffer.addLast(event);
+    lastSequence++;
+    JobEvent numbered = event.withSequence(lastSequence);
+    buffer.addLast(numbered);
 
     // Stable membership preserves copy-on-write iteration semantics without copying on churn.
     for (MultiEmitter<? super JobEvent> emitter : List.copyOf(emitters)) {
       try {
-        emitter.emit(event);
+        emitter.emit(numbered);
       } catch (IllegalStateException ex) {
         emitters.remove(emitter);
         log.tracef("Removed dead emitter for job %s: %s", id, ex.getMessage());
@@ -117,15 +122,21 @@ final class InMemoryJob {
     }
   }
 
-  /** Creates a stream that replays the bounded history before receiving live events. */
-  Multi<JobEvent> multi() {
-    return Multi.createFrom().<JobEvent>emitter(this::subscribe);
+  /**
+   * Creates a stream that replays the bounded history before receiving live events.
+   *
+   * @param afterSequence replays only events newer than this one; 0 replays all of them
+   */
+  Multi<JobEvent> multi(long afterSequence) {
+    return Multi.createFrom().<JobEvent>emitter(emitter -> subscribe(emitter, afterSequence));
   }
 
   /** Replay and registration share the publication lock so no events fall between them. */
-  private synchronized void subscribe(MultiEmitter<? super JobEvent> emitter) {
+  private synchronized void subscribe(MultiEmitter<? super JobEvent> emitter, long afterSequence) {
     for (JobEvent event : List.copyOf(buffer)) {
-      emitter.emit(event);
+      if (event.sequence() > afterSequence) {
+        emitter.emit(event);
+      }
     }
     emitters.add(emitter);
     emitter.onTermination(() -> emitters.remove(emitter));

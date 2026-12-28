@@ -54,11 +54,12 @@ public class InMemoryJobStore implements JobStore {
    * Returns a replayable event stream for the given job.
    *
    * @param jobId the job identifier
+   * @param afterSequence replays only events newer than this one; 0 replays all of them
    * @return the event stream associated with the job
    */
   @Override
-  public Multi<JobEvent> events(UUID jobId) {
-    return get(jobId).multi();
+  public Multi<JobEvent> events(UUID jobId, long afterSequence) {
+    return get(jobId).multi(afterSequence);
   }
 
   /**
@@ -118,6 +119,8 @@ public class InMemoryJobStore implements JobStore {
       return;
     }
 
+    // Unknown jobs must not look like a run mismatch: clients treat the two differently.
+    get(jobId);
     String expected = jobRunIds.get(jobId);
     if (expected == null) {
       throw new JobRunConflictException("stale_run", "Job is not bound to this run");
@@ -175,7 +178,7 @@ public class InMemoryJobStore implements JobStore {
   private InMemoryJob get(UUID id) {
     InMemoryJob j = jobs.get(id);
     if (j == null) {
-      throw new IllegalArgumentException("Unknown jobId: " + id);
+      throw new JobNotFoundException(id);
     }
     return j;
   }
