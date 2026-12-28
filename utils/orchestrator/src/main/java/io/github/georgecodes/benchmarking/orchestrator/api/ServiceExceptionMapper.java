@@ -28,6 +28,7 @@ public class ServiceExceptionMapper implements ExceptionMapper<ServiceException>
         switch (e.getType()) {
           case NOT_FOUND -> Response.Status.NOT_FOUND;
           case VALIDATION_ERROR -> Response.Status.BAD_REQUEST;
+          case CONFLICT -> Response.Status.CONFLICT;
           case IO_ERROR -> Response.Status.INTERNAL_SERVER_ERROR;
         };
 

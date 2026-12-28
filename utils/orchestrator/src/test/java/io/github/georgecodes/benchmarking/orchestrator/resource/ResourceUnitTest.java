@@ -61,7 +61,8 @@ class ResourceUnitTest {
 
   @Test
   void envResourceDelegatesAndValidatesRequest() {
-    EnvFileService.EnvFileContent content = new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env");
+    EnvFileService.EnvFileContent content =
+        new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env", "v1");
     AtomicReference<String> updated = new AtomicReference<>();
 
     EnvFileService service =
@@ -72,9 +73,9 @@ class ResourceUnitTest {
           }
 
           @Override
-          public EnvFileUpdate updateEnvFile(String newContent) {
+          public EnvFileUpdate updateEnvFile(String newContent, String expectedVersion) {
             updated.set(newContent);
-            return new EnvFileUpdate("ok", "backup");
+            return new EnvFileUpdate("ok", "backup", expectedVersion);
           }
         };
 
@@ -82,39 +83,37 @@ class ResourceUnitTest {
 
     assertEquals(content, resource.getEnvFile());
     assertEquals(
-        "backup",
-        resource.updateEnvFile(new EnvResource.EnvUpdateRequest("B=2\n")).backupFilename());
+        new EnvFileService.EnvFileUpdate("ok", "backup", "v1"),
+        resource.updateEnvFile(new EnvResource.EnvUpdateRequest("B=2\n", "v1")));
     assertEquals("B=2\n", updated.get());
     assertThrows(BadRequestException.class, () -> resource.updateEnvFile(null));
     assertThrows(
         BadRequestException.class,
-        () -> resource.updateEnvFile(new EnvResource.EnvUpdateRequest(null)));
+        () -> resource.updateEnvFile(new EnvResource.EnvUpdateRequest(null, null)));
   }
 
   @Test
   void benchmarkTargetsResourceDelegatesAndValidatesRequest() {
     BenchmarkTargetsService.BenchmarkTargetsContent content =
         new BenchmarkTargetsService.BenchmarkTargetsContent(
-            List.of("https://one.example"), "/tmp/benchmark-targets.txt");
+            List.of("https://one.example"), "/tmp/benchmark-targets.txt", "v1");
     AtomicReference<List<String>> updated = new AtomicReference<>();
 
     BenchmarkTargetsResource resource = getBenchmarkTargetsResource(content, updated);
 
     assertEquals(content, resource.getTargets());
     assertEquals(
-        "backup",
-        resource
-            .updateTargets(
-                new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(
-                    List.of("https://two.example")))
-            .backupFilename());
+        new BenchmarkTargetsService.BenchmarkTargetsUpdate("ok", "backup", "v1"),
+        resource.updateTargets(
+            new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(
+                List.of("https://two.example"), "v1")));
     assertEquals(List.of("https://two.example"), updated.get());
     assertThrows(BadRequestException.class, () -> resource.updateTargets(null));
     assertThrows(
         BadRequestException.class,
         () ->
             resource.updateTargets(
-                new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(null)));
+                new BenchmarkTargetsResource.BenchmarkTargetsUpdateRequest(null, null)));
   }
 
   private static @NonNull BenchmarkTargetsResource getBenchmarkTargetsResource(
@@ -128,9 +127,9 @@ class ResourceUnitTest {
           }
 
           @Override
-          public BenchmarkTargetsUpdate updateTargets(List<String> urls) {
+          public BenchmarkTargetsUpdate updateTargets(List<String> urls, String expectedVersion) {
             updated.set(urls);
-            return new BenchmarkTargetsUpdate("ok", "backup");
+            return new BenchmarkTargetsUpdate("ok", "backup", expectedVersion);
           }
         };
 

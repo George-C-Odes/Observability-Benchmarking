@@ -2,6 +2,7 @@ package io.github.georgecodes.benchmarking.orchestrator.application;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.georgecodes.benchmarking.orchestrator.application.ServiceException.Type;
+import io.github.georgecodes.benchmarking.orchestrator.domain.BenchmarkTargetsFile;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -9,7 +10,6 @@ import java.io.Serial;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.jbosslog.JBossLog;
 
@@ -51,15 +51,12 @@ public class BenchmarkTargetsService {
         throw new BenchmarkTargetsException("Benchmark targets file not found", Type.NOT_FOUND);
       }
 
-      List<String> allLines = Files.readAllLines(path);
-      List<String> urls =
-          allLines.stream()
-              .map(String::trim)
-              .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-              .toList();
+      String content = Files.readString(path);
+      List<String> urls = BenchmarkTargetsFile.urls(content);
 
       log.infof("Read %d benchmark target(s) from: %s", urls.size(), path.toAbsolutePath());
-      return new BenchmarkTargetsContent(urls, path.toAbsolutePath().toString());
+      return new BenchmarkTargetsContent(
+          urls, path.toAbsolutePath().toString(), FileVersion.of(content));
     } catch (IOException e) {
       log.errorf(e, "Failed to read benchmark targets file: %s", filePath);
       throw new BenchmarkTargetsException(
@@ -68,14 +65,17 @@ public class BenchmarkTargetsService {
   }
 
   /**
-   * Updates the benchmark targets file with a new URL list. Creates a timestamped backup before
-   * modification.
+   * Updates the benchmark targets file with a new URL list and keeps its comments. Creates a
+   * timestamped backup before modification. Synchronized, so that of two updates based on the same
+   * version only one succeeds.
    *
    * @param urls the new list of benchmark target URLs
+   * @param expectedVersion the version this update is based on, or {@code null} to overwrite any
    * @return BenchmarkTargetsUpdate with success message and backup filename
    * @throws BenchmarkTargetsException if file cannot be updated
    */
-  public BenchmarkTargetsUpdate updateTargets(List<String> urls) {
+  public synchronized BenchmarkTargetsUpdate updateTargets(
+      List<String> urls, String expectedVersion) {
     validateUrls(urls);
     String filePath = paths.workspace().benchmarkTargets();
 
@@ -87,31 +87,26 @@ public class BenchmarkTargetsService {
         throw new BenchmarkTargetsException("Benchmark targets file not found", Type.NOT_FOUND);
       }
 
-      // Preserve the header comments from the original file
-      List<String> originalLines = Files.readAllLines(path);
-      List<String> headerComments = new ArrayList<>();
-      for (String line : originalLines) {
-        String trimmed = line.trim();
-        if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-          headerComments.add(line);
-        } else {
-          break;
-        }
+      String originalContent = Files.readString(path);
+      if (FileVersion.isStale(expectedVersion, originalContent)) {
+        throw new BenchmarkTargetsException(
+            "The file was changed after it was loaded. Reload it, then make your changes again.",
+            Type.CONFLICT);
       }
 
       // Create backup
       String backupFilename = createBackup(path);
 
-      // Write: header comments + URLs
-      List<String> newContent = new ArrayList<>(headerComments);
-      newContent.addAll(urls);
-      Files.writeString(path, String.join("\n", newContent) + "\n");
+      // Replace the URLs, keep the comments
+      String newContent = BenchmarkTargetsFile.withUrls(originalContent, urls);
+      Files.writeString(path, newContent);
 
       log.infof(
           "Updated benchmark targets file with %d URL(s): %s", urls.size(), path.toAbsolutePath());
       return new BenchmarkTargetsUpdate(
           "Benchmark targets updated successfully (%d URLs)".formatted(urls.size()),
-          backupFilename);
+          backupFilename,
+          FileVersion.of(newContent));
     } catch (IOException e) {
       log.errorf(e, "Failed to update benchmark targets file: %s", filePath);
       throw new BenchmarkTargetsException(
@@ -189,15 +184,17 @@ public class BenchmarkTargetsService {
    *
    * @param urls the list of active benchmark target URLs
    * @param absolutePath the absolute path to the targets file
+   * @param version identifies the file content; send it back with an update
    */
   public record BenchmarkTargetsContent(
-      List<String> urls, @JsonProperty("path") String absolutePath) {
+      List<String> urls, @JsonProperty("path") String absolutePath, String version) {
 
     /**
      * Creates benchmark target content with an immutable URL list.
      *
      * @param urls the active benchmark target URLs
      * @param absolutePath the absolute path to the benchmark targets file
+     * @param version identifies the file content
      */
     public BenchmarkTargetsContent {
       urls = List.copyOf(urls);
@@ -209,9 +206,10 @@ public class BenchmarkTargetsService {
    *
    * @param message success message
    * @param backupFilename the filename of the backup created before update
+   * @param version identifies the file content after the update
    */
   public record BenchmarkTargetsUpdate(
-      String message, @JsonProperty("backup") String backupFilename) {}
+      String message, @JsonProperty("backup") String backupFilename, String version) {}
 
   /** Exception thrown when benchmark targets file operations fail. */
   public static class BenchmarkTargetsException extends ServiceException {

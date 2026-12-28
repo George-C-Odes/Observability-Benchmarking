@@ -49,7 +49,7 @@ public class EnvFileService {
       String content = Files.readString(path);
       log.infof("Successfully read environment file from: %s", path.toAbsolutePath());
 
-      return new EnvFileContent(content, path.toAbsolutePath().toString());
+      return new EnvFileContent(content, path.toAbsolutePath().toString(), FileVersion.of(content));
     } catch (IOException e) {
       log.errorf(e, "Failed to read environment file: %s", envFilePath);
       throw new EnvFileException(
@@ -59,13 +59,15 @@ public class EnvFileService {
 
   /**
    * Updates the environment file with new content. Automatically creates a timestamped backup
-   * before modification.
+   * before modification. Synchronized, so that of two updates based on the same version only one
+   * succeeds.
    *
    * @param newContent the new content to write
+   * @param expectedVersion the version this update is based on, or {@code null} to overwrite any
    * @return EnvFileUpdate result containing success message and backup filename
    * @throws EnvFileException if file cannot be updated
    */
-  public EnvFileUpdate updateEnvFile(String newContent) {
+  public synchronized EnvFileUpdate updateEnvFile(String newContent, String expectedVersion) {
     validateContent(newContent);
     String envFilePath = paths.workspace().env();
 
@@ -77,6 +79,12 @@ public class EnvFileService {
         throw new EnvFileException("Environment file not found", Type.NOT_FOUND);
       }
 
+      if (FileVersion.isStale(expectedVersion, Files.readString(path))) {
+        throw new EnvFileException(
+            "The file was changed after it was loaded. Reload it, then make your changes again.",
+            Type.CONFLICT);
+      }
+
       // Create backup
       String backupFilename = createBackup(path);
 
@@ -84,7 +92,8 @@ public class EnvFileService {
       Files.writeString(path, newContent);
       log.infof("Successfully updated environment file: %s", path.toAbsolutePath());
 
-      return new EnvFileUpdate("Environment file updated successfully", backupFilename);
+      return new EnvFileUpdate(
+          "Environment file updated successfully", backupFilename, FileVersion.of(newContent));
     } catch (IOException e) {
       log.errorf(e, "Failed to update environment file: %s", envFilePath);
       throw new EnvFileException(
@@ -126,16 +135,20 @@ public class EnvFileService {
    *
    * @param content the file content
    * @param absolutePath the absolute path to the file
+   * @param version identifies this content; send it back with an update
    */
-  public record EnvFileContent(String content, @JsonProperty("path") String absolutePath) {}
+  public record EnvFileContent(
+      String content, @JsonProperty("path") String absolutePath, String version) {}
 
   /**
    * Immutable record representing the result of an environment file update.
    *
    * @param message success message
    * @param backupFilename the filename of the backup created
+   * @param version identifies the content after the update
    */
-  public record EnvFileUpdate(String message, @JsonProperty("backup") String backupFilename) {}
+  public record EnvFileUpdate(
+      String message, @JsonProperty("backup") String backupFilename, String version) {}
 
   /** Exception thrown when environment file operations fail. */
   public static class EnvFileException extends ServiceException {

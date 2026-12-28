@@ -50,13 +50,15 @@ public class BenchmarkTargetsResource {
    * Request body for updating benchmark targets.
    *
    * @param urls the new list of benchmark target URLs
+   * @param version the version from the last read; omit it to overwrite any changes made since
    */
-  public record BenchmarkTargetsUpdateRequest(List<String> urls) {
+  public record BenchmarkTargetsUpdateRequest(List<String> urls, String version) {
 
     /**
      * Creates an update request with an immutable copy of the provided URL list.
      *
      * @param urls the new list of benchmark target URLs
+     * @param version the version from the last read
      */
     public BenchmarkTargetsUpdateRequest {
       if (urls != null) {
@@ -85,6 +87,6 @@ public class BenchmarkTargetsResource {
     if (request == null || request.urls() == null) {
       throw new BadRequestException("urls list is required");
     }
-    return benchmarkTargetsService.updateTargets(request.urls());
+    return benchmarkTargetsService.updateTargets(request.urls(), request.version());
   }
 }

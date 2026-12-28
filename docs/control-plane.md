@@ -71,6 +71,7 @@ The dashboard exposes a **Benchmark Targets** tab to select which service endpoi
 - Chip-based multiselect UI shows all available endpoints
 - Quick-filter group buttons for fast grouped selection (Java, JVM, Native, Spring, Helidon, Go, Python, Platform, Virtual, Reactive, All, None)
 - Changes are saved to `config/benchmark-targets.txt` via the orchestrator (`POST /v1/benchmark-targets`)
+- Comments in the file are kept; a comment stays above the URL that it precedes, or moves to the next remaining one when that URL is deselected
 - The wrk2 load generator reads this file on each run
 
 ### 3) Run curated command presets

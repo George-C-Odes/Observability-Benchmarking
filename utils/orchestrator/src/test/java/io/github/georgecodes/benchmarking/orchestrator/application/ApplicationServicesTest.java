@@ -30,7 +30,7 @@ class ApplicationServicesTest {
     assertEquals("OLD=1\n", read.content());
     assertEquals(envFile.toAbsolutePath().toString(), read.absolutePath());
 
-    EnvFileService.EnvFileUpdate update = service.updateEnvFile("NEW=2\n");
+    EnvFileService.EnvFileUpdate update = service.updateEnvFile("NEW=2\n", null);
     assertEquals("Environment file updated successfully", update.message());
     assertTrue(update.backupFilename().startsWith("compose.env.backup."));
     assertEquals("NEW=2\n", Files.readString(envFile));
@@ -48,7 +48,7 @@ class ApplicationServicesTest {
     assertEquals(ServiceException.Type.NOT_FOUND, missingEx.getType());
 
     EnvFileService.EnvFileException emptyEx =
-        assertThrows(EnvFileService.EnvFileException.class, () -> service.updateEnvFile(""));
+        assertThrows(EnvFileService.EnvFileException.class, () -> service.updateEnvFile("", null));
     assertEquals(ServiceException.Type.VALIDATION_ERROR, emptyEx.getType());
 
     Path directory = tempDir.resolve("env-dir");
@@ -62,7 +62,55 @@ class ApplicationServicesTest {
   }
 
   @Test
-  void benchmarkTargetsServiceReadsUpdatesAndPreservesHeaderComments() throws Exception {
+  void envFileServiceRefusesToOverwriteChangesMadeSinceTheRead() throws Exception {
+    Path envFile = Files.writeString(tempDir.resolve("versioned.env"), "A: 1\n");
+    EnvFileService service =
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt"), null));
+    String loaded = service.readEnvFile().version();
+
+    String saved = service.updateEnvFile("A: 2\n", loaded).version();
+    assertEquals(service.readEnvFile().version(), saved);
+    service.updateEnvFile("A: 3\n", saved);
+
+    Files.writeString(envFile, "A: 3\nEDITED: elsewhere\n");
+    long filesBefore = countFiles(tempDir);
+    EnvFileService.EnvFileException conflict =
+        assertThrows(
+            EnvFileService.EnvFileException.class, () -> service.updateEnvFile("A: 4\n", saved));
+    assertEquals(ServiceException.Type.CONFLICT, conflict.getType());
+    assertEquals("A: 3\nEDITED: elsewhere\n", Files.readString(envFile));
+    assertEquals(filesBefore, countFiles(tempDir), "a refused update must not leave a backup");
+  }
+
+  @Test
+  void benchmarkTargetsServiceRefusesToOverwriteChangesMadeSinceTheRead() throws Exception {
+    Path targets =
+        Files.writeString(tempDir.resolve("versioned.txt"), "# header\nhttp://one.example\n");
+    BenchmarkTargetsService service =
+        new BenchmarkTargetsService(pathsConfig(tempDir, tempDir.resolve(".env"), targets, null));
+    String loaded = service.readTargets().version();
+
+    String saved = service.updateTargets(List.of("http://two.example"), loaded).version();
+    assertEquals(service.readTargets().version(), saved);
+
+    // Only a comment changed, so the URL list alone would not show it.
+    Files.writeString(targets, "# new header\nhttp://two.example\n");
+    BenchmarkTargetsService.BenchmarkTargetsException conflict =
+        assertThrows(
+            BenchmarkTargetsService.BenchmarkTargetsException.class,
+            () -> service.updateTargets(List.of("http://three.example"), saved));
+    assertEquals(ServiceException.Type.CONFLICT, conflict.getType());
+    assertEquals("# new header\nhttp://two.example\n", Files.readString(targets));
+  }
+
+  private static long countFiles(Path directory) throws Exception {
+    try (var files = Files.list(directory)) {
+      return files.count();
+    }
+  }
+
+  @Test
+  void benchmarkTargetsServiceReadsUpdatesAndPreservesComments() throws Exception {
     Path targetsFile = tempDir.resolve("benchmark-targets.txt");
     Files.writeString(
         targetsFile,
@@ -77,12 +125,13 @@ class ApplicationServicesTest {
     assertEquals(targetsFile.toAbsolutePath().toString(), read.absolutePath());
 
     BenchmarkTargetsService.BenchmarkTargetsUpdate update =
-        service.updateTargets(List.of("https://three.example", "http://four.example"));
+        service.updateTargets(List.of("https://three.example", "http://four.example"), null);
 
     assertEquals("Benchmark targets updated successfully (2 URLs)", update.message());
     assertTrue(update.backupFilename().startsWith("benchmark-targets.txt.backup."));
     assertEquals(
-        "# header\n\nhttps://three.example\nhttp://four.example\n", Files.readString(targetsFile));
+        "# header\n\nhttps://three.example\nhttp://four.example\n# ignored inline comment\n",
+        Files.readString(targetsFile));
     assertTrue(Files.exists(targetsFile.resolveSibling(update.backupFilename())));
   }
 
@@ -101,25 +150,25 @@ class ApplicationServicesTest {
         ServiceException.Type.VALIDATION_ERROR,
         assertThrows(
                 BenchmarkTargetsService.BenchmarkTargetsException.class,
-                () -> service.updateTargets(null))
+                () -> service.updateTargets(null, null))
             .getType());
     assertEquals(
         ServiceException.Type.VALIDATION_ERROR,
         assertThrows(
                 BenchmarkTargetsService.BenchmarkTargetsException.class,
-                () -> service.updateTargets(List.of(" ")))
+                () -> service.updateTargets(List.of(" "), null))
             .getType());
     assertEquals(
         ServiceException.Type.VALIDATION_ERROR,
         assertThrows(
                 BenchmarkTargetsService.BenchmarkTargetsException.class,
-                () -> service.updateTargets(List.of("ftp://example.com")))
+                () -> service.updateTargets(List.of("ftp://example.com"), null))
             .getType());
     assertEquals(
         ServiceException.Type.VALIDATION_ERROR,
         assertThrows(
                 BenchmarkTargetsService.BenchmarkTargetsException.class,
-                () -> service.updateTargets(List.of("://bad")))
+                () -> service.updateTargets(List.of("://bad"), null))
             .getType());
 
     Path directory = tempDir.resolve("targets-dir");

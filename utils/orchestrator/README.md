@@ -101,13 +101,15 @@ Errors: an unknown job, for example after a restart, returns `404 Not Found`; a 
 
 ### Environment file management
 
-- `GET /v1/env` — return `{ content, path }` for the configured env file
-- `POST /v1/env` — update env file content (creates a backup)
+- `GET /v1/env` — return `{ content, path, version }` for the configured env file
+- `POST /v1/env` — update env file content (creates a backup); body: `{ "content": "...", "version": "..." }`
 
 ### Benchmark targets management
 
-- `GET /v1/benchmark-targets` — return `{ urls, path }` for the configured benchmark targets file
-- `POST /v1/benchmark-targets` — update the URL list (creates a backup); body: `{ "urls": ["http://...","http://..."] }`
+- `GET /v1/benchmark-targets` — return `{ urls, path, version }` for the configured benchmark targets file
+- `POST /v1/benchmark-targets` — update the URL list, keeping the comments in the file (creates a backup); body: `{ "urls": ["http://...","http://..."], "version": "..." }`
+
+`version` identifies the file content. If you send the one from your last read and the file has changed since, the update gets `409 Conflict` and nothing is written. Without `version`, the update overwrites any such change. Each update returns the new `version`.
 
 ### Quarkus built-ins
 

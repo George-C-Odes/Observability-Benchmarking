@@ -48,8 +48,9 @@ public class EnvResource {
    * Request body for updating environment file.
    *
    * @param content the new content for the environment file
+   * @param version the version from the last read; omit it to overwrite any changes made since
    */
-  public record EnvUpdateRequest(String content) {}
+  public record EnvUpdateRequest(String content, String version) {}
 
   /**
    * Update the environment file with new content. Creates a backup before modifying.
@@ -71,6 +72,6 @@ public class EnvResource {
     if (request == null || request.content() == null) {
       throw new BadRequestException("Content is required");
     }
-    return envFileService.updateEnvFile(request.content());
+    return envFileService.updateEnvFile(request.content(), request.version());
   }
 }
