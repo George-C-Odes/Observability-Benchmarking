@@ -1,8 +1,6 @@
 package io.github.georgecodes.benchmarking.javalin.web;
 
 import io.github.georgecodes.benchmarking.javalin.config.ServiceConfig;
-import io.github.georgecodes.benchmarking.javalin.config.ServiceConfig.HandlerExecutionMode;
-import io.github.georgecodes.benchmarking.javalin.config.ServiceConfig.ThreadMode;
 import io.github.georgecodes.benchmarking.javalin.domain.HelloService;
 import io.github.georgecodes.benchmarking.javalin.infra.CacheProvider;
 import io.javalin.Javalin;
@@ -73,7 +71,12 @@ class HelloRoutesTest {
     void constructionPlatformMode() {
         HelloService service = new HelloService(CacheProvider.create(10));
         HelloRoutes routes = assertDoesNotThrow(
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), service, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                service,
+                registry
+            ));
 
         assertNotNull(routes);
     }
@@ -82,7 +85,12 @@ class HelloRoutesTest {
     void constructionVirtualMode() {
         HelloService service = new HelloService(CacheProvider.create(10));
         HelloRoutes routes = assertDoesNotThrow(
-            () -> new HelloRoutes(config(ThreadMode.VIRTUAL, HandlerExecutionMode.DIRECT), newExecutor(), service, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.VIRTUAL, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                service,
+                registry
+            ));
 
         assertNotNull(routes);
     }
@@ -99,13 +107,23 @@ class HelloRoutesTest {
         HelloService service = new HelloService(CacheProvider.create(10));
 
         assertThrows(NullPointerException.class,
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), null, service, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                null,
+                service,
+                registry
+            ));
     }
 
     @Test
     void rejectsNullHelloService() {
         assertThrows(NullPointerException.class,
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), null, registry));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                null,
+                registry
+            ));
     }
 
     @Test
@@ -113,13 +131,18 @@ class HelloRoutesTest {
         HelloService service = new HelloService(CacheProvider.create(10));
 
         assertThrows(NullPointerException.class,
-            () -> new HelloRoutes(config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT), newExecutor(), service, null));
+            () -> new HelloRoutes(
+                config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+                newExecutor(),
+                service,
+                null
+            ));
     }
 
     @Test
     void registerRejectsNullRoutes() {
         HelloRoutes routes = new HelloRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -131,7 +154,7 @@ class HelloRoutesTest {
     @Test
     void readyEndpointReturnsUp() throws Exception {
         Javalin app = startApp(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -151,7 +174,7 @@ class HelloRoutesTest {
     void platformEndpointReturnsResponseAndIncrementsCounter() throws Exception {
         MeterRegistry meterRegistry = new SimpleMeterRegistry();
         Javalin app = startApp(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             meterRegistry
@@ -177,7 +200,7 @@ class HelloRoutesTest {
     void virtualEndpointReturnsResponseAndIncrementsCounter() throws Exception {
         MeterRegistry meterRegistry = new SimpleMeterRegistry();
         Javalin app = startApp(
-            config(ThreadMode.VIRTUAL, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.VIRTUAL, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             meterRegistry
@@ -202,7 +225,7 @@ class HelloRoutesTest {
     @Test
     void inactiveEndpointReturnsNotFound() throws Exception {
         Javalin app = startApp(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.DIRECT),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -220,7 +243,7 @@ class HelloRoutesTest {
     @Test
     void offloadEndpointUsesExecutor() throws Exception {
         Javalin app = startApp(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.OFFLOAD),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.OFFLOAD),
             newExecutor(),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -239,7 +262,7 @@ class HelloRoutesTest {
     @Test
     void offloadEndpointPropagatesExceptionCauseAsServerError() throws Exception {
         Javalin app = startApp(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.OFFLOAD),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.OFFLOAD),
             new FailingExecutorService(new InterruptedException("boom")),
             new HelloService(CacheProvider.create(10)),
             registry,
@@ -273,7 +296,7 @@ class HelloRoutesTest {
     @Test
     void submitAndJoinRethrowsExecutionExceptionWhenCauseIsNotException() {
         HelloRoutes routes = new HelloRoutes(
-            config(ThreadMode.PLATFORM, HandlerExecutionMode.OFFLOAD),
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.OFFLOAD),
             new FailingExecutorService(new AssertionError("boom")),
             new HelloService(CacheProvider.create(10)),
             registry
@@ -287,7 +310,10 @@ class HelloRoutesTest {
         assertInstanceOf(ExecutionException.class, thrown.getCause());
     }
 
-    private ServiceConfig config(ThreadMode threadMode, HandlerExecutionMode handlerExecutionMode) {
+    private ServiceConfig config(
+        ServiceConfig.ThreadMode threadMode,
+        ServiceConfig.HandlerExecutionMode handlerExecutionMode
+    ) {
         return new ServiceConfig(8080, threadMode, 100, 0, 0, 10000, 60000L, handlerExecutionMode, 0);
     }
 

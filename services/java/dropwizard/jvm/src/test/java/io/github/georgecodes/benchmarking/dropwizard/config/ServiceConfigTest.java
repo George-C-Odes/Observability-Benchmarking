@@ -1,6 +1,5 @@
 package io.github.georgecodes.benchmarking.dropwizard.config;
 
-import io.github.georgecodes.benchmarking.dropwizard.config.ServiceConfig.ThreadMode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -21,24 +20,24 @@ class ServiceConfigTest {
     @NullAndEmptySource
     @ValueSource(strings = {"  ", "\t"})
     void threadModeDefaultsToPlatform(String input) {
-        assertEquals(ThreadMode.PLATFORM, ThreadMode.fromEnv(input));
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.ThreadMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"virtual", "vthread", "vthreads", "vt", "VIRTUAL", " vt "})
     void threadModeVirtualVariants(String input) {
-        assertEquals(ThreadMode.VIRTUAL, ThreadMode.fromEnv(input));
+        assertEquals(ServiceConfig.ThreadMode.VIRTUAL, ServiceConfig.ThreadMode.fromEnv(input));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"platform", "thread", "threads", "pt", "PLATFORM", " pt "})
     void threadModePlatformVariants(String input) {
-        assertEquals(ThreadMode.PLATFORM, ThreadMode.fromEnv(input));
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.ThreadMode.fromEnv(input));
     }
 
     @Test
     void threadModeRejectsInvalid() {
-        assertThrows(IllegalArgumentException.class, () -> ThreadMode.fromEnv("bogus"));
+        assertThrows(IllegalArgumentException.class, () -> ServiceConfig.ThreadMode.fromEnv("bogus"));
     }
 
     // ── Record construction ─────────────────────────────────────────────
@@ -47,13 +46,13 @@ class ServiceConfigTest {
     void recordFieldsAreAccessible() {
         ServiceConfig config = new ServiceConfig(
             9090,
-            ThreadMode.VIRTUAL,
+            ServiceConfig.ThreadMode.VIRTUAL,
             200,
             32, 4, 5000, 30000L
         );
 
         assertEquals(9090, config.port());
-        assertEquals(ThreadMode.VIRTUAL, config.threadMode());
+        assertEquals(ServiceConfig.ThreadMode.VIRTUAL, config.threadMode());
         assertEquals(200, config.cacheSize());
         assertEquals(32, config.jettyMaxThreads());
         assertEquals(4, config.jettyMinThreads());
@@ -74,7 +73,7 @@ class ServiceConfigTest {
 
         ServiceConfig config = ServiceConfig.fromEnvironment();
         assertEquals(8080, config.port());
-        assertEquals(ThreadMode.PLATFORM, config.threadMode());
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, config.threadMode());
         assertEquals(50000L, config.cacheSize());
     }
 
@@ -82,12 +81,12 @@ class ServiceConfigTest {
     void defaultValues() {
         ServiceConfig config = new ServiceConfig(
             8080,
-            ThreadMode.PLATFORM,
+            ServiceConfig.ThreadMode.PLATFORM,
             50000,
             0, 0, 10000, 60000L
         );
         assertEquals(8080, config.port());
-        assertEquals(ThreadMode.PLATFORM, config.threadMode());
+        assertEquals(ServiceConfig.ThreadMode.PLATFORM, config.threadMode());
         assertEquals(50000, config.cacheSize());
         assertEquals(0, config.jettyMaxThreads());
         assertEquals(0, config.jettyMinThreads());
