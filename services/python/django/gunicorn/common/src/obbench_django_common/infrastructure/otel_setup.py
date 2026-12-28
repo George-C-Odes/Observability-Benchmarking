@@ -335,26 +335,25 @@ def configure_sdk_providers() -> None:
     # --- Logs (optional — fail gracefully) ---
     _run_optional_otel_step(
         lambda: configure_log_export(resource),
-        "OTel log export not configured",
+        "OTel log export setup failed — logs will not reach Loki",
+        failure_level=logging.WARNING,
     )
 
 
-# OTel's logging API still exposes the supported entry points from underscored
-# modules (``opentelemetry.sdk._logs`` / ``opentelemetry._logs``), so the IDE's
-# protected-member warning is a false positive for the current library surface.
 def configure_log_export(resource: Any) -> None:
     """Set up OTLP log export and attach ``LoggingHandler`` to app loggers.
 
-    Note: ``opentelemetry.sdk._logs`` and ``opentelemetry._logs`` use an
-    underscore prefix because the OTel Python logging API was marked
-    "experimental".  These are the documented public entry-points.
+    ``LoggingHandler`` comes from ``opentelemetry-instrumentation-logging``:
+    the SDK no longer ships one.  The underscored ``_logs`` modules are
+    deprecated since OTel 1.46.0.
     """
-    log_exporter_module = import_module("opentelemetry.exporter.otlp.proto.grpc._log_exporter")
-    logs_module = import_module("opentelemetry.sdk._logs")
-    logs_export_module = import_module("opentelemetry.sdk._logs.export")
+    log_exporter_module = import_module("opentelemetry.exporter.otlp.proto.grpc.log_exporter")
+    logs_module = import_module("opentelemetry.sdk.logs")
+    logs_export_module = import_module("opentelemetry.sdk.logs.export")
+    logging_handler_module = import_module("opentelemetry.instrumentation.logging.handler")
 
     logger_provider_cls = logs_module.LoggerProvider
-    logging_handler_cls = logs_module.LoggingHandler
+    logging_handler_cls = logging_handler_module.LoggingHandler
     batch_processor_cls = logs_export_module.BatchLogRecordProcessor
     log_exporter_cls = log_exporter_module.OTLPLogExporter
 
@@ -365,7 +364,7 @@ def configure_log_export(resource: Any) -> None:
 
     # Set the global LoggerProvider.
     try:
-        otel_logs_module = import_module("opentelemetry._logs")
+        otel_logs_module = import_module("opentelemetry.logs")
     except ImportError:
         pass
     else:
@@ -396,10 +395,8 @@ def shutdown_traces_and_metrics() -> None:
         mp.shutdown()
 
 
-# ``opentelemetry._logs`` remains the documented way to retrieve/shutdown the
-# global logger provider, despite the underscore prefix in the package name.
 def shutdown_logs() -> None:
-    otel_logs_module = import_module("opentelemetry._logs")
+    otel_logs_module = import_module("opentelemetry.logs")
     get_logger_provider = otel_logs_module.get_logger_provider
 
     lp = get_logger_provider()
