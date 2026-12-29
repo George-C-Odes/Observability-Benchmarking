@@ -1,18 +1,17 @@
 'use client';
 
 import { useEffect } from 'react';
-import { fetchJson } from '@/lib/fetchJson';
 import { createClientLogger, setClientLogLevel } from '@/lib/clientLogger';
-import { useLoggingConfig } from '@/app/hooks/useLoggingConfig';
+import { useLoggingConfig } from '@/app/hooks/useRuntimeConfig';
 import { collectClientSystemInfo } from '@/lib/systemInfo';
 import { getRuntimeConfig } from '@/lib/runtimeConfig';
 
 export function BootLogger() {
-  const { config: loggingConfig } = useLoggingConfig();
+  const { clientLogLevel } = useLoggingConfig();
 
   useEffect(() => {
-    setClientLogLevel(loggingConfig.clientLogLevel);
-  }, [loggingConfig.clientLogLevel]);
+    setClientLogLevel(clientLogLevel);
+  }, [clientLogLevel]);
 
   useEffect(() => {
     const clientLogger = createClientLogger('Boot');
@@ -31,17 +30,6 @@ export function BootLogger() {
         clientLogger.warn('System info (server) not available');
       }
       clientLogger.info('System info (client)', clientInfo);
-
-      // Also fetch server logs snapshot so the Logs tab has something even if opened later.
-      void fetchJson<{ entries?: unknown[] }>('/api/logs')
-        .then((data) => {
-          if (Array.isArray(data?.entries) && data.entries.length) {
-            clientLogger.info('Loaded server log entries snapshot', { count: data.entries.length });
-          }
-        })
-        .catch(() => {
-          // ignore
-        });
     }, 0);
 
     return () => window.clearTimeout(id);

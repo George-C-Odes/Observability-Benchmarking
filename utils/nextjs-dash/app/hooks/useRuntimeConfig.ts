@@ -1,73 +1,56 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createClientLogger } from '@/lib/clientLogger';
+import { fetchJson } from '@/lib/fetchJson';
+import { DEFAULT_LOGGING_RUNTIME_CONFIG } from '@/lib/loggingTypes';
+import {
+  DEFAULT_APP_LOGS_RUNTIME_CONFIG,
+  DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG,
+  DEFAULT_SERVICE_ACTIONS_RUNTIME_CONFIG,
+} from '@/lib/runtimeConfigTypes';
+
+const clientLogger = createClientLogger('RuntimeConfig');
 
 /**
- * Return type for all runtime-config hooks produced by the factory.
+ * Creates a hook that reads settings of the container once. Until they arrive, and if they can't
+ * be read, it returns the defaults.
  */
-type UseRuntimeConfigState<T> = {
-  config: T;
-  loading: boolean;
-  error: string | null;
-  refresh: () => Promise<void>;
-};
-
-/**
- * Generic factory that creates a React hook for fetching and caching a
- * runtime-configuration object from an API endpoint.
- *
- * All four config hooks (AppLogs, Logging, ScriptRunner, ServiceActions)
- * previously duplicated the same ~50-line fetch/parse/error/loading/refresh
- * pattern. This factory encapsulates that pattern once (Open-Closed Principle)
- * and lets each config hook be expressed as a one-liner.
- *
- * @param endpoint  The API path (e.g. `/api/app-logs/config`).
- * @param defaults  The fallback config used before the first successful fetch.
- * @param parser    A function that normalizes the raw JSON response body into `T`.
- * @param label     A human-readable name used in error messages & client logging.
- */
-export function createRuntimeConfigHook<T>(
-  endpoint: string,
-  defaults: T,
-  parser: (json: unknown) => T,
-  label: string,
-): () => UseRuntimeConfigState<T> {
-  const clientLogger = createClientLogger(label);
-
-  return function useRuntimeConfig(): UseRuntimeConfigState<T> {
-    const [config, setConfig] = useState<T>(defaults);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-
-    const refresh = useCallback(async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetch(endpoint, { cache: 'no-store' });
-        if (!res.ok) {
-          const txt = await res.text().catch(() => '');
-          clientLogger.error(`Failed to fetch ${label} config`, {
-            status: res.status,
-            bodyText: txt,
-          });
-          setError(`Failed to load ${label} config`);
-          return;
-        }
-        const json: unknown = await res.json();
-        setConfig(parser(json));
-      } catch (e) {
-        clientLogger.error(`Failed to load ${label} config`, e);
-        setError(`Failed to load ${label} config`);
-      } finally {
-        setLoading(false);
-      }
-    }, []);
+function createRuntimeConfigHook<T extends object>(endpoint: string, defaults: T): () => T {
+  return function useRuntimeConfig() {
+    const [config, setConfig] = useState(defaults);
 
     useEffect(() => {
-      void refresh();
-    }, [refresh]);
+      const controller = new AbortController();
+      fetchJson<Partial<T>>(endpoint, { cache: 'no-store', signal: controller.signal })
+        .then((values) => setConfig({ ...defaults, ...values }))
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          clientLogger.error(`Failed to load ${endpoint}. Using the defaults.`, error);
+        });
+      return () => controller.abort();
+    }, []);
 
-    return useMemo(() => ({ config, loading, error, refresh }), [config, loading, error, refresh]);
+    return config;
   };
 }
+
+export const useAppLogsConfig = createRuntimeConfigHook(
+  '/api/app-logs/config',
+  DEFAULT_APP_LOGS_RUNTIME_CONFIG,
+);
+
+export const useLoggingConfig = createRuntimeConfigHook(
+  '/api/logging/config',
+  DEFAULT_LOGGING_RUNTIME_CONFIG,
+);
+
+export const useScriptRunnerConfig = createRuntimeConfigHook(
+  '/api/script-runner/config',
+  DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG,
+);
+
+export const useServiceActionsConfig = createRuntimeConfigHook(
+  '/api/service-actions/config',
+  DEFAULT_SERVICE_ACTIONS_RUNTIME_CONFIG,
+);

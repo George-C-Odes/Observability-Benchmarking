@@ -34,7 +34,7 @@ export type ServiceActionClient = {
   readOne: (service: string) => Promise<ServiceHealth | null>;
 };
 
-export type ServiceActionOutcome =
+type ServiceActionOutcome =
   | { result: 'reached'; health: ServiceHealth }
   /** The command ended, but the service is not in the expected state. */
   | { result: 'not-reached'; health: ServiceHealth | null }

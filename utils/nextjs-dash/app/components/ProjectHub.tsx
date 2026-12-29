@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Box, Card, CardContent, Typography, Link, Grid, Divider, Chip } from '@mui/material';
 import LaunchIcon from '@mui/icons-material/Launch';
 import ApiIcon from '@mui/icons-material/Api';
@@ -12,7 +12,7 @@ import SettingsEthernetIcon from '@mui/icons-material/SettingsEthernet';
 import StorageIcon from '@mui/icons-material/Storage';
 import MemoryIcon from '@mui/icons-material/Memory';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
-import { MOTION_OK } from '@/app/motion';
+import { MOTION_OK } from '@/app/media';
 import EmailIcon from '@mui/icons-material/Email';
 import LinkedInIcon from '@mui/icons-material/LinkedIn';
 
@@ -41,7 +41,7 @@ type HubResource = {
   title: string;
   description: string;
   url: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   badge?: string;
 };
 
@@ -55,7 +55,6 @@ const CONTACT_LINK_SX = {
   border: '1px solid',
   borderColor: 'divider',
   color: 'text.secondary',
-  backgroundColor: 'rgba(255,255,255,0.02)',
   transition:
     'transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease',
   '&:hover': {
@@ -71,7 +70,7 @@ const CONTACT_LINK_SX = {
 
 const SUPPLEMENTARY_DOCS_URL = 'https://george-c-odes.github.io/Observability-Benchmarking/';
 
-const ResourceCard = React.memo(function ResourceCard({ resource }: { resource: HubResource }) {
+function ResourceCard({ resource }: { resource: HubResource }) {
   return (
     <Card sx={{ height: '100%' }}>
       <CardContent>
@@ -82,7 +81,7 @@ const ResourceCard = React.memo(function ResourceCard({ resource }: { resource: 
           </Typography>
           {resource.badge ? <Chip size="small" label={resource.badge} variant="outlined" /> : null}
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
           {resource.description}
         </Typography>
         <Link
@@ -93,6 +92,7 @@ const ResourceCard = React.memo(function ResourceCard({ resource }: { resource: 
           sx={{
             display: 'flex',
             alignItems: 'center',
+            color: 'primary.text',
             textDecoration: 'none',
             '&:hover': {
               textDecoration: 'underline',
@@ -105,15 +105,9 @@ const ResourceCard = React.memo(function ResourceCard({ resource }: { resource: 
       </CardContent>
     </Card>
   );
-});
+}
 
-const Section = React.memo(function Section({
-  title,
-  resources,
-}: {
-  title: string;
-  resources: HubResource[];
-}) {
+function Section({ title, resources }: { title: string; resources: HubResource[] }) {
   return (
     <Box sx={{ mt: 2 }}>
       <Typography
@@ -124,7 +118,7 @@ const Section = React.memo(function Section({
           textTransform: 'uppercase',
           fontSize: '0.95rem',
         }}
-        color="text.secondary"
+        color="textSecondary"
       >
         {title}
       </Typography>
@@ -138,7 +132,7 @@ const Section = React.memo(function Section({
       </Grid>
     </Box>
   );
-});
+}
 
 /**
  * Project Hub component displaying useful links grouped by domain.
@@ -225,7 +219,7 @@ export default function ProjectHub() {
       <Typography variant="h5" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <HubIcon /> Project Hub
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
         Quick access to orchestrator tools, observability UI endpoints, and project resources
       </Typography>
 
@@ -244,7 +238,7 @@ export default function ProjectHub() {
             textTransform: 'uppercase',
             fontSize: '0.95rem',
           }}
-          color="text.secondary"
+          color="textSecondary"
         >
           Author
         </Typography>
@@ -371,7 +365,7 @@ export default function ProjectHub() {
                       <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
                         {author.name}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="textSecondary">
                         {author.tagline}
                       </Typography>
                     </Box>
@@ -444,7 +438,7 @@ export default function ProjectHub() {
                     </Link>
                   </Box>
 
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     This dashboard provides a unified interface for managing and monitoring
                     observability benchmarking workloads across Spring Boot, Quarkus, Micronaut,
                     Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Go and Python services with

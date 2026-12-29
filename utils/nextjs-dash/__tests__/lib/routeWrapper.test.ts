@@ -11,18 +11,6 @@ vi.mock('@/lib/scopedServerLogger', () => ({
   })),
 }));
 
-vi.mock('@/lib/env', () => ({
-  envString: vi.fn((_name: string, defaultValue: string) => defaultValue),
-}));
-
-vi.mock('@/lib/loggingTypes', () => ({
-  DEFAULT_LOGGING_RUNTIME_CONFIG: {
-    clientLogLevel: 'info',
-    serverLogLevel: 'info',
-    serverLogOutput: 'plain',
-  },
-}));
-
 vi.mock('@/lib/apiResponses', () => ({
   errorJson: vi.fn((status: number, body: object) => ({ status, body })),
   errorFromUnknown: vi.fn((status: number, _error: unknown, fallbackMessage: string) => ({
@@ -36,7 +24,6 @@ vi.mock('@/lib/apiResponses', () => ({
 
 import { withApiRoute } from '@/lib/routeWrapper';
 import { createScopedServerLogger } from '@/lib/scopedServerLogger';
-import { envString } from '@/lib/env';
 import { errorFromUnknown } from '@/lib/apiResponses';
 import type { NextRequest } from 'next/server';
 
@@ -63,9 +50,6 @@ function fakeRequest(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Reset globalThis overrides set by applyServerLoggingFromEnv
-  delete (globalThis as Record<string, unknown>).__NEXTJS_DASH_SERVER_LOG_LEVEL__;
-  delete (globalThis as Record<string, unknown>).__NEXTJS_DASH_SERVER_LOG_OUTPUT__;
 });
 
 afterEach(() => {
@@ -117,7 +101,7 @@ describe('withApiRoute', () => {
     expect(createScopedServerLogger).toHaveBeenCalledWith('MY_ROUTE');
   });
 
-  it('logs at info level for non-noisy endpoints', async () => {
+  it('logs at info level by default', async () => {
     const mockLogger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     vi.mocked(createScopedServerLogger).mockReturnValue(
       mockLogger as unknown as ReturnType<typeof createScopedServerLogger>,
@@ -139,27 +123,18 @@ describe('withApiRoute', () => {
     );
   });
 
-  it('logs at debug level for noisy endpoints', async () => {
+  it('logs the successful requests of a quiet route at debug level', async () => {
     const mockLogger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    vi.mocked(createScopedServerLogger).mockReturnValue(
-      mockLogger as unknown as ReturnType<typeof createScopedServerLogger>,
-    );
+    vi.mocked(createScopedServerLogger).mockReturnValue(mockLogger);
+    const handler = vi.fn().mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error());
 
-    const handler = vi.fn().mockResolvedValue({ ok: true });
+    const wrapped = withApiRoute({ name: 'CUSTOM_API', quiet: true }, handler);
+    await wrapped(fakeRequest());
+    expect(mockLogger.debug).toHaveBeenCalledTimes(2);
+    expect(mockLogger.info).not.toHaveBeenCalled();
 
-    const noisyNames = ['LOGGING_CONFIG_API', 'HEALTH_API', 'ENV_API', 'APP_HEALTH_API'];
-    for (const name of noisyNames) {
-      vi.clearAllMocks();
-      vi.mocked(createScopedServerLogger).mockReturnValue(
-        mockLogger as unknown as ReturnType<typeof createScopedServerLogger>,
-      );
-
-      const wrapped = withApiRoute({ name }, handler);
-      await wrapped(fakeRequest('GET', `/api/${name}`));
-
-      expect(mockLogger.debug).toHaveBeenCalledTimes(2);
-      expect(mockLogger.info).not.toHaveBeenCalled();
-    }
+    await wrapped(fakeRequest());
+    expect(mockLogger.error).toHaveBeenCalledOnce();
   });
 
   it('refuses a cross-site write before the handler runs and logs why', async () => {
@@ -209,48 +184,6 @@ describe('withApiRoute', () => {
       expect.stringContaining('PUT /api/fail error'),
       err,
     );
-  });
-
-  it('calls applyServerLoggingFromEnv on each request', async () => {
-    vi.mocked(envString).mockImplementation((name: string, defaultValue: string) => {
-      if (name === 'NEXTJS_DASH_SERVER_LOG_LEVEL') return 'debug';
-      if (name === 'NEXTJS_DASH_SERVER_LOG_OUTPUT') return 'json';
-      return defaultValue;
-    });
-
-    const handler = vi.fn().mockResolvedValue({ ok: true });
-    const wrapped = withApiRoute({ name: 'TEST_API' }, handler);
-    await wrapped(fakeRequest());
-
-    expect(globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__).toBe('debug');
-    expect(globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__).toBe('json');
-  });
-
-  it('ignores invalid log level from env', async () => {
-    vi.mocked(envString).mockImplementation((name: string, defaultValue: string) => {
-      if (name === 'NEXTJS_DASH_SERVER_LOG_LEVEL') return 'INVALID_LEVEL';
-      return defaultValue;
-    });
-
-    const handler = vi.fn().mockResolvedValue({ ok: true });
-    const wrapped = withApiRoute({ name: 'TEST_API' }, handler);
-    await wrapped(fakeRequest());
-
-    // Should not have been set because 'INVALID_LEVEL' is not valid
-    expect(globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__).toBeUndefined();
-  });
-
-  it('ignores invalid log output mode from env', async () => {
-    vi.mocked(envString).mockImplementation((name: string, defaultValue: string) => {
-      if (name === 'NEXTJS_DASH_SERVER_LOG_OUTPUT') return 'xml';
-      return defaultValue;
-    });
-
-    const handler = vi.fn().mockResolvedValue({ ok: true });
-    const wrapped = withApiRoute({ name: 'TEST_API' }, handler);
-    await wrapped(fakeRequest());
-
-    expect(globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__).toBeUndefined();
   });
 
   it('includes tookMs in the success log', async () => {

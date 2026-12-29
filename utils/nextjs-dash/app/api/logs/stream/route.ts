@@ -1,7 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { getServerLogBuffer, readLastSeq } from '@/lib/logBuffer';
+import { withApiRoute } from '@/lib/routeWrapper';
 
 export const runtime = 'nodejs';
+
+const POLL_MS = 1_000;
+/** Keeps proxies from closing a quiet connection. */
+const PING_MS = 15_000;
 
 /**
  * GET /api/logs/stream
@@ -10,49 +15,55 @@ export const runtime = 'nodejs';
  * Each event carries the entry's number as its ID. A client resumes after the last one it
  * got by passing it as `lastEventId` or in the `Last-Event-ID` header.
  */
-export function GET(request: NextRequest) {
-  const afterSeq = readLastSeq(request);
+export const GET = withApiRoute(
+  { name: 'LOGS_STREAM_API', quiet: true },
+  function GET(request: NextRequest) {
+    const encoder = new TextEncoder();
+    let lastSeq = readLastSeq(request);
+    let stop = () => {};
 
-  const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        // A client that reads slowly gets the entries later, from the buffer.
+        const canSend = () => (controller.desiredSize ?? 0) > 0;
+        const sendNew = () => {
+          if (!canSend()) return;
+          for (const entry of getServerLogBuffer().snapshot({ afterSeq: lastSeq })) {
+            controller.enqueue(
+              encoder.encode(`id: ${entry.seq}\ndata: ${JSON.stringify(entry)}\n\n`),
+            );
+            lastSeq = entry.seq;
+          }
+        };
+        const ping = setInterval(() => {
+          if (canSend()) controller.enqueue(encoder.encode(`: ping\n\n`));
+        }, PING_MS);
+        const poll = setInterval(sendNew, POLL_MS);
+        const onAbort = () => {
+          stop();
+          controller.close();
+        };
+        stop = () => {
+          clearInterval(ping);
+          clearInterval(poll);
+          request.signal.removeEventListener('abort', onAbort);
+        };
 
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      let lastSeq = afterSeq;
-      const sendNew = () => {
-        for (const entry of getServerLogBuffer().snapshot({ afterSeq: lastSeq })) {
-          controller.enqueue(
-            encoder.encode(`id: ${entry.seq}\ndata: ${JSON.stringify(entry)}\n\n`),
-          );
-          lastSeq = entry.seq;
-        }
-      };
+        request.signal.addEventListener('abort', onAbort);
+        if (request.signal.aborted) onAbort();
+        else sendNew();
+      },
+      cancel() {
+        stop();
+      },
+    });
 
-      // Initial replay
-      sendNew();
-
-      // Keep-alive ping (proxies/load balancers)
-      const keepAlive = setInterval(() => {
-        controller.enqueue(encoder.encode(`: ping\n\n`));
-      }, 15000);
-
-      // Poll-based follow (simple, reliable in Next.js)
-      const follow = setInterval(sendNew, 1000);
-
-      const onAbort = () => {
-        clearInterval(keepAlive);
-        clearInterval(follow);
-        controller.close();
-      };
-
-      request.signal.addEventListener('abort', onAbort);
-    },
-  });
-
-  return new NextResponse(stream, {
-    headers: {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-    },
-  });
-}
+    return new NextResponse(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      },
+    });
+  },
+);

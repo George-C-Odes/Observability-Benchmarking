@@ -23,7 +23,7 @@ vi.mock('@/lib/themeStorage');
 
 // ── Imports (resolve to mocked modules thanks to vi.mock hoisting) ──
 import Providers, { useDashboardTheme } from '@/app/Providers';
-import { themeOptions } from '@/app/theme';
+import { themeOptions } from '@/lib/themeOptions';
 import { readStoredTheme, writeStoredTheme } from '@/lib/themeStorage';
 
 // Typed mock aliases — keeps the rest of the test unchanged.

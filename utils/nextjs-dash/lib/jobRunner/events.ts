@@ -1,5 +1,5 @@
 import type { JobStatus } from './model';
-import { normalizeJobId, normalizeString } from './model';
+import { normalizeJobId } from './model';
 
 type SseMessageData = {
   type?: string;
@@ -13,7 +13,6 @@ type SseMessageData = {
   exitCode?: number | null;
   lastLine?: string | null;
   requestId?: string | null;
-  title?: string | null;
 };
 
 function isJobStatusKind(status?: string): status is JobStatus['status'] {
@@ -38,7 +37,6 @@ function buildJobSnapshot(jobId: string, parsed: SseMessageData): JobStatus | nu
     finishedAt: parsed.finishedAt,
     exitCode: typeof parsed.exitCode === 'number' ? parsed.exitCode : undefined,
     lastLine: typeof parsed.lastLine === 'string' ? parsed.lastLine : undefined,
-    title: normalizeString(parsed.title) || undefined,
   };
 }
 

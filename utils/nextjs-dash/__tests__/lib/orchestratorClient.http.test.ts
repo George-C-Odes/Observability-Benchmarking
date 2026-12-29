@@ -14,7 +14,6 @@ import {
   getJobStatusWithRunId,
   getServiceHealth,
   submitCommand,
-  submitCommandWithRunId,
   updateBenchmarkTargets,
   updateEnvFile,
 } from '@/lib/orchestratorClient';
@@ -34,7 +33,7 @@ describe('orchestratorClient HTTP helpers', () => {
       .mockImplementation(
         async () => new Response(JSON.stringify({ jobId: 'job-1', status: 'RUNNING' })),
       );
-    await submitCommandWithRunId('docker compose ps', null);
+    await submitCommand('docker compose ps', null);
     expect(fetchSpy).toHaveBeenNthCalledWith(
       1,
       'http://orchestrator:3002/v1/run',
@@ -135,7 +134,7 @@ describe('orchestratorClient HTTP helpers', () => {
       );
 
     await expect(submitCommand('docker compose ps')).resolves.toEqual({ jobId: 'job-submit' });
-    await expect(submitCommandWithRunId('docker compose up', 'run-1')).resolves.toEqual({
+    await expect(submitCommand('docker compose up', 'run-1')).resolves.toEqual({
       jobId: 'job-run',
       runId: 'run-1',
     });
@@ -175,7 +174,7 @@ describe('orchestratorClient HTTP helpers', () => {
         ),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ content: 'HOST_REPO: /repo' }), {
+        new Response(JSON.stringify({ content: 'HOST_REPO: /repo', hostRepoSet: true }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -200,7 +199,10 @@ describe('orchestratorClient HTTP helpers', () => {
       );
 
     await expect(getCommandPresets()).resolves.toHaveLength(1);
-    await expect(getEnvFile()).resolves.toEqual({ content: 'HOST_REPO: /repo' });
+    await expect(getEnvFile()).resolves.toEqual({
+      content: 'HOST_REPO: /repo',
+      hostRepoSet: true,
+    });
     await expect(updateEnvFile('HOST_REPO: /changed', 'v1')).resolves.toEqual({ version: 'v2' });
     await expect(getBenchmarkTargets()).resolves.toEqual({
       urls: ['http://go:8080/hello/virtual'],

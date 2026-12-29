@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+import { okJson } from '@/lib/apiResponses';
 import { getServerLogBuffer, readLastSeq } from '@/lib/logBuffer';
 import { withApiRoute } from '@/lib/routeWrapper';
 
@@ -6,12 +7,12 @@ import { withApiRoute } from '@/lib/routeWrapper';
  * GET /api/logs?lastEventId=...
  * Returns buffered Next.js server logs, or only those after the given entry.
  */
-export function GET(request: NextRequest) {
-  const entries = getServerLogBuffer().snapshot({ afterSeq: readLastSeq(request) });
-  return NextResponse.json({ entries });
-}
+export const GET = withApiRoute({ name: 'LOGS_API', quiet: true }, (request: NextRequest) =>
+  okJson({ entries: getServerLogBuffer().snapshot({ afterSeq: readLastSeq(request) }) }),
+);
 
-export const DELETE = withApiRoute({ name: 'LOGS_API' }, function DELETE() {
+/** DELETE /api/logs: empties the buffer. */
+export const DELETE = withApiRoute({ name: 'LOGS_API', quiet: true }, () => {
   getServerLogBuffer().clear();
-  return NextResponse.json({ ok: true });
+  return okJson({ ok: true });
 });

@@ -12,7 +12,7 @@ type GuardedRequest = {
   headers: Pick<Headers, 'get'>;
 };
 
-export type RequestRejection = {
+type RequestRejection = {
   status: 403 | 415;
   error: string;
   details: string;

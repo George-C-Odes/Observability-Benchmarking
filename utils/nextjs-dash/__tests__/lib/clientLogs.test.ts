@@ -4,8 +4,8 @@ import {
   subscribeClientLogs,
   clearClientLogs,
   setClientLogsMaxEntries,
-  type ClientLogEntry,
 } from '@/lib/clientLogs';
+import type { LogEntry } from '@/lib/loggingTypes';
 import { silenceConsole } from '@/__tests__/_helpers/consoleSpy';
 
 // Helper to reset the global state between tests.
@@ -16,6 +16,7 @@ function resetGlobalState() {
 describe('clientLogs', () => {
   const originalConsole = {
     log: console.log,
+    info: console.info,
     warn: console.warn,
     error: console.error,
     debug: console.debug,
@@ -23,9 +24,12 @@ describe('clientLogs', () => {
   beforeEach(() => {
     resetGlobalState();
     vi.restoreAllMocks();
+    // These tests run without a DOM.
+    vi.stubGlobal('window', new EventTarget());
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     Object.assign(console, originalConsole);
     resetGlobalState();
@@ -33,7 +37,7 @@ describe('clientLogs', () => {
 
   describe('subscribeClientLogs', () => {
     it('delivers current entries on subscribe and unsubscribe stops delivery', () => {
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       const unsub = subscribeClientLogs((entries) => received.push(entries));
 
       // First call delivers the (empty) snapshot.
@@ -54,8 +58,26 @@ describe('clientLogs', () => {
       silenceConsole();
     });
 
+    it('captures console.info, and errors that nothing caught', () => {
+      let latest: LogEntry[] = [];
+      subscribeClientLogs((entries) => (latest = entries));
+      installConsoleCapture();
+      console.info('note');
+      const emit = (type: string, fields: object) =>
+        window.dispatchEvent(Object.assign(new Event(type), fields));
+      emit('error', { error: new Error('boom'), message: 'Uncaught Error: boom' });
+      // Without an error object, as for a script from another origin.
+      emit('error', { error: null, message: 'Script error.' });
+      emit('unhandledrejection', { reason: new Error('rejected') });
+      expect(latest.map(({ level }) => level)).toEqual(['info', 'error', 'error', 'error']);
+      expect(latest[0].message).toBe('note');
+      expect(latest[1].message).toMatch(/^Uncaught Error: boom/);
+      expect(latest[2].message).toBe('Uncaught Script error.');
+      expect(latest[3].message).toMatch(/^Uncaught \(in promise\) Error: rejected/);
+    });
+
     it('captures console.log as info entries', () => {
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -70,7 +92,7 @@ describe('clientLogs', () => {
     });
 
     it('captures console.warn as warn entries', () => {
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -84,7 +106,7 @@ describe('clientLogs', () => {
     });
 
     it('captures console.error as error entries', () => {
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -98,7 +120,7 @@ describe('clientLogs', () => {
     });
 
     it('captures console.debug as debug entries', () => {
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -114,7 +136,7 @@ describe('clientLogs', () => {
     it('is idempotent (second call is a no-op)', () => {
       installConsoleCapture();
       installConsoleCapture(); // should not double-wrap
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -133,7 +155,7 @@ describe('clientLogs', () => {
 
     it('serializes Error to stack/message', () => {
       installConsoleCapture();
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -146,7 +168,7 @@ describe('clientLogs', () => {
 
     it('serializes objects to JSON', () => {
       installConsoleCapture();
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -158,7 +180,7 @@ describe('clientLogs', () => {
 
     it('falls back to String() for circular objects', () => {
       installConsoleCapture();
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -172,7 +194,7 @@ describe('clientLogs', () => {
 
     it('joins multiple args with spaces', () => {
       installConsoleCapture();
-      const received: ClientLogEntry[][] = [];
+      const received: LogEntry[][] = [];
       subscribeClientLogs((entries) => {
         received.length = 0;
         received.push(entries);
@@ -193,7 +215,7 @@ describe('clientLogs', () => {
       console.log('entry1');
       console.log('entry2');
 
-      let latest: ClientLogEntry[] = [];
+      let latest: LogEntry[] = [];
       subscribeClientLogs((entries) => {
         latest = entries;
       });
@@ -213,7 +235,7 @@ describe('clientLogs', () => {
       installConsoleCapture();
       for (let i = 0; i < 10; i++) console.log(`msg-${i}`);
 
-      let latest: ClientLogEntry[] = [];
+      let latest: LogEntry[] = [];
       subscribeClientLogs((entries) => {
         latest = entries;
       });
@@ -230,8 +252,8 @@ describe('clientLogs', () => {
       console.log('a');
       console.log('b');
 
-      let latest: ClientLogEntry[] = [];
-      const subscriber = vi.fn((entries: ClientLogEntry[]) => {
+      let latest: LogEntry[] = [];
+      const subscriber = vi.fn((entries: LogEntry[]) => {
         latest = entries;
       });
       subscribeClientLogs(subscriber);
@@ -248,7 +270,7 @@ describe('clientLogs', () => {
     it('keeps the number of an entry when older ones are dropped', () => {
       setClientLogsMaxEntries(2);
       installConsoleCapture();
-      let latest: ClientLogEntry[] = [];
+      let latest: LogEntry[] = [];
       subscribeClientLogs((entries) => (latest = entries));
       console.log('a');
       console.log('b');
@@ -267,7 +289,7 @@ describe('clientLogs', () => {
       console.log('b');
       console.log('c');
 
-      let latest: ClientLogEntry[] = [];
+      let latest: LogEntry[] = [];
       subscribeClientLogs((entries) => {
         latest = entries;
       });

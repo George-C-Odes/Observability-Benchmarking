@@ -45,7 +45,7 @@ Common workflows:
 
 1. **Edit environment configuration**
    - Update values in `compose/.env` (for example: load generator targets, rates, enabled services).
-   - Save changes; the orchestrator persists the file (with a backup). If the file was changed elsewhere after it was loaded, nothing is saved and you are asked to reload. The same applies to the benchmark targets.
+   - Save changes; the orchestrator persists the file (with a backup). **Reload** asks first if you have unsaved changes. If the file was changed elsewhere after it was loaded, nothing is saved and you are asked to reload. The same applies to the benchmark targets.
 
 2. **Configure benchmark targets**
    - Select which service endpoints to include in the benchmark run via a chip-based multiselect UI.
@@ -59,11 +59,12 @@ Common workflows:
    - Any other allowlisted preset commands (discovered from `.run/` configs)
 
 4. **Watch operational logs**
-   - Browser/client logs (captured from `console.*`)
+   - Browser/client logs (captured from `console.*`, and uncaught errors)
    - Next.js server logs (buffered and streamable)
 
 5. **Check and control services**
    - See which services are up, and start, restart, stop, recreate or delete their containers.
+   - The card shows the response of the health check on request, and says when actions are turned off for the service.
    - Delete asks for confirmation. So does Stop for the dashboard and the orchestrator, because the dashboard can't start those two again.
 
 ## Usage (recommended)
@@ -128,7 +129,7 @@ Some environments terminate long-lived HTTP connections.
   - Tab content components are lazy-loaded (`React.lazy`) and mounted on first visit to keep initial load fast.
   - A tab that crashes, or whose code fails to download, shows the error and a **Try again** button; the other tabs keep working. Errors outside the tabs are caught by `app/error.tsx` and `app/global-error.tsx`.
 - Reusable hooks live under `app/hooks/*`.
-  - Runtime-config hooks are created via a generic factory (`useRuntimeConfig.ts`) to avoid boilerplate duplication.
+  - The runtime-config hooks are all in `useRuntimeConfig.ts`. Each reads its settings once and uses the defaults if that fails.
 - Next.js should remain a _presentation layer_.
   - It exposes `/api/*` routes for accessing the orchestrator and avoids CORS complexity.
   - These routes should be **thin proxies** and avoid business rules.
@@ -154,9 +155,10 @@ Some environments terminate long-lived HTTP connections.
 - Reduced Next.js "business logic" (validation rules) in API routes in favor of orchestrator ownership.
 - **Lazy-mount tab panels**: tabs are code-split via `React.lazy` and mounted only on first visit ("mount once, keep alive"), eliminating background API calls, SSE connections, and timers from inactive tabs.
 - **Consolidated pre-hydration scripts**: three separate `beforeInteractive` scripts (theme, color-scheme, tab restore) merged into a single `PreHydrationScript` to reduce blocking script evaluations.
-- **Generic runtime-config hook factory** (`app/hooks/useRuntimeConfig.ts`): all four config-fetching hooks now use a shared `createRuntimeConfigHook<T>()` factory, removing ~120 lines of duplicated fetch/parse/error/loading boilerplate (DRY / Open-Closed Principle).
-- **Extracted `ServiceHealth` sub-components**: `ActionRow`, `DataRow`, and `ServiceGroup` moved into `app/components/service-health/` as standalone `React.memo`-wrapped components, reducing `ServiceHealth.tsx` by ~300 lines and eliminating per-render re-creation of inline component definitions.
-- **Memoized presentational components**: `ScriptCard`, `ScriptSection`, `ResourceCard`, and `Section` wrapped with `React.memo`; callback functions in `ScriptRunner` stabilized with `useCallback`.
+- **One runtime-config module** (`app/hooks/useRuntimeConfig.ts`): the four hooks that read settings of the container share one implementation.
+- **Small Service Health components** in `app/components/service-health/`: `HealthOverview`, `ServiceCard`, `ActionButton` and the confirmation dialog.
+- **Log rows render once**: entries that arrive together are shown together, and `LogRow` is memoized, so a new entry doesn't render the others again.
+- **Readable colors in every theme**: `app/theme.ts` derives a text variant of each theme color, and picks black or white text for filled buttons and chips. A test checks all themes against WCAG AA.
 - **Benchmark targets management**: chip-based multiselect UI (`BenchmarkTargets.tsx`) with quick-filter buttons organized into four labeled rows — **Language** (All, None, Java, Go, Python), **Framework** (Spring, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Django), **Runtime** (JVM, Native, CPython), **Endpoint** (Platform, Virtual, Reactive) — for selecting which service endpoints to include in benchmark runs. Java framework groups display JVM / Native subgroup headings when applicable. Filter and chip colors use exact badge hex values from the main README. Changes persist to `config/benchmark-targets.txt` via the orchestrator API. URLs added to that file by hand appear in a **Custom** group and are kept on save; All and None include them, the other filters do not.
 
 ## Features
@@ -185,7 +187,6 @@ Environment variables (provided to the **Next.js container** via docker-compose)
 
 - `ORCH_URL` (server-to-server URL, e.g. `http://orchestrator:3002`)
 - `ORCH_API_KEY`
-- `PROBE_ALLOWED_URLS` (comma-separated exact HTTP(S) URLs permitted by the future-use `/api/probe` endpoint; empty by default)
 
 ## Runtime endpoints
 
@@ -274,7 +275,7 @@ Environment variables:
 - `APP_LOGS_CLIENT_MAX_ENTRIES` (default: `400`)
 - `APP_LOGS_SERVER_MAX_ENTRIES` (default: `500`)
 
-Types/defaults are centralized in `lib/runtimeConfigTypes.ts` to avoid drift between API routes and client hooks. The client-side hooks themselves are all created via a generic factory in `app/hooks/useRuntimeConfig.ts`.
+Types/defaults are centralized in `lib/runtimeConfigTypes.ts` to avoid drift between API routes and client hooks. The client-side hooks are in `app/hooks/useRuntimeConfig.ts`.
 
 ### Adding a service
 
@@ -373,8 +374,8 @@ macOS/Linux (bash):
 
 ```bash
 docker run -p 127.0.0.1:3001:3001 \
-  -v $(pwd)/../compose/.env:/app/compose/.env \
-  -v $(pwd)/../.run:/app/.run \
+  -e ORCH_URL=http://host.docker.internal:3002 \
+  -e ORCH_API_KEY=change-me \
   nextjs-dash:16.5.3-node26
 ```
 
@@ -382,8 +383,8 @@ Windows (PowerShell):
 
 ```powershell
 docker run -p 127.0.0.1:3001:3001 `
-  -v "${PWD}\..\compose\.env:/app/compose/.env" `
-  -v "${PWD}\..\.run:/app/.run" `
+  -e ORCH_URL=http://host.docker.internal:3002 `
+  -e ORCH_API_KEY=change-me `
   nextjs-dash:16.5.3-node26
 ```
 
@@ -415,12 +416,17 @@ EventSource operations are supplied through a narrow transport. `useJobEventStre
 owns reconnection and stream cleanup, while `useJobRunner` coordinates execution.
 Service-health normalization lives in `lib/serviceHealthModel.ts`, fixed API
 operations in `lib/serviceHealthClient.ts`, and React coordination in
-`useServiceHealth`. Views consume those results. Pure behavior runs in Node tests.
+`useServiceHealth`. The two file editors share `useEditableFile`; what differs between
+them is in `lib/envFile.ts` and `lib/benchmarkTargets.ts`. The Logs page uses
+`useServerLogs` and `useClientLogs`, and `useScriptExecution` decides what the Script
+Runner can start. Views consume those results. Pure behavior runs in Node tests.
+
+`lib/` must not import from `app/`; a lint rule checks it.
 
 Server configuration and the shared metadata collector use the `server-only`
 marker. Browser views use same-origin dashboard endpoints and never import the
-orchestrator's URL/key configuration. Layout and `/api/system` share metadata
-assembly without launching an npm subprocess.
+orchestrator's URL/key configuration. The layout
+assembles the version metadata without launching an npm subprocess.
 
 The configs use `.mts` and explicit import extensions so Vite can load them as
 native ESM without changing the dashboard's package-wide module type.
@@ -437,14 +443,14 @@ restores them.
 
 ### Shared test helpers (`__tests__/_helpers/`)
 
-| Helper                         | Purpose                                                                                                                    |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `mocks.ts`                     | Reusable `vi.mock()` factory objects (`CLIENT_LOGGER_MOCK`, `SERVER_LOGGER_MOCK`, `INWARD_PULSE_MOCK`, `TIMED_PULSE_MOCK`) |
-| `mockOrchestratorConfig.ts`    | Shared deterministic orchestrator configuration mock for API route tests                                                   |
-| `mockScopedServerLogger.ts`    | Shared no-op scoped logger mock for API route tests                                                                        |
-| `consoleSpy.ts`                | `silenceConsole()` — spies on all four `console.*` methods with no-op implementations                                      |
-| `storage.ts`                   | `createMockStorage()` — in-memory `Storage` stub for `localStorage` / `sessionStorage`                                     |
-| `useJobRunner.test-helpers.ts` | `MockEventSource`, `MockBroadcastChannel`, `installMockGlobals` / `restoreMockGlobals`                                     |
+| Helper                         | Purpose                                                                                |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| `componentModuleMocks.ts`      | Module mocks for component tests, imported inside the `vi.mock()` factory              |
+| `mockOrchestratorConfig.ts`    | Shared deterministic orchestrator configuration mock for API route tests               |
+| `mockScopedServerLogger.ts`    | Shared no-op scoped logger mock for API route tests                                    |
+| `consoleSpy.ts`                | `silenceConsole()` — spies on the `console.*` methods with no-op implementations       |
+| `storage.ts`                   | `createMockStorage()` — in-memory `Storage` stub for `localStorage` / `sessionStorage` |
+| `useJobRunner.test-helpers.ts` | `MockEventSource`, `MockBroadcastChannel`, `installMockGlobals` / `restoreMockGlobals` |
 
 ### Available scripts
 

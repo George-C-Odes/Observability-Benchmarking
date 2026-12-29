@@ -1,104 +1,77 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
 
-describe('useTimedPulse', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+function setup(initial: unknown) {
+  const { result, rerender, unmount } = renderHook(({ trigger }) => useTimedPulse(trigger, 300), {
+    initialProps: { trigger: initial },
   });
+  return { result, unmount, change: (trigger: unknown) => rerender({ trigger }) };
+}
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+it.each([
+  ['a', 'b'],
+  ['a', ''],
+  [true, false],
+  [1, 0],
+  [null, 'a'],
+])('is on for the given time after %j changes to %j', (from, to) => {
+  const { result, change } = setup(from);
+  advance(300);
+  expect(result.current).toBe(false);
+  change(to);
+  advance(299);
+  expect(result.current).toBe(true);
+  advance(1);
+  expect(result.current).toBe(false);
+});
 
-  it('starts with on=false', () => {
-    const { result } = renderHook(() => useTimedPulse({ durationMs: 500 }));
-    expect(result.current.on).toBe(false);
-  });
+it.each([
+  ['a', 'a'],
+  ['a', null],
+  ['a', undefined],
+])('stays off when %j is followed by %j', (from, to) => {
+  const { result, change } = setup(from);
+  change(to);
+  advance(1);
+  expect(result.current).toBe(false);
+});
 
-  it('fire() turns on then off after durationMs', () => {
-    const { result } = renderHook(() => useTimedPulse({ durationMs: 500 }));
+it('starts over when the value changes again', () => {
+  const { result, change } = setup(1);
+  change(2);
+  advance(200);
+  change(3);
+  advance(299);
+  expect(result.current).toBe(true);
+  advance(1);
+  expect(result.current).toBe(false);
+});
 
-    act(() => {
-      result.current.fire();
-    });
+it.each([null, undefined])('ends at once when the value changes to %j', (to) => {
+  const { result, change } = setup('a');
+  change('b');
+  advance(100);
+  expect(result.current).toBe(true);
+  change(to);
+  advance(1);
+  expect(result.current).toBe(false);
+  advance(300);
+  expect(result.current).toBe(false);
+});
 
-    // The fire() uses setTimeout(…, 0) to turn on.
-    act(() => {
-      vi.advanceTimersByTime(0);
-    });
-    expect(result.current.on).toBe(true);
-
-    act(() => {
-      vi.advanceTimersByTime(500);
-    });
-    expect(result.current.on).toBe(false);
-  });
-
-  it('pulses when trigger changes (truthy value)', () => {
-    const { result, rerender } = renderHook(
-      ({ trigger }: { trigger: unknown }) => useTimedPulse({ durationMs: 300, trigger }),
-      { initialProps: { trigger: 'a' as unknown } },
-    );
-
-    // Initial render — trigger hasn't "changed" yet.
-    expect(result.current.on).toBe(false);
-
-    // Change trigger → should fire.
-    rerender({ trigger: 'b' });
-    act(() => {
-      vi.advanceTimersByTime(0);
-    });
-    expect(result.current.on).toBe(true);
-
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    expect(result.current.on).toBe(false);
-  });
-
-  it('does not pulse when trigger changes to falsy (without allowFalsy)', () => {
-    const { result, rerender } = renderHook(
-      ({ trigger }: { trigger: unknown }) => useTimedPulse({ durationMs: 300, trigger }),
-      { initialProps: { trigger: 'a' as unknown } },
-    );
-
-    rerender({ trigger: '' });
-    act(() => {
-      vi.advanceTimersByTime(0);
-    });
-    expect(result.current.on).toBe(false);
-  });
-
-  it('pulses on falsy trigger when allowFalsy is true', () => {
-    const { result, rerender } = renderHook(
-      ({ trigger }: { trigger: unknown }) =>
-        useTimedPulse({ durationMs: 300, trigger, allowFalsy: true }),
-      { initialProps: { trigger: 'a' as unknown } },
-    );
-
-    rerender({ trigger: '' });
-    act(() => {
-      vi.advanceTimersByTime(0);
-    });
-    expect(result.current.on).toBe(true);
-
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    expect(result.current.on).toBe(false);
-  });
-
-  it('does not pulse when trigger stays the same', () => {
-    const { result, rerender } = renderHook(
-      ({ trigger }: { trigger: unknown }) => useTimedPulse({ durationMs: 300, trigger }),
-      { initialProps: { trigger: 'same' as unknown } },
-    );
-
-    rerender({ trigger: 'same' });
-    act(() => {
-      vi.advanceTimersByTime(300);
-    });
-    expect(result.current.on).toBe(false);
-  });
+it('leaves no timer behind', () => {
+  const { change, unmount } = setup(1);
+  change(2);
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
 });

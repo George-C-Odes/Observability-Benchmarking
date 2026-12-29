@@ -12,7 +12,8 @@ export interface ServiceHealth {
 export type ServiceMessage = {
   type: 'success' | 'error';
   text: string;
-  service?: string;
+  /** Set when the message only says that this service could not be refreshed. */
+  staleService?: string;
 };
 
 export function toPending(next: ServiceHealth): ServiceHealth {
@@ -79,12 +80,9 @@ export function groupServices(
     .filter((group) => group.services.length > 0);
 }
 
-export function countByStatus(services: ServiceHealth[]): {
-  up: number;
-  down: number;
-  pending: number;
-  total: number;
-} {
+export type StatusCounts = { up: number; down: number; pending: number; total: number };
+
+export function countByStatus(services: ServiceHealth[]): StatusCounts {
   let up = 0;
   let down = 0;
   let pending = 0;

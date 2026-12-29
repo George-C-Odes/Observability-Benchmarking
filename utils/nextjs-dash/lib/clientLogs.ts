@@ -1,20 +1,13 @@
-import type { LogLevel } from './logBuffer';
+import type { LogEntry, LogLevel } from './loggingTypes';
+import { DEFAULT_APP_LOGS_RUNTIME_CONFIG } from './runtimeConfigTypes';
 
-export interface ClientLogEntry {
-  /** Identifies the entry. Later entries have higher numbers. */
-  seq: number;
-  ts: number;
-  level: Extract<LogLevel, 'info' | 'warn' | 'error' | 'debug'>;
-  message: string;
-}
-
-type Subscriber = (entries: ClientLogEntry[]) => void;
+type Subscriber = (entries: LogEntry[]) => void;
 
 declare global {
   // Persist across HMR in dev
   var __NEXTJS_DASH_CLIENT_LOGS__:
     | {
-        entries: ClientLogEntry[];
+        entries: LogEntry[];
         lastSeq: number;
         subscribers: Set<Subscriber>;
         installed: boolean;
@@ -30,7 +23,7 @@ function getState() {
       lastSeq: 0,
       subscribers: new Set(),
       installed: false,
-      maxEntries: 1000,
+      maxEntries: DEFAULT_APP_LOGS_RUNTIME_CONFIG.clientMaxEntries,
     };
   }
   return globalThis.__NEXTJS_DASH_CLIENT_LOGS__;
@@ -43,7 +36,7 @@ function notify() {
   }
 }
 
-function append(level: ClientLogEntry['level'], args: unknown[]) {
+function append(level: LogLevel, args: unknown[]) {
   const s = getState();
   const message = args
     .map((a) => {
@@ -58,7 +51,7 @@ function append(level: ClientLogEntry['level'], args: unknown[]) {
     .join(' ');
 
   s.lastSeq += 1;
-  s.entries.push({ seq: s.lastSeq, ts: Date.now(), level, message });
+  s.entries.push({ seq: s.lastSeq, ts: Date.now(), level, source: 'client', message });
   if (s.entries.length > s.maxEntries) {
     s.entries = s.entries.slice(s.entries.length - s.maxEntries);
   }
@@ -69,30 +62,28 @@ export function installConsoleCapture() {
   const s = getState();
   if (s.installed) return;
 
-  const originalLog = console.log;
-  const originalWarn = console.warn;
-  const originalError = console.error;
-  const originalDebug = console.debug;
+  const levels = {
+    log: 'info',
+    info: 'info',
+    warn: 'warn',
+    error: 'error',
+    debug: 'debug',
+  } as const;
+  for (const method of Object.keys(levels) as (keyof typeof levels)[]) {
+    const original = console[method];
+    console[method] = (...args: unknown[]) => {
+      original(...args);
+      append(levels[method], args);
+    };
+  }
 
-  console.log = (...args: unknown[]) => {
-    originalLog(...args);
-    append('info', args);
-  };
-
-  console.warn = (...args: unknown[]) => {
-    originalWarn(...args);
-    append('warn', args);
-  };
-
-  console.error = (...args: unknown[]) => {
-    originalError(...args);
-    append('error', args);
-  };
-
-  console.debug = (...args: unknown[]) => {
-    originalDebug(...args);
-    append('debug', args);
-  };
+  // The browser prints these to the console itself, without calling console.error.
+  window.addEventListener('error', (event) => {
+    append('error', ['Uncaught', event.error ?? event.message]);
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    append('error', ['Uncaught (in promise)', event.reason]);
+  });
 
   s.installed = true;
 }

@@ -3,7 +3,11 @@ import { errorJson, okJson } from '@/lib/apiResponses';
 import { submitCommand } from '@/lib/orchestratorClient';
 import { withApiRoute } from '@/lib/routeWrapper';
 import { createScopedServerLogger } from '@/lib/scopedServerLogger';
-import { buildDockerControlCommand, type DockerControlAction } from '@/lib/dockerComposeControl';
+import {
+  buildDockerControlCommand,
+  DOCKER_CONTROL_ACTIONS,
+  isDockerControlAction,
+} from '@/lib/dockerComposeControl';
 import { isActionSupported } from '@/lib/serviceAction';
 import { isServiceActionsEnabled } from '@/lib/serviceActionFlags';
 import { findServiceGroup } from '@/lib/serviceCatalog';
@@ -23,27 +27,17 @@ export const POST = withApiRoute(
       action?: unknown;
     };
 
-    const service = body.service;
-    const actionRaw = body.action;
+    const { service, action } = body;
 
     if (typeof service !== 'string' || !service.trim()) {
       return errorJson(400, { error: 'service must be a non-empty string' });
     }
 
-    const isValidAction =
-      actionRaw === 'start' ||
-      actionRaw === 'stop' ||
-      actionRaw === 'restart' ||
-      actionRaw === 'recreate' ||
-      actionRaw === 'delete';
-
-    if (!isValidAction) {
+    if (!isDockerControlAction(action)) {
       return errorJson(400, {
-        error: 'action must be one of: start, stop, restart, recreate, delete',
+        error: `action must be one of: ${DOCKER_CONTROL_ACTIONS.join(', ')}`,
       });
     }
-
-    const action: DockerControlAction = actionRaw;
 
     // The name becomes part of a command, where "grafana loki" would mean two services.
     if (!findServiceGroup(service)) {

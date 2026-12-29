@@ -131,30 +131,30 @@ vi.mock('@/app/components/scripts/ScriptSection', () => ({
   ScriptSection: ({
     title,
     scripts,
-    onExecuteAction,
-    onCopyAction,
-    copySuccessFor,
-    executeDisabled,
+    onExecute,
+    onCopy,
+    copiedCommand,
+    blockedReason,
   }: {
     title: string;
     scripts: Array<{ name: string; command: string }>;
-    onExecuteAction: (s: { name: string; command: string }) => void;
-    onCopyAction: (s: { name: string; command: string }) => void;
-    copySuccessFor: string | null;
-    executeDisabled?: boolean;
+    onExecute: (s: { name: string; command: string }) => void;
+    onCopy: (s: { name: string; command: string }) => void;
+    copiedCommand: string | null;
+    blockedReason: string | null;
   }) => (
     <div data-testid={`section-${title}`}>
       <h6>{title}</h6>
       {scripts.map((s) => (
         <div key={s.name} data-testid={`script-${s.name}`}>
           <span>{s.name}</span>
-          <button onClick={() => onCopyAction(s)}>
-            {copySuccessFor === s.name ? `Copied ${s.name}` : `Copy ${s.name}`}
+          <button onClick={() => onCopy(s)}>
+            {copiedCommand === s.command ? `Copied ${s.name}` : `Copy ${s.name}`}
           </button>
           <button
             data-testid={`execute-${s.name}`}
-            onClick={() => onExecuteAction(s)}
-            disabled={executeDisabled}
+            onClick={() => onExecute(s)}
+            disabled={blockedReason !== null}
           >
             Execute {s.name}
           </button>
@@ -170,7 +170,6 @@ import { useJobRunner } from '@/app/hooks/useJobRunner';
 
 type ScriptsState = ReturnType<typeof useScripts>;
 type JobRunnerState = ReturnType<typeof useJobRunner>;
-type EnvValidationState = { loaded: boolean; hostRepoSet: boolean };
 
 function setScriptsState(overrides: Partial<ScriptsState> = {}) {
   vi.mocked(useScripts).mockReturnValue({
@@ -186,22 +185,8 @@ function setJobRunnerState(overrides: Partial<JobRunnerState> = {}) {
   } as JobRunnerState);
 }
 
-function mockEnvValidation(validation?: EnvValidationState) {
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === '/api/env') {
-      if (!validation) {
-        return new Promise(() => {});
-      }
-
-      return new Response(JSON.stringify({ validation }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    return new Response('Not found', { status: 404 });
-  });
+function mockUnansweredRequests() {
+  vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
 }
 
 function renderScriptRunner() {
@@ -221,7 +206,7 @@ beforeEach(() => {
   // Reset mocks to default return values
   setScriptsState();
   setJobRunnerState();
-  mockEnvValidation();
+  mockUnansweredRequests();
 });
 
 afterEach(() => {
@@ -827,7 +812,9 @@ describe('ScriptRunner', () => {
   });
 
   it('blocks execution when HOST_REPO is not set', async () => {
-    mockEnvValidation({ loaded: true, hostRepoSet: false });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json({ hostRepoSet: false }),
+    );
 
     renderScriptRunner();
 

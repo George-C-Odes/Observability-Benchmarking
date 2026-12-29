@@ -13,7 +13,6 @@ type StreamOptions = {
   transport: JobTransport;
   timeoutMs: number;
   initialReconnectCount: number;
-  lastLabel: string | null;
   /** `eventId` is set for lines that came from the job's event stream. */
   appendLog: (line: string, eventId?: string) => void;
   runningJobIdRef: RefObject<string | null>;
@@ -45,7 +44,6 @@ export function useJobEventStream({
   transport,
   timeoutMs,
   initialReconnectCount,
-  lastLabel,
   appendLog,
   runningJobIdRef,
   jobGenerationRef,
@@ -117,7 +115,6 @@ export function useJobEventStream({
         status: 'FAILED',
         finishedAt: new Date().toISOString(),
         lastLine: reason,
-        title: lastLabel || undefined,
       });
       appendLog(`[client] ${reason}`);
       if (extra?.statusCode) {
@@ -128,7 +125,7 @@ export function useJobEventStream({
       writePersistedState(null);
       closeEventSource();
     },
-    [appendLog, closeEventSource, lastLabel, runningJobIdRef, setLastJobStatus],
+    [appendLog, closeEventSource, runningJobIdRef, setLastJobStatus],
   );
 
   const handleStreamError = useCallback(
@@ -247,14 +244,9 @@ export function useJobEventStream({
                 sseLastRequestIdRef.current = rid;
               },
               onSummary: (snapshot, isTerminal) => {
-                const effectiveSnapshot: JobStatus = {
-                  ...snapshot,
-                  title: snapshot.title || lastLabel || undefined,
-                };
-
                 updateLastJobStatus(
                   setLastJobStatus,
-                  effectiveSnapshot,
+                  snapshot,
                   jobId,
                   isTerminal,
                   runningJobIdRef,
@@ -265,7 +257,7 @@ export function useJobEventStream({
                   terminalAppliedByJobRef.current.add(jobId);
                   expectedSseCloseRef.current = true;
                   appendLog(
-                    `[client] Terminal event received (${effectiveSnapshot.status}). Closing event stream.`,
+                    `[client] Terminal event received (${snapshot.status}). Closing event stream.`,
                   );
                   clearTimers();
                   eventSourceRef.current?.close();
@@ -327,7 +319,6 @@ export function useJobEventStream({
       appendLog,
       clearTimers,
       closeEventSource,
-      lastLabel,
       clientLogger,
       handleStreamError,
       timeoutMs,

@@ -13,11 +13,9 @@ async function readHostRepoStatus(): Promise<HostRepoStatus> {
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return 'unreadable';
-    const body = (await res.json()) as {
-      validation?: { loaded?: unknown; hostRepoSet?: unknown };
-    };
-    if (!body.validation?.loaded) return 'unreadable';
-    return body.validation.hostRepoSet ? 'set' : 'missing';
+    const { hostRepoSet } = (await res.json()) as { hostRepoSet?: unknown };
+    if (typeof hostRepoSet !== 'boolean') return 'unreadable';
+    return hostRepoSet ? 'set' : 'missing';
   } catch {
     return 'unreadable';
   }

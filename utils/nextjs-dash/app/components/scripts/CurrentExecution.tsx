@@ -20,6 +20,7 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import PendingIcon from '@mui/icons-material/Pending';
 import TerminalIcon from '@mui/icons-material/Terminal';
+import { CodeBlock, Disclosure } from '../ui/Disclosure';
 import { InwardPulse } from '../ui/InwardPulse';
 
 function formatTimestampHuman(iso?: string): string {
@@ -119,7 +120,7 @@ export function CurrentExecution({
             </Typography>
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 Status:
               </Typography>
 
@@ -156,7 +157,7 @@ export function CurrentExecution({
               </Box>
 
               {!sseConnected && Boolean(currentJobId) && !isTerminal && (
-                <Tooltip title={sseLastError ?? 'Disconnected'} describeChild>
+                <>
                   <Chip
                     size="small"
                     icon={<LinkOffIcon fontSize="small" />}
@@ -164,10 +165,13 @@ export function CurrentExecution({
                     variant="outlined"
                     label="stream"
                   />
-                </Tooltip>
+                  <Typography variant="caption" color="textSecondary">
+                    {sseLastError ?? 'Disconnected'}
+                  </Typography>
+                </>
               )}
 
-              <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+              <Typography variant="caption" color="textSecondary" sx={{ ml: 1 }}>
                 Reconnects:
               </Typography>
               <Chip
@@ -180,63 +184,20 @@ export function CurrentExecution({
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 Title:
               </Typography>
 
-              <Tooltip
-                arrow
-                placement="bottom-start"
-                title={
-                  jobCommandText ? (
-                    <Box sx={{ maxWidth: 720 }}>
-                      <Box
-                        component="pre"
-                        sx={{
-                          m: 0,
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                        }}
-                      >
-                        {jobCommandText}
-                      </Box>
-                      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 0.75 }}>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          startIcon={<ContentCopyIcon fontSize="small" />}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            void copyText(jobCommandText);
-                          }}
-                        >
-                          Copy
-                        </Button>
-                      </Box>
-                    </Box>
-                  ) : (
-                    'Command unavailable'
-                  )
-                }
-              >
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  label={jobTitleText}
-                  sx={{
-                    maxWidth: 520,
-                    cursor: jobCommandText ? 'help' : 'default',
-                    '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' },
-                  }}
-                />
-              </Tooltip>
+              <Chip
+                size="small"
+                variant="outlined"
+                label={jobTitleText}
+                sx={{ maxWidth: '100%' }}
+              />
             </Box>
 
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 Job id:
               </Typography>
               <Chip
@@ -258,6 +219,21 @@ export function CurrentExecution({
                 </span>
               </Tooltip>
             </Box>
+
+            {jobCommandText && (
+              <Disclosure summary="Show command">
+                <CodeBlock>{jobCommandText}</CodeBlock>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<ContentCopyIcon fontSize="small" />}
+                  onClick={() => void copyText(jobCommandText)}
+                  sx={{ mt: 0.75 }}
+                >
+                  Copy command
+                </Button>
+              </Disclosure>
+            )}
           </Box>
 
           <ExecutionTiming
@@ -305,7 +281,7 @@ function ExecutionTiming({
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: { sm: 260 }, flex: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Runtime:
         </Typography>
         <Chip
@@ -317,7 +293,7 @@ function ExecutionTiming({
           }
         />
 
-        <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ ml: 1 }}>
           Exit code:
         </Typography>
         <Chip
@@ -335,7 +311,7 @@ function ExecutionTiming({
       </Box>
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Started:
         </Typography>
         <Chip
@@ -344,14 +320,14 @@ function ExecutionTiming({
           label={formatTimestampHuman(pageJob?.startedAt ?? pageJob?.createdAt)}
         />
 
-        <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ ml: 1 }}>
           Finished:
         </Typography>
         <Chip size="small" variant="outlined" label={formatTimestampHuman(pageJob?.finishedAt)} />
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Last output line:
         </Typography>
         <Box

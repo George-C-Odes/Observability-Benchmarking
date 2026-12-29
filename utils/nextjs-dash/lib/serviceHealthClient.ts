@@ -1,4 +1,4 @@
-import type { DockerControlAction } from './dockerComposeControl';
+import { isDockerControlAction, type DockerControlAction } from './dockerComposeControl';
 import { fetchJson } from './fetchJson';
 import { normalizeJobId, type JobStatus } from './jobRunner/model';
 import { byName, normalizeServiceFromApi, type HealthApiService } from './serviceHealthModel';
@@ -30,8 +30,7 @@ export function createServiceHealthClient(readJson: typeof fetchJson) {
     /** @returns the ID of the job that carries out the action */
     async submitAction(payload: { service: string; action: DockerControlAction }) {
       validateService(payload.service);
-      if (!['start', 'stop', 'restart', 'recreate', 'delete'].includes(payload.action))
-        throw new Error('Invalid service action');
+      if (!isDockerControlAction(payload.action)) throw new Error('Invalid service action');
       const data = await readJson<{ jobId?: unknown }>('/api/docker/control', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

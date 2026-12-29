@@ -10,7 +10,7 @@ export interface Script {
   category: 'build-img' | 'multi-cont' | 'single-cont' | 'test';
 }
 
-export type ScriptsState = {
+type ScriptsState = {
   scripts: Script[];
   /** True until the first answer. A refresh keeps the scripts and sets `refreshing` instead. */
   loading: boolean;

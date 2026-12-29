@@ -21,5 +21,5 @@ export const INWARD_PULSE_MODULE_MOCK = {
 };
 
 export const TIMED_PULSE_MODULE_MOCK = {
-  useTimedPulse: () => ({ on: false, fire: vi.fn() }),
+  useTimedPulse: () => false,
 };

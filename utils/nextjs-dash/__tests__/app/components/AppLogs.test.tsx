@@ -6,6 +6,7 @@ type ClientEntry = {
   seq: number;
   ts: number;
   level: 'debug' | 'info' | 'warn' | 'error';
+  source: 'client';
   message: string;
 };
 
@@ -19,14 +20,7 @@ vi.mock('@/lib/clientLogs', () => clientLogsMock);
 
 const appLogsConfigMock = vi.hoisted(() => ({ clientMaxEntries: 1000, serverMaxEntries: 2000 }));
 
-vi.mock('@/app/hooks/useAppLogsConfig', () => ({
-  useAppLogsConfig: () => ({
-    config: appLogsConfigMock,
-    loading: false,
-    error: null,
-    refresh: async () => undefined,
-  }),
-}));
+vi.mock('@/app/hooks/useRuntimeConfig', () => ({ useAppLogsConfig: () => appLogsConfigMock }));
 
 import AppLogs from '@/app/components/AppLogs';
 
@@ -51,7 +45,7 @@ describe('AppLogs', () => {
         return vi.fn();
       },
     );
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(snapshotResponse());
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => snapshotResponse());
   });
 
   afterEach(() => {
@@ -77,7 +71,15 @@ describe('AppLogs', () => {
 
     expect(await screen.findByText('hello')).toBeInTheDocument();
     expect(screen.getByText(/RID abc123/i)).toBeInTheDocument();
-    expect(screen.getByLabelText('Copy request ID abc123')).toBeInTheDocument();
+    // One button, not one nested in another.
+    const copy = screen.getByRole('button', { name: 'Copy request ID abc123' });
+    expect(copy.querySelector('button, [role="button"]')).toBeNull();
+    expect(copy.parentElement!.closest('button, [role="button"]')).toBeNull();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    fireEvent.click(copy);
+    vi.unstubAllGlobals();
+    expect(writeText).toHaveBeenCalledWith('abc123def456');
     expect(clientLogsMock.setClientLogsMaxEntries).toHaveBeenCalledWith(1000);
   });
 
@@ -123,7 +125,9 @@ describe('AppLogs', () => {
 
     expect(await screen.findByText('server warning')).toBeInTheDocument();
     act(() => {
-      publishClientLogs([{ seq: 1, ts: 200, level: 'debug', message: 'client detail' }]);
+      publishClientLogs([
+        { seq: 1, ts: 200, level: 'debug', source: 'client', message: 'client detail' },
+      ]);
     });
     expect(await screen.findByText('client detail')).toBeInTheDocument();
 
@@ -165,33 +169,41 @@ describe('AppLogs', () => {
       seq,
       ts: 500,
       level: 'info' as const,
+      source: 'client' as const,
       message,
     });
-    const addServer = (seq: number) =>
-      act(() =>
-        MockEventSource.instances[0].emitMessage(JSON.stringify(entry(seq, `server ${seq}`))),
-      );
-    addServer(1);
-    addServer(2);
-    act(() => publishClientLogs([entry(1, 'client 1'), entry(2, 'client 2')]));
+    const addServer = async (seq: number) => {
+      MockEventSource.instances[0].emitMessage(JSON.stringify(entry(seq, `server ${seq}`)));
+      await screen.findByText(`server ${seq}`);
+    };
+    await addServer(1);
+    await addServer(2);
+    const second = entry(2, 'client 2');
+    publishClientLogs([entry(1, 'client 1'), second]);
+    await screen.findByText('client 2');
     const read = ['server 2', 'client 2'].map((text) => ({ text, row: screen.getByText(text) }));
 
-    addServer(3);
-    act(() => publishClientLogs([entry(2, 'client 2'), entry(3, 'client 3')]));
+    // Each row formats its time once per render.
+    const rowRenders = vi.spyOn(Date.prototype, 'toLocaleTimeString');
+    await addServer(3);
+    publishClientLogs([second, entry(3, 'client 3')]);
+    await screen.findByText('client 3');
     expect(screen.queryByText('server 1')).not.toBeInTheDocument();
     expect(screen.queryByText('client 1')).not.toBeInTheDocument();
     for (const { text, row } of read) expect(screen.getByText(text)).toBe(row);
+    // Only for the two new entries, not again for those already shown.
+    expect(rowRenders).toHaveBeenCalledTimes(2);
   });
 
   it('follows new logs until the user scrolls up', async () => {
     render(<AppLogs />);
     await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
-    const add = (ts: number) =>
-      act(() =>
-        MockEventSource.instances[0].emitMessage(
-          JSON.stringify({ seq: ts, ts, level: 'info', message: `entry ${ts}` }),
-        ),
+    const add = async (ts: number) => {
+      MockEventSource.instances[0].emitMessage(
+        JSON.stringify({ seq: ts, ts, level: 'info', message: `entry ${ts}` }),
       );
+      await screen.findByText(`entry ${ts}`);
+    };
     const box = screen.getByText('No logs to display').parentElement!;
     let scrollHeight = 0;
     Object.defineProperties(box, {
@@ -200,13 +212,13 @@ describe('AppLogs', () => {
     });
 
     scrollHeight = 400;
-    add(1);
+    await add(1);
     expect(box.scrollTop).toBe(400);
 
     box.scrollTop = 50;
     fireEvent.scroll(box);
     scrollHeight = 420;
-    add(2);
+    await add(2);
     expect(box.scrollTop).toBe(50);
   });
 
@@ -251,6 +263,7 @@ describe('AppLogs', () => {
           JSON.stringify({ seq: 300, ts: 300, level: 'info', message: 'after' }),
         ),
       );
+      await advance(100);
       expect(screen.getByText('before')).toBeInTheDocument();
       expect(screen.getByText('after')).toBeInTheDocument();
     });
@@ -267,7 +280,7 @@ describe('AppLogs', () => {
           JSON.stringify({ seq: 200, ts: 200, level: 'info', message: 'newest' }),
         ),
       );
-      await advance(0);
+      await advance(100);
       expect(screen.getByText('older')).toBeInTheDocument();
       await fail();
       await waitForNextSource();
@@ -407,8 +420,8 @@ describe('AppLogs', () => {
         resolvePending();
       });
 
+      expect(await screen.findByText('active log')).toBeInTheDocument();
       expect(screen.queryByText('stale snapshot')).not.toBeInTheDocument();
-      expect(screen.getByText('active log')).toBeInTheDocument();
     },
   );
 
@@ -434,8 +447,8 @@ describe('AppLogs', () => {
       );
     });
 
+    expect(await screen.findByText('active log')).toBeInTheDocument();
     expect(screen.queryByText('stale log')).not.toBeInTheDocument();
-    expect(screen.getByText('active log')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledOnce();
 
     unmount();
@@ -460,6 +473,58 @@ describe('AppLogs', () => {
         method: 'DELETE',
       }),
     );
-    expect(screen.queryByText('to clear')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('to clear')).not.toBeInTheDocument());
+  });
+
+  it('does not bring back entries that were on their way while clearing', async () => {
+    render(<AppLogs />);
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    const emit = (seq: number, message: string) =>
+      MockEventSource.instances[0].emitMessage(
+        JSON.stringify({ seq, ts: seq, level: 'info', message }),
+      );
+    // Received, but not shown yet.
+    emit(1, 'cleared');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    });
+    emit(2, 'new');
+    expect(await screen.findByText('new')).toBeInTheDocument();
+    expect(screen.queryByText('cleared')).not.toBeInTheDocument();
+  });
+
+  it('says so when the server logs could not be cleared, and keeps them', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      snapshotResponse([
+        { seq: 1, ts: 1, level: 'info', source: 'server', message: 'still there' },
+      ]),
+    );
+    render(<AppLogs />);
+    await screen.findByText('still there');
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ message: 'not today' }, { status: 500 }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(
+      await screen.findByText('Failed to clear the server logs: not today'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('still there')).toBeInTheDocument();
+  });
+
+  it('shows entries that arrive together in one step', async () => {
+    render(<AppLogs />);
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    const rows: number[] = [];
+    const box = screen.getByText('No logs to display').parentElement!;
+    const observer = new MutationObserver(() => rows.push(screen.queryAllByText(/^burst/).length));
+    observer.observe(box, { childList: true });
+    for (let seq = 1; seq <= 50; seq++) {
+      MockEventSource.instances[0].emitMessage(
+        JSON.stringify({ seq, ts: seq, level: 'info', message: `burst ${seq}` }),
+      );
+    }
+    await screen.findByText('burst 50');
+    observer.disconnect();
+    expect(new Set(rows)).toEqual(new Set([50]));
   });
 });

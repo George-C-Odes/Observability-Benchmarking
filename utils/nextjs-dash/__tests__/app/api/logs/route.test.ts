@@ -40,7 +40,7 @@ describe('/api/logs route', () => {
     buffer.add({ ts: 100, level: 'info', source: 'server', message: 'two' });
     const lastEventId = id(buffer.snapshot()[0].seq);
 
-    const res = GET(new NextRequest(`http://localhost/api/logs?lastEventId=${lastEventId}`));
+    const res = await GET(new NextRequest(`http://localhost/api/logs?lastEventId=${lastEventId}`));
     const json = (await res.json()) as { entries: { message: string }[] };
     expect(json.entries.map((e) => e.message)).toEqual(expected);
   });

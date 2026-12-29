@@ -10,13 +10,11 @@ import { isServiceActionsDefault, SERVICE_NAMES } from '@/lib/serviceCatalog';
 export type ScriptRunnerRuntimeConfig = {
   maxExecutionLogLines: number;
   eventStreamTimeoutMs: number;
-  debug: boolean;
 };
 
 export const DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG: ScriptRunnerRuntimeConfig = {
   maxExecutionLogLines: 500,
   eventStreamTimeoutMs: 30 * 60 * 1000,
-  debug: false,
 };
 
 export type AppLogsRuntimeConfig = {

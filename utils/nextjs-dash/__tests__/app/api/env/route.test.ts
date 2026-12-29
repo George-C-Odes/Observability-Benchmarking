@@ -16,45 +16,13 @@ describe('/api/env route', () => {
     vi.resetAllMocks();
   });
 
-  it('GET returns env content (plus validation metadata)', async () => {
-    vi.mocked(orch.getEnvFile).mockResolvedValue({ content: 'A: 1' });
-
-    const req = new NextRequest('http://localhost/api/env', { method: 'GET' });
-    const res = await GET(req);
+  it('GET passes on what the orchestrator read', async () => {
+    const file = { content: 'HOST_REPO: /repo', version: 'v1', hostRepoSet: true };
+    vi.mocked(orch.getEnvFile).mockResolvedValue(file);
+    const res = await GET(new NextRequest('http://localhost/api/env'));
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({
-      content: 'A: 1',
-      validation: {
-        loaded: true,
-        hostRepoSet: false,
-      },
-    });
+    expect(await res.json()).toEqual(file);
   });
-
-  it('GET sets hostRepoSet=true when HOST_REPO is present', async () => {
-    vi.mocked(orch.getEnvFile).mockResolvedValue({
-      content: 'A: 1\n  HOST_REPO: C:\\bench\\repo\nB: 2',
-    });
-
-    const req = new NextRequest('http://localhost/api/env', { method: 'GET' });
-    const res = await GET(req);
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.validation).toEqual({ loaded: true, hostRepoSet: true });
-  });
-
-  it.each(['  HOST_REPO:  ', undefined, 123])(
-    'GET leaves hostRepoSet=false for missing or unusable content %j',
-    async (content) => {
-      vi.mocked(orch.getEnvFile).mockResolvedValue({ content: content as string });
-      const res = await GET(new NextRequest('http://localhost/api/env'));
-      expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({
-        validation: { loaded: true, hostRepoSet: false },
-      });
-    },
-  );
 
   it('POST returns 400 when content is not a string', async () => {
     const req = new NextRequest('http://localhost/api/env', {

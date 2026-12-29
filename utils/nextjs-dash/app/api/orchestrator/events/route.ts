@@ -70,83 +70,59 @@ export const GET = withApiRoute(
             ? { Authorization: `Bearer ${orchestratorConfig.apiKey}` }
             : {}),
         },
+        signal: request.signal,
       }).catch((error: unknown) => {
         throw new OrchestratorUnavailableError(operation, error);
       });
 
       if (!response.ok) throw await readOrchestratorError(operation, response);
 
-      // Create a new ReadableStream that proxies the orchestrator's stream.
-      // Important: handle client aborts; otherwise, the controller may be closed while we're still enqueuing.
+      const reader = response.body?.getReader();
+      let stop = () => {};
       const stream = new ReadableStream<Uint8Array>({
-        async start(controller) {
-          // Send an initial SSE comment to:
-          // 1) verify the connection works immediately
-          // 2) discourage intermediate buffering
-          // 3) help clients detect we are connected
-          try {
-            controller.enqueue(new TextEncoder().encode(`: connected jobId=${jobId}\n\n`));
-          } catch {
-            // ignore
-          }
-
-          const reader = response.body?.getReader();
+        start(controller) {
+          // Shows the client that it is connected, and keeps proxies from buffering.
+          controller.enqueue(new TextEncoder().encode(`: connected jobId=${jobId}\n\n`));
           if (!reader) {
             controller.close();
             return;
           }
 
-          let closed = false;
-          const safeClose = () => {
-            if (closed) return;
-            closed = true;
+          let stopped = false;
+          stop = () => {
+            if (stopped) return;
+            stopped = true;
+            request.signal.removeEventListener('abort', stop);
+            void cancelReader(reader);
             try {
               controller.close();
             } catch {
-              // ignore
+              // The client has cancelled the stream already.
             }
           };
-
-          const onAbort = () => {
-            serverLogger.debug('SSE client disconnected; canceling upstream reader', { jobId });
-            void cancelReader(reader);
-            safeClose();
-          };
-
-          request.signal.addEventListener('abort', onAbort);
-
+          request.signal.addEventListener('abort', stop);
+          if (request.signal.aborted) stop();
+        },
+        // Reads on only when the client has taken the last chunk, so a slow client slows the
+        // orchestrator down instead of filling the memory of this process.
+        async pull(controller) {
           try {
-            while (true) {
-              // Stop ASAP if the client is gone.
-              if (request.signal.aborted || closed) {
-                break;
-              }
-
-              const { done, value } = await reader.read();
-              if (done) break;
-
-              try {
-                controller.enqueue(value);
-              } catch (error) {
-                // This is typically "Controller is already closed" when the client disconnects.
-                serverLogger.debug('SSE enqueue failed; closing stream', { jobId, error });
-                break;
-              }
+            const chunk = await reader!.read();
+            if (!chunk.done) {
+              controller.enqueue(chunk.value);
+              return;
             }
           } catch (error) {
-            // Don't surface abort as an error.
-            if (!request.signal.aborted) {
-              serverLogger.error('Stream error', error);
-            }
-          } finally {
-            request.signal.removeEventListener('abort', onAbort);
-            void cancelReader(reader);
-            safeClose();
+            if (!request.signal.aborted) serverLogger.error('Stream error', error);
           }
+          stop();
+        },
+        cancel() {
+          serverLogger.debug('SSE client disconnected', { jobId });
+          stop();
         },
       });
 
-      // Return the stream with SSE headers
       return new NextResponse(stream, {
         headers: {
           'Content-Type': 'text/event-stream',
@@ -159,6 +135,10 @@ export const GET = withApiRoute(
         },
       });
     } catch (error: unknown) {
+      if (request.signal.aborted) {
+        serverLogger.debug('SSE client left while connecting', { jobId });
+        return new NextResponse(null, { status: 499 });
+      }
       const failure = describeJobRejection(error) ?? describeOrchestratorFailure(error);
       if (failure) {
         const { status, ...body } = failure;

@@ -1,12 +1,10 @@
 'use client';
 
-import React from 'react';
 import {
   Box,
   Card,
   CardActions,
   CardContent,
-  Chip,
   IconButton,
   Tooltip,
   Typography,
@@ -14,77 +12,70 @@ import {
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import TerminalIcon from '@mui/icons-material/Terminal';
-
 import { BusyButton } from '@/app/components/ui/BusyButton';
+import { CodeBlock, Disclosure } from '@/app/components/ui/Disclosure';
 import type { Script } from '@/app/hooks/useScripts';
 
 type ScriptCardProps = {
   script: Script;
-  executing: boolean;
-  executeDisabled?: boolean;
-  executeDisabledReason?: string;
-  accentColor: 'primary.main' | 'secondary.main' | 'info.main' | 'success.main';
-  chipColor: 'primary' | 'secondary' | 'info' | 'success';
-  copySuccess: boolean;
-  onCopyAction: () => void;
-  onExecuteAction: () => void;
+  color: 'primary' | 'secondary' | 'info' | 'success';
+  /** Whether this script is being submitted. */
+  starting: boolean;
+  copied: boolean;
+  /** Why nothing can be started right now. */
+  blockedReason: string | null;
+  onCopy: () => void;
+  onExecute: () => void;
 };
 
-export const ScriptCard = React.memo(function ScriptCard({
+export function ScriptCard({
   script,
-  executing,
-  executeDisabled,
-  executeDisabledReason,
-  accentColor,
-  chipColor,
-  copySuccess,
-  onCopyAction,
-  onExecuteAction,
+  color,
+  starting,
+  copied,
+  blockedReason,
+  onCopy,
+  onExecute,
 }: ScriptCardProps) {
-  const executeText = executing ? 'Executing...' : 'Execute';
+  const executeText = starting ? 'Executing...' : 'Execute';
 
   return (
-    <Card key={script.name} sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <CardContent sx={{ flexGrow: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <TerminalIcon sx={{ mr: 1, color: accentColor }} />
-            <Tooltip title={script.command} describeChild arrow placement="top">
-              <Typography variant="h6" component="div" sx={{ fontSize: '0.95rem' }}>
-                {script.name}
-              </Typography>
-            </Tooltip>
+            <TerminalIcon color={color} sx={{ mr: 1 }} />
+            <Typography variant="h6" component="div" sx={{ fontSize: '0.95rem' }}>
+              {script.name}
+            </Typography>
           </Box>
-          <Tooltip title={copySuccess ? 'Copied!' : 'Copy command'} arrow>
+          <Tooltip title={copied ? 'Copied!' : 'Copy command'} arrow>
             <IconButton
-              aria-label={`${copySuccess ? 'Copied' : 'Copy'} command for ${script.name}`}
+              aria-label={`${copied ? 'Copied' : 'Copy'} command for ${script.name}`}
               size="small"
-              onClick={onCopyAction}
+              onClick={onCopy}
               sx={{ ml: 1 }}
             >
               <ContentCopyIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
           {script.description}
         </Typography>
-        <Chip
-          label={script.command.split(' ')[0]}
-          size="small"
-          color={chipColor}
-          variant="outlined"
-        />
+        <Disclosure summary="Show command">
+          <CodeBlock>{script.command}</CodeBlock>
+        </Disclosure>
       </CardContent>
       <CardActions>
-        <Tooltip title={executing ? '' : (executeDisabledReason ?? '')} describeChild arrow>
+        <Tooltip title={starting ? '' : (blockedReason ?? '')} describeChild arrow>
           <BusyButton
             size="small"
             variant="contained"
             startIcon={<PlayArrowIcon />}
-            busy={executing}
-            blocked={executeDisabled}
-            onClick={onExecuteAction}
+            busy={starting}
+            blocked={blockedReason !== null}
+            onClick={onExecute}
             aria-label={`${executeText} ${script.name}`}
             fullWidth
           >
@@ -94,4 +85,4 @@ export const ScriptCard = React.memo(function ScriptCard({
       </CardActions>
     </Card>
   );
-});
+}

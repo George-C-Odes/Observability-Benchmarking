@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import '@/__tests__/_helpers/mockScopedServerLogger';
 
 vi.mock('@/lib/orchestratorClient', () => ({
-  submitCommandWithRunId: vi.fn(),
+  submitCommand: vi.fn(),
 }));
 
 import * as orch from '@/lib/orchestratorClient';
@@ -19,7 +19,7 @@ describe('/api/orchestrator/submit route', () => {
       }),
     );
     expect(res.status).toBe(400);
-    expect(orch.submitCommandWithRunId).not.toHaveBeenCalled();
+    expect(orch.submitCommand).not.toHaveBeenCalled();
   });
 
   beforeEach(() => {
@@ -39,7 +39,7 @@ describe('/api/orchestrator/submit route', () => {
   });
 
   it('forwards the run ID and returns the submitted job id', async () => {
-    vi.mocked(orch.submitCommandWithRunId).mockResolvedValue({ jobId: 'job-123', runId: 'run-1' });
+    vi.mocked(orch.submitCommand).mockResolvedValue({ jobId: 'job-123' });
 
     const req = new NextRequest('http://localhost/api/orchestrator/submit', {
       method: 'POST',
@@ -48,13 +48,13 @@ describe('/api/orchestrator/submit route', () => {
     });
 
     const res = await POST(req);
-    expect(orch.submitCommandWithRunId).toHaveBeenCalledWith('docker compose up', 'run-1');
+    expect(orch.submitCommand).toHaveBeenCalledWith('docker compose up', 'run-1');
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ jobId: 'job-123', requestId: expect.any(String) });
   });
 
   it('returns 502 when orchestrator omits the job id', async () => {
-    vi.mocked(orch.submitCommandWithRunId).mockResolvedValue({ jobId: '' });
+    vi.mocked(orch.submitCommand).mockResolvedValue({ jobId: '' });
 
     const req = new NextRequest('http://localhost/api/orchestrator/submit', {
       method: 'POST',

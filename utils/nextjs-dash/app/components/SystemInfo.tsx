@@ -35,7 +35,6 @@ const INFO_SECTION_HEADING_SX = {
 export default function SystemInfo() {
   const { systemInfo } = getRuntimeConfig();
   const [client] = useState<ClientSystemInfo | null>(() => {
-    if (typeof window === 'undefined') return null;
     try {
       return collectClientSystemInfo();
     } catch {
@@ -175,10 +174,12 @@ export default function SystemInfo() {
             {!client && (
               <Card>
                 <CardContent sx={{ py: 1.5 }}>
-                  <Typography color="text.secondary" variant="caption" gutterBottom>
-                    Loading
+                  <Typography color="textSecondary" variant="caption" gutterBottom>
+                    Not available
                   </Typography>
-                  <Typography variant="body1">Collecting client info…</Typography>
+                  <Typography variant="body1">
+                    The browser did not provide this information.
+                  </Typography>
                 </CardContent>
               </Card>
             )}

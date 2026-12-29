@@ -6,7 +6,7 @@ import {
   type ScriptRunnerRuntimeConfig,
 } from '@/lib/runtimeConfigTypes';
 
-export const GET = withApiRoute({ name: 'SCRIPT_RUNNER_CONFIG_API' }, function GET() {
+export const GET = withApiRoute({ name: 'SCRIPT_RUNNER_CONFIG_API', quiet: true }, function GET() {
   const payload: ScriptRunnerRuntimeConfig = {
     maxExecutionLogLines: envNumber(
       'SCRIPT_RUNNER_EXEC_LOG_MAX_LINES',
@@ -16,7 +16,6 @@ export const GET = withApiRoute({ name: 'SCRIPT_RUNNER_CONFIG_API' }, function G
       'SCRIPT_RUNNER_EVENT_STREAM_TIMEOUT_MS',
       DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG.eventStreamTimeoutMs,
     ),
-    debug: DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG.debug,
   };
 
   // Make sure clients don't cache this. We want it to reflect container env changes.

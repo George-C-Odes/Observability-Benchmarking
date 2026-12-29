@@ -1,6 +1,9 @@
+import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import defaultTheme, { createCustomTheme, themeOptions, type ThemeOption } from '@/app/theme';
+import { getContrastRatio, lighten } from '@mui/material/styles';
+import { createCustomTheme } from '@/app/theme';
+import { themeOptions, type ThemeOption } from '@/lib/themeOptions';
 
 // ── themeOptions catalogue ────────────────────────────────────────────
 
@@ -89,6 +92,14 @@ describe('createCustomTheme', () => {
   });
 });
 
+it('never passes an sx color path to the color prop, which ignores it', () => {
+  // Typography wants "textSecondary" there. "text.secondary" is silently shown as normal text.
+  const files = globSync('app/**/*.tsx');
+  expect(files.length).toBeGreaterThan(20);
+  const wrong = files.filter((file) => /\bcolor="text\./.test(readFileSync(file, 'utf8')));
+  expect(wrong).toEqual([]);
+});
+
 describe('motion', () => {
   const REDUCIBLE = '@media (prefers-reduced-motion: no-preference)';
 
@@ -110,10 +121,37 @@ describe('motion', () => {
   });
 });
 
-// ── default export ────────────────────────────────────────────────────
+// ── contrast ──────────────────────────────────────────────────────────
 
-describe('default export', () => {
-  it('is a dark theme', () => {
-    expect(defaultTheme.palette.mode).toBe('dark');
+describe.each(themeOptions.map(({ id }) => id))('contrast of the %s theme', (id) => {
+  const MIN_CONTRAST = 4.5;
+  const { palette } = createCustomTheme(id);
+  const colors = [
+    palette.primary,
+    palette.secondary,
+    palette.error,
+    palette.warning,
+    palette.info,
+    palette.success,
+  ];
+  const { paper, default: page } = palette.background;
+  // In dark mode MUI lightens the panel around the tabs by 8.2%.
+  const surfaces = [page, paper, palette.mode === 'dark' ? lighten(paper, 0.082) : paper];
+
+  it('is enough for text on filled buttons, chips and the app bar, also when hovered', () => {
+    for (const { main, dark, contrastText } of colors) {
+      expect(getContrastRatio(contrastText, main), main).toBeGreaterThanOrEqual(MIN_CONTRAST);
+      expect(getContrastRatio(contrastText, dark), dark).toBeGreaterThanOrEqual(MIN_CONTRAST);
+    }
+  });
+
+  it('is enough for colored text on every surface', () => {
+    for (const surface of surfaces) {
+      for (const { text } of colors) {
+        expect(getContrastRatio(text, surface), `${text} on ${surface}`).toBeGreaterThanOrEqual(
+          MIN_CONTRAST,
+        );
+      }
+    }
   });
 });

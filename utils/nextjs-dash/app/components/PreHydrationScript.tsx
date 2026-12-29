@@ -1,4 +1,7 @@
 import Script from 'next/script';
+import { themeOptions } from '@/lib/themeOptions';
+
+const LIGHT_THEME_IDS = themeOptions.filter((t) => t.mode === 'light').map((t) => t.id);
 
 /**
  * Single pre-hydration script that restores theme + tab state from localStorage
@@ -14,7 +17,7 @@ export function PreHydrationScript() {
       document.documentElement.dataset.dashboardTheme = theme;
     }
 
-    var isLight = theme && /(^light$|mint|sakura|ocean|forest|sunset)/.test(theme);
+    var isLight = ${JSON.stringify(LIGHT_THEME_IDS)}.includes(theme);
     document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
 
     var tab = localStorage.getItem('dashboardTab');

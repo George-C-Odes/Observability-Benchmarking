@@ -1,18 +1,8 @@
 import 'server-only';
 import { envString } from '@/lib/env';
 
-/**
- * Centralized configuration for the Next.js dashboard application.
- * All environment variables and constants are managed here.
- */
-
-/**
- * Orchestrator service configuration
- */
+/** How the server reaches the orchestrator. The browser never sees these values. */
 export const orchestratorConfig = {
   url: envString('ORCH_URL', 'http://localhost:3002'),
   apiKey: envString('ORCH_API_KEY', 'change-me'),
 } as const;
-
-// Script runner config is runtime (see /api/script-runner/config). Keeping server-side config here
-// risks drifting defaults and confusing operators.

@@ -24,7 +24,6 @@ describe('job event handling', () => {
           type: 'terminalSummary',
           jobId: 'job-1',
           jobStatus: status,
-          title: ' Title ',
           lastLine: 'last',
           exitCode: 1,
           requestId: 'rid',
@@ -33,7 +32,7 @@ describe('job event handling', () => {
         handlers,
       );
       expect(handlers.onSummary).toHaveBeenCalledWith(
-        expect.objectContaining({ status, title: 'Title', lastLine: 'last', exitCode: 1 }),
+        expect.objectContaining({ status, lastLine: 'last', exitCode: 1 }),
         true,
       );
       expect(handlers.onRequestId).toHaveBeenCalledWith('rid');
@@ -45,7 +44,6 @@ describe('job event handling', () => {
       JSON.stringify({
         type: 'summary',
         jobStatus: 'RUNNING',
-        title: ' ',
         lastLine: 42,
         exitCode: null,
       }),
@@ -53,7 +51,7 @@ describe('job event handling', () => {
       handlers,
     );
     expect(handlers.onSummary).toHaveBeenCalledWith(
-      expect.objectContaining({ title: undefined, lastLine: undefined, exitCode: undefined }),
+      expect.objectContaining({ lastLine: undefined, exitCode: undefined }),
       false,
     );
     handlers.onSummary.mockClear();

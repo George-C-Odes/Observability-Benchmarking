@@ -66,6 +66,7 @@ describe('/api/orchestrator/events route', () => {
           Authorization: 'Bearer x',
           'X-Request-Id': 'test-stream',
         },
+        signal: expect.any(AbortSignal),
       },
     );
     expect(res.headers.get('content-type')).toBe('text/event-stream');
@@ -97,6 +98,7 @@ describe('/api/orchestrator/events route', () => {
         'X-Request-Id': 'test-stream',
         ...expected,
       },
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -120,6 +122,50 @@ describe('/api/orchestrator/events route', () => {
     const res = await GET(new Request('http://localhost/api/orchestrator/events?jobId=job-1'));
     expect(res.status).toBe(502);
     await expect(res.json()).resolves.toMatchObject({ error: 'orchestrator_unreachable' });
+  });
+
+  it('reads from the orchestrator only as fast as the client does', async () => {
+    let produced = 0;
+    const upstream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          produced += 1;
+          controller.enqueue(new TextEncoder().encode(`data: ${produced}\n\n`));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(upstream));
+    const res = await GET(new Request('http://localhost/api/orchestrator/events?jobId=job-1'));
+    const reader = res.body!.getReader();
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
+    const ahead = produced;
+    // Without the limit this source would never stop producing.
+    expect(ahead).toBeLessThan(5);
+    for (let i = 0; i < 10; i++) await reader.read();
+    await settle();
+    expect(produced).toBeGreaterThanOrEqual(9);
+    expect(produced).toBeLessThan(10 + 5);
+    await reader.cancel();
+  });
+
+  it('stops connecting when the client leaves', async () => {
+    const client = new AbortController();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error));
+        }),
+    );
+    const pending = GET(
+      new Request('http://localhost/api/orchestrator/events?jobId=job-1', {
+        signal: client.signal,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    client.abort();
+    expect((await pending).status).toBe(499);
   });
 
   it('closes the client stream even when upstream cancellation rejects', async () => {

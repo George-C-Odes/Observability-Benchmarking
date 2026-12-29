@@ -18,8 +18,8 @@ describe('InwardPulse', () => {
     expect(animated[0].cssText).toMatch(/^@media \(prefers-reduced-motion: no-preference\)/);
   });
 
-  it('renders an inactive pulse ring with custom sx', () => {
-    const { container } = render(<InwardPulse active={false} color="#ed6c02" sx={{ top: 0 }} />);
+  it('renders an inactive pulse ring ', () => {
+    const { container } = render(<InwardPulse active={false} color="#ed6c02" />);
 
     expect(container.firstChild).toBeTruthy();
   });

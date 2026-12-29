@@ -1,7 +1,6 @@
 /**
  * Benchmark targets API route.
  * Proxies requests to the Quarkus orchestrator for benchmark-targets.txt file operations.
- * Follows Single Responsibility Principle — handles only benchmark targets HTTP proxying.
  */
 
 import { NextRequest } from 'next/server';

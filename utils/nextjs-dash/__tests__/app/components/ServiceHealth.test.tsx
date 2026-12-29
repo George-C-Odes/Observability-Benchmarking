@@ -93,9 +93,9 @@ vi.mock('@/lib/fetchJson', () => {
 });
 
 const useServiceActionsConfigMock = vi.hoisted(() => vi.fn());
-const useTimedPulseMock = vi.hoisted(() => vi.fn(() => ({ on: false, fire: vi.fn() })));
+const useTimedPulseMock = vi.hoisted(() => vi.fn(() => false));
 
-vi.mock('@/app/hooks/useServiceActionsConfig', () => ({
+vi.mock('@/app/hooks/useRuntimeConfig', () => ({
   useServiceActionsConfig: useServiceActionsConfigMock,
 }));
 
@@ -171,15 +171,7 @@ function mockHealthResponse(
 
 function setServiceActionsConfig(overrides?: Record<string, boolean>) {
   useServiceActionsConfigMock.mockReturnValue({
-    config: {
-      enabled: {
-        ...SERVICE_ACTIONS_ENABLED_DEFAULT,
-        ...(overrides ?? {}),
-      },
-    },
-    loading: false,
-    error: null,
-    refresh: vi.fn(),
+    enabled: { ...SERVICE_ACTIONS_ENABLED_DEFAULT, ...overrides },
   });
 }
 
@@ -214,7 +206,6 @@ beforeEach(() => {
   );
   vi.stubGlobal('clearInterval', vi.fn());
   setServiceActionsConfig();
-  useTimedPulseMock.mockImplementation(() => ({ on: false, fire: vi.fn() }));
 
   vi.mocked(fetchJson).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -369,6 +360,45 @@ describe('ServiceHealth', () => {
       expect(within(getServiceCard('grafana')).getByText('UP')).toBeInTheDocument();
     }
     expect(fetchJson).toHaveBeenCalledTimes(3);
+  });
+
+  it('says when a card could not be refreshed, until a refresh works', async () => {
+    let grafana: () => Promise<{ services: MockService[] }>;
+    const works = async () => ({ services: [{ name: 'grafana', status: 'up' as const }] });
+    const warning = 'Failed to refresh grafana. The status shown may be out of date.';
+    vi.mocked(fetchJson).mockImplementation(async (url) => {
+      const loki = { name: 'loki', status: 'up' };
+      if (url === '/api/health') return { services: [...(await works()).services, loki] };
+      return url === '/api/health?service=loki' ? { services: [loki] } : grafana();
+    });
+    await renderServiceHealth();
+    const refresh = (name: string) =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: `Refresh ${name}` }));
+      });
+    const noAnswer = async () => ({ services: [] });
+    const fails = () => Promise.reject(new Error('down'));
+    for (const failure of [noAnswer, fails]) {
+      grafana = failure;
+      await refresh('grafana');
+      expect(screen.getByRole('alert')).toHaveTextContent(warning);
+      await refresh('loki');
+      expect(screen.getByRole('alert')).toHaveTextContent(warning);
+      grafana = works;
+      await refresh('grafana');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }
+  });
+
+  it('keeps the reason of a failed action when the refresh after it fails too', async () => {
+    mockHealthResponse([{ name: 'grafana', status: 'up' }]);
+    await renderServiceHealth();
+    vi.mocked(fetchJson).mockRejectedValue(new Error('down'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Stop grafana' }));
+    });
+    expect(fetchJson).toHaveBeenLastCalledWith('/api/health?service=grafana', expect.anything());
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed to submit stop for grafana');
   });
 
   it('reports initial health failure and recovers on Refresh All', async () => {
@@ -675,7 +705,7 @@ describe('ServiceHealth', () => {
     }
   });
 
-  it('renders error message only when populated and keeps response body behind hover affordance', async () => {
+  it('shows the error of a service, and the response body on request', async () => {
     mockHealthResponse([
       {
         name: 'loki',
@@ -689,12 +719,14 @@ describe('ServiceHealth', () => {
     await renderServiceHealth();
 
     expect(screen.getByText('connection refused')).toBeInTheDocument();
-    expect(screen.getByText('Response body (hover)')).toBeInTheDocument();
 
-    expect(screen.queryByText(/"details"/)).not.toBeInTheDocument();
+    const body = screen.getByText(/"details"/);
+    expect(body).not.toBeVisible();
+    fireEvent.click(screen.getByText('Response body'));
+    expect(body).toBeVisible();
   });
 
-  it('disables actions and shows feature disabled tooltip when feature flag is off', async () => {
+  it('disables the actions and says so when they are turned off for a service', async () => {
     mockHealthResponse([{ name: 'go', status: 'up', baseUrl: 'http://go:8080' }], {
       serviceActionsEnabled: { go: false },
     });
@@ -711,7 +743,9 @@ describe('ServiceHealth', () => {
     expect(within(goCard).getByLabelText('Restart go')).toBeDisabled();
     expect(within(goCard).getByLabelText('Delete go')).toBeDisabled();
 
-    expect(within(goCard).getAllByTestId('WarningAmberIcon').length).toBeGreaterThan(0);
+    expect(
+      within(goCard).getByText('Actions are turned off for this service.'),
+    ).toBeInTheDocument();
   });
 
   it('renders Base URL as plain text (not a link)', async () => {

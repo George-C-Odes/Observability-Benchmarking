@@ -36,7 +36,7 @@ describe('SystemInfo', () => {
       throw new Error('unavailable');
     });
     render(<SystemInfo />);
-    expect(screen.getByText('Collecting client info…')).toBeInTheDocument();
+    expect(screen.getByText('The browser did not provide this information.')).toBeInTheDocument();
     expect(screen.getByText('Node.js')).toBeInTheDocument();
   });
   it('renders the injected server npm version in the npm card', () => {

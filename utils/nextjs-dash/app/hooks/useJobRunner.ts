@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useScriptRunnerConfig } from '@/app/hooks/useScriptRunnerConfig';
+import { useScriptRunnerConfig } from '@/app/hooks/useRuntimeConfig';
 
 import { useJobEventStream } from './useJobEventStream';
 import { useSavedJobState } from './useSavedJobState';
@@ -52,7 +52,7 @@ type UseJobRunnerState = {
    * Clears persisted session state and closes any active SSE stream.
    */
   reset: () => void;
-  runCommand: (command: string, label?: string) => Promise<RunResult>;
+  runCommand: (command: string, label: string) => Promise<RunResult>;
   currentJobId: string | null;
   lastJobStatus: JobStatus | null;
   reconnectCount: number;
@@ -82,7 +82,7 @@ function makeRunId(tabId: string, gen: number): string {
 
 // Ensure we never treat a non-string jobId as valid (prevents '[object Object]' URLs and React crashes).
 export function useJobRunner(transport: JobTransport = browserJobTransport): UseJobRunnerState {
-  const { config: scriptRunnerConfig } = useScriptRunnerConfig();
+  const scriptRunnerConfig = useScriptRunnerConfig();
 
   const [restoredState] = useState<RestoredJobState | null>(() =>
     getRestoredJobState(scriptRunnerConfig.maxExecutionLogLines),
@@ -150,7 +150,6 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
       transport,
       timeoutMs: scriptRunnerConfig.eventStreamTimeoutMs,
       initialReconnectCount: restoredState?.reconnectCount || 0,
-      lastLabel,
       appendLog,
       runningJobIdRef,
       jobGenerationRef,
@@ -220,10 +219,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
   ]);
 
   const handleFailedSubmit = useCallback(
-    (
-      outcome: { status: number; message: string; reason?: string; isBusy: boolean },
-      effectiveLabel: string,
-    ): RunResult => {
+    (outcome: { status: number; message: string; reason?: string; isBusy: boolean }): RunResult => {
       const { status, message, reason, isBusy } = outcome;
       if (isBusy) {
         appendLog('[client] Orchestrator rejected job submit as busy (503).');
@@ -241,7 +237,6 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
         status: 'FAILED',
         finishedAt: new Date().toISOString(),
         lastLine: failLine,
-        title: effectiveLabel,
       });
 
       return { ok: false, job: null, output: `HTTP ${status} - ${message}`, busy: isBusy, reason };
@@ -253,7 +248,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
     (
       outcome: { jobId: string; requestId?: string },
       command: string,
-      effectiveLabel: string,
+      label: string,
       generation: number,
       runId: string,
     ): RunResult => {
@@ -261,13 +256,13 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
       runningJobIdRef.current = jobId;
       setCurrentJobId(jobId);
 
-      const queuedStatus: JobStatus = { jobId, status: 'QUEUED', title: effectiveLabel };
+      const queuedStatus: JobStatus = { jobId, status: 'QUEUED' };
 
       writePersistedState({
         jobId,
         runId,
         lastCommand: command,
-        lastLabel: effectiveLabel,
+        lastLabel: label,
         reconnectCount: 0,
         lastJobStatus: queuedStatus,
         eventLogsTail: [`[client] Starting command: ${command}`],
@@ -288,7 +283,7 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
   );
 
   const runCommand = useCallback(
-    async (command: string, label?: string): Promise<RunResult> => {
+    async (command: string, label: string): Promise<RunResult> => {
       setExecuting(true);
       const tabId = tabIdRef.current;
 
@@ -302,19 +297,18 @@ export function useJobRunner(transport: JobTransport = browserJobTransport): Use
       const runId = makeRunId(tabId, generation);
       runIdRef.current = runId;
 
-      const effectiveLabel = label || 'Free Text Command';
-      setLastLabel(effectiveLabel);
+      setLastLabel(label);
       setLastCommand(command);
 
       appendLog(`[client] Starting command: ${command}`);
 
       try {
-        const outcome = await transport.submitJobCommand(command, effectiveLabel, tabId, runId);
+        const outcome = await transport.submitJobCommand(command, label, tabId, runId);
         if (!outcome.success) {
-          return handleFailedSubmit(outcome, effectiveLabel);
+          return handleFailedSubmit(outcome);
         }
 
-        return handleSuccessfulSubmit(outcome, command, effectiveLabel, generation, runId);
+        return handleSuccessfulSubmit(outcome, command, label, generation, runId);
       } catch (err) {
         return { ok: false, job: null, output: String(err) };
       } finally {

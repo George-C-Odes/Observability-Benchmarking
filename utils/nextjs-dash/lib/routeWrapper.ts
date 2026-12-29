@@ -1,8 +1,6 @@
 import type { NextRequest } from 'next/server';
 
 import { createScopedServerLogger } from '@/lib/scopedServerLogger';
-import { envString } from '@/lib/env';
-import { DEFAULT_LOGGING_RUNTIME_CONFIG } from '@/lib/loggingTypes';
 
 import { getRequestId, withRequestContext } from './requestContext';
 import { errorFromUnknown, errorJson } from './apiResponses';
@@ -20,6 +18,8 @@ type Handler<TResponse> = (
 
 type WrapOpts = {
   name: string;
+  /** Logs successful requests at debug level. For routes that the page calls often or by itself. */
+  quiet?: boolean;
 };
 
 /**
@@ -30,40 +30,8 @@ type WrapOpts = {
  * - translates failed orchestrator calls, so handlers need not catch them
  * - converts other thrown errors into our standard error JSON response
  */
-function applyServerLoggingFromEnv() {
-  {
-    const raw = envString(
-      'NEXTJS_DASH_SERVER_LOG_LEVEL',
-      DEFAULT_LOGGING_RUNTIME_CONFIG.serverLogLevel,
-    );
-    const lvl = raw.trim().toLowerCase();
-    if (
-      lvl === 'debug' ||
-      lvl === 'info' ||
-      lvl === 'warn' ||
-      lvl === 'error' ||
-      lvl === 'silent'
-    ) {
-      globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__ = lvl;
-    }
-  }
-
-  {
-    const raw = envString(
-      'NEXTJS_DASH_SERVER_LOG_OUTPUT',
-      DEFAULT_LOGGING_RUNTIME_CONFIG.serverLogOutput,
-    );
-    const mode = raw.trim().toLowerCase();
-    if (mode === 'plain' || mode === 'json') {
-      globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ = mode;
-    }
-  }
-}
-
 export function withApiRoute<TResponse>(opts: WrapOpts, handler: Handler<TResponse>) {
   return async (req: NextRequest): Promise<TResponse> => {
-    applyServerLoggingFromEnv();
-
     const incomingRid = req.headers.get('x-request-id') ?? undefined;
 
     return withRequestContext(async () => {
@@ -73,18 +41,7 @@ export function withApiRoute<TResponse>(opts: WrapOpts, handler: Handler<TRespon
       const url = req.nextUrl?.pathname ?? new URL(req.url).pathname;
       const requestId = getRequestId() ?? incomingRid ?? 'unknown-request-id';
 
-      // Downgrade non-issue noisy endpoints to debug.
-      const noisyPrefixes = new Set([
-        'LOGGING_CONFIG_API',
-        'HEALTH_API',
-        'SCRIPT_RUNNER_CONFIG_API',
-        'ENV_API',
-        'APP_LOGS_CONFIG_API',
-        'APP_HEALTH_API',
-        'LOGS_API',
-        'ORCH_STATUS_API',
-      ]);
-      const logLevel: 'debug' | 'info' = noisyPrefixes.has(opts.name) ? 'debug' : 'info';
+      const logLevel = opts.quiet ? 'debug' : 'info';
 
       serverLogger[logLevel](`${method} ${url} start`, {
         requestId,

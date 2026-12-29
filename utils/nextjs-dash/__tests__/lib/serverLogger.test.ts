@@ -8,7 +8,7 @@ describe('serverLogger output mode', () => {
   it.each(['json', 'plain'] as const)(
     'routes each level to its matching console method (%s)',
     (output) => {
-      globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ = output;
+      vi.stubEnv('NEXTJS_DASH_SERVER_LOG_OUTPUT', output);
       logServer('debug', 'debug message');
       logServer('info', 'info message');
       logServer('warn', 'warn message');
@@ -35,29 +35,25 @@ describe('serverLogger output mode', () => {
   );
 
   it('defaults to info level and drops debug messages', () => {
-    delete globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__;
+    vi.stubEnv('NEXTJS_DASH_SERVER_LOG_LEVEL', undefined);
     logServer('debug', 'hidden');
     logServer('info', 'visible');
     expect(console.debug).not.toHaveBeenCalled();
     expect(console.log).toHaveBeenCalledTimes(1);
   });
-  const originalLevel = globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__;
-  const originalOutput = globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__;
 
   beforeEach(() => {
-    globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__ = 'debug';
+    vi.stubEnv('NEXTJS_DASH_SERVER_LOG_LEVEL', 'debug');
     silenceConsole();
   });
 
   afterEach(() => {
-    globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__ = originalLevel;
-    globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ = originalOutput;
-
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
   it('emits a single JSON line when output=json', () => {
-    globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ = 'json';
+    vi.stubEnv('NEXTJS_DASH_SERVER_LOG_OUTPUT', 'json');
 
     logServer('info', 'hello', { a: 1 });
 
@@ -72,7 +68,7 @@ describe('serverLogger output mode', () => {
   });
 
   it('emits legacy console args when output=plain', () => {
-    globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ = 'plain';
+    vi.stubEnv('NEXTJS_DASH_SERVER_LOG_OUTPUT', 'plain');
 
     logServer('warn', 'hello', { a: 1 });
 
@@ -86,20 +82,16 @@ describe('serverLogger output mode', () => {
   });
 
   it('keeps a client-supplied request ID out of the plain format string', () => {
-    globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ = 'plain';
+    vi.stubEnv('NEXTJS_DASH_SERVER_LOG_OUTPUT', 'plain');
 
     withRequestContext(() => logServer('info', 'hello'), '%s%o%c');
 
     expect(console.log).toHaveBeenCalledWith('%s', '[rid:%s%o%c]', 'hello');
   });
 
-  it('defaults to json when output is not set', () => {
-    delete globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__;
-
+  it.each([undefined, 'xml'])('prints plain lines when the output is %j', (output) => {
+    vi.stubEnv('NEXTJS_DASH_SERVER_LOG_OUTPUT', output);
     logServer('error', 'boom');
-    expect(console.error).toHaveBeenCalledTimes(1);
-
-    const [line] = (console.error as unknown as { mock: { calls: unknown[][] } }).mock.calls[0];
-    expect(() => JSON.parse(String(line))).not.toThrow();
+    expect(console.error).toHaveBeenCalledWith('%s', '', 'boom');
   });
 });
