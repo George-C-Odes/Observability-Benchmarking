@@ -373,7 +373,9 @@ test('shared Claude settings grant no tools to the main-checkout review job', ()
   // Prefix allow rules (node --test, go test -exec, git diff --output) would extend its
   // --allowedTools set; keep personal allow rules in .claude/settings.local.json.
   const settings = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'));
-  assert.deepEqual(Object.keys(settings).filter((key) => key !== '$schema' && key !== 'hooks'), []);
+  assert.deepEqual(Object.keys(settings).filter((key) => !['$schema', 'hooks', 'attribution'].includes(key)), []);
+  // Only turns the attribution text of commits and pull requests off.
+  assert.deepEqual(settings.attribution, { commit: '', pr: '', sessionUrl: false });
   assert.deepEqual(Object.keys(settings.hooks).toSorted((a, b) => a.localeCompare(b)), ['PreToolUse', 'SessionStart']);
   const commands = (event) => settings.hooks[event].flatMap(({ hooks }) => hooks.map(({ command }) => command));
   // The guard only fires on edit tools, which the review job denies.
