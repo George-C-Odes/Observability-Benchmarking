@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import queue
 import subprocess
 import sys
 import tempfile
@@ -467,7 +468,66 @@ class ScanRunnerTests(unittest.TestCase):
         self.assertRegex(call.call_args_list[1].args[0][-1], r"^qodana-python-[a-f0-9]{32}$")
 
 
+class CommandLineTests(unittest.TestCase):
+    def test_scans_the_workspace_with_the_image_pinned_in_its_configuration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary).resolve()
+            source = workspace / "services/python/django"
+            source.mkdir(parents=True)
+            (source / "qodana.yaml").write_text(
+                f"version: '1.0'\nlinter: {IMAGE}\n", encoding="utf-8"
+            )
+            results = workspace / "results"
+            with patch.object(runner, "run_scan", return_value=255) as scan:
+                status = runner.main(["--workspace", str(workspace), "--results-dir", str(results)])
+        self.assertEqual(255, status)
+        scan.assert_called_once_with(workspace, results, IMAGE)
+
+    def test_results_directory_is_required(self):
+        # Fixed current Python and repository-owned script; no shell/user command.
+        completed = subprocess.run(  # noqa: S603
+            [sys.executable, str(Path(runner.__file__))],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(2, completed.returncode)
+        self.assertIn("--results-dir", completed.stderr)
+
+    def test_missing_executable_is_named(self):
+        with (
+            patch.object(runner.shutil, "which", return_value=None),
+            self.assertRaisesRegex(RuntimeError, "not found: docker"),
+        ):
+            runner.executable("docker")
+
+
 class SourceBoundaryTests(unittest.TestCase):
+    def test_source_must_be_a_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            (workspace / "services/python").mkdir(parents=True)
+            (workspace / "services/python/django").touch()
+            with self.assertRaisesRegex(ValueError, "must be a directory"):
+                runner.django_source(workspace)
+
+    def test_link_that_appears_while_copying_is_rejected(self):
+        # A source that changes after its entries were validated, as in a concurrent checkout.
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "repository"
+            source = workspace / "services/python/django"
+            source.mkdir(parents=True)
+            (source / "app.py").touch()
+            staged = Path(temporary) / "stage/workspace/services/python/django/app.py"
+            with (
+                patch.object(runner.Path, "is_symlink", autospec=True) as symlink,
+                self.assertRaisesRegex(ValueError, "Symlinked source"),
+            ):
+                symlink.side_effect = staged.__eq__
+                runner.stage_project(workspace, Path(temporary) / "stage")
+
     def test_junction_source_parent_is_rejected_before_copying(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -595,6 +655,7 @@ class ProvenanceTests(unittest.TestCase):
             "https://[broken",
             "https://host/repo\nsecret",
             "https://host\\private",
+            "https://under_score.example/repo",
         ):
             with self.subTest(remote=remote):
                 self.assertIsNone(runner.sanitized_repository_uri(remote))
@@ -631,11 +692,33 @@ class ProvenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid revision") as error:
                 runner.git_provenance(Path("/repository"))
             self.assertNotIn("private-value", str(error.exception))
-        with patch.object(
-            runner, "git_output", side_effect=["a" * 40, subprocess.CalledProcessError(128, "git")]
-        ):
-            with self.assertRaises(subprocess.CalledProcessError):
+        failure = subprocess.CalledProcessError(128, "git")
+        for outputs in (["a" * 40, failure], ["a" * 40, "main", failure]):
+            with (
+                self.subTest(outputs=outputs),
+                patch.object(runner, "git_output", side_effect=outputs),
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
                 runner.git_provenance(Path("/repository"))
+
+    def test_empty_branch_and_local_remote_are_omitted(self):
+        with patch.object(runner, "git_output", side_effect=["a" * 40, "", "/home/private/repo"]):
+            self.assertEqual({"revisionId": "a" * 40}, runner.git_provenance(Path("/repository")))
+
+    def test_sarif_without_a_network_remote_keeps_the_revision_as_a_property(self):
+        # SARIF requires a repositoryUri in versionControlProvenance.
+        with tempfile.TemporaryDirectory() as temporary:
+            results = Path(temporary).resolve()
+            fixture = sarif_fixture()
+            fixture["runs"][0]["versionControlProvenance"] = [{"repositoryUri": "file:///old"}]
+            fixture["runs"][0]["properties"] = {"kept": True}
+            path = results / "qodana.sarif.json"
+            path.write_text(json.dumps(fixture), encoding="utf-8")
+            provenance = {"revisionId": "a" * 40}
+            self.assertEqual(0, runner.add_sarif_provenance(results, provenance, io.StringIO()))
+            run = json.loads(path.read_text("utf-8"))["runs"][0]
+        self.assertNotIn("versionControlProvenance", run)
+        self.assertEqual({"kept": True, "gitProvenance": provenance}, run["properties"])
 
     def test_sarif_enrichment_preserves_findings_and_invocations_in_all_runs(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -717,6 +800,33 @@ class StreamingDeadlineTests(unittest.TestCase):
                 self.assertLess(time.monotonic() - started, 5)
                 self.assertIsNotNone(processes[0].poll())
                 self.assertIn("Qodana scan timed out", log.getvalue())
+
+    def test_expired_deadline_fails_even_when_output_is_waiting(self):
+        process = MagicMock()
+        process.stdout = io.StringIO("diagnostic\n")
+        process.poll.return_value = 0
+        log = io.StringIO()
+        with patch.object(runner.subprocess, "Popen", return_value=process):
+            self.assertEqual(runner.TIMEOUT_STATUS, runner.stream_scan(["docker", "run"], log, 0))
+        self.assertIn("timed out", log.getvalue())
+
+    def test_reader_failures_are_raised_instead_of_ending_the_scan_as_successful(self):
+        broken = MagicMock()
+        broken.__iter__.side_effect = OSError("pipe failed")
+        for stdout, message in ((None, "pipe was not created"), (broken, "pipe failed")):
+            process = MagicMock(stdout=stdout)
+            process.poll.return_value = 0
+            with (
+                self.subTest(message=message),
+                patch.object(runner.subprocess, "Popen", return_value=process),
+                self.assertRaisesRegex((OSError, RuntimeError), message),
+            ):
+                runner.stream_scan(["docker", "run"], io.StringIO(), 10)
+
+    def test_reader_always_signals_the_end_of_the_output(self):
+        events = queue.Queue()
+        runner.read_scan_output(io.StringIO("one\n"), events)
+        self.assertEqual(["one\n", None], [events.get_nowait(), events.get_nowait()])
 
     def test_client_reaping_after_timeout_is_also_bounded(self):
         process = MagicMock()

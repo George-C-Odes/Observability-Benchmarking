@@ -69,6 +69,30 @@ class LocalCoverageTests(unittest.TestCase):
     def test_invalid_plugin_is_not_silently_accepted(self):
         with self.assertRaises(ValueError):
             sync.render_pom("<project/>", {"path": "example"})
+        plugin = "<plugin><groupId>org.jacoco</groupId></plugin>"
+        with self.assertRaisesRegex(ValueError, "Missing JaCoCo executions"):
+            sync.render_pom(plugin, {"path": "example"})
+
+    def test_command_line_only_writes_without_check(self):
+        for arguments, check in (([], False), (["--check"], True)):
+            with (
+                self.subTest(arguments=arguments),
+                patch.object(sys, "argv", ["sync_coverage_thresholds.py", *arguments]),
+                patch.object(sync, "synchronize", return_value=int(check)) as synchronize,
+            ):
+                self.assertEqual(sync.main(), int(check))
+            synchronize.assert_called_once_with(check=check)
+
+    def test_command_line_accepts_the_committed_policy(self):
+        # Fixed current Python and repository-owned script; no shell/user command.
+        completed = subprocess.run(  # noqa: S603
+            [sys.executable, sync.__file__, "--check"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
     def test_django_collects_diagnostics_and_fails_even_if_gate_passes(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -98,6 +98,35 @@ test('missing and invalid versions fail, and ambiguous image versions require an
   assert.throws(() => syncBuildImageXml(missingTag, newVersions), /exactly one imageTag option/);
 });
 
+test('configurations that would not build a managed Dockerfile image are rejected', () => {
+  const xml = readRun('Micronaut JVM');
+  for (const [from, to, message] of [
+    ['<deployment type="dockerfile"', '<deployment type="docker-image"', /Dockerfile build configuration/],
+    ['value="micronaut-jvm:', 'value="other-image:', /Unknown managed image: other-image/],
+    ['value="wrk2:latest"', 'value="wrk2:4"', /Unknown managed image: wrk2/],
+    ['name="imageTag" value=', 'name="imageTag" other=', /Missing value attribute for imageTag/],
+  ]) {
+    const original = from.includes('wrk2') ? readRun('Wrk2') : xml;
+    const changed = original.replace(from, to);
+    assert.notEqual(changed, original, from);
+    assert.throws(() => syncBuildImageXml(changed, newVersions), message);
+  }
+});
+
+test('a configuration without the version notice gets it once, with its own line endings', () => {
+  const plain = readRun('Micronaut JVM').replaceAll('\r\n', '\n').replace(/^.*<!-- Versions:.*-->\n/m, '');
+  assert.doesNotMatch(plain, /<!-- Versions:/);
+  for (const newline of ['\n', '\r\n']) {
+    const actual = syncBuildImageXml(plain.replaceAll('\n', newline), newVersions);
+    const [component, notice, configuration] = actual.split(newline);
+    assert.match(component, /^<component [^>]*>$/);
+    assert.match(notice, /^ {2}<!-- Versions: .*-->$/);
+    assert.match(configuration, /^ {2}<configuration /);
+    assert.equal(actual.split('<!-- Versions:').length - 1, 1);
+    assert.equal(syncBuildImageXml(actual, newVersions), actual);
+  }
+});
+
 function fixture(t) {
   const directory = temporaryDirectory(t, 'sync-build-img-runs-');
   const envPath = path.join(directory, '.env');
@@ -121,6 +150,12 @@ test('check detects drift without writes; generation is scoped, repeatable and s
   assert.match(readFileSync(file, 'utf8'), /\r\n {2}<!-- Versions:/);
   assert.equal(syncBuildImageRuns({ envPath, runDirectory: directory, check: true })[0].changed, false);
   assert.equal(syncBuildImageRuns({ envPath, runDirectory: directory })[0].changed, false);
+});
+
+test('a directory without build configurations is an error rather than an empty success', (t) => {
+  const { directory, envPath } = fixture(t);
+  writeFileSync(path.join(directory, '[run] Micronaut JVM.run.xml'), readRun('Micronaut JVM'));
+  assert.throws(() => syncBuildImageRuns({ envPath, runDirectory: directory }), /No \[build-img] run configurations found/);
 });
 
 test('a missing version prevents writes to every configuration in the batch', (t) => {

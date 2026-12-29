@@ -26,10 +26,13 @@ export function scopesForEvent(eventName, event, git = spawnSync) {
   return paths === null ? all() : selectScopes(paths);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const selected = scopesForEvent(process.env.GITHUB_EVENT_NAME, JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')));
+/** Writes the scopes of the current workflow event to the step outputs. */
+export function writeScopes(env = process.env, git = spawnSync) {
+  const selected = scopesForEvent(env.GITHUB_EVENT_NAME, JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')), git);
   for (const [name, enabled] of Object.entries(selected)) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${enabled}\n`);
+    appendFileSync(env.GITHUB_OUTPUT, `${name}=${enabled}\n`);
   }
   console.log(`Qodana scopes: ${JSON.stringify(selected)}`);
 }
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) writeScopes();

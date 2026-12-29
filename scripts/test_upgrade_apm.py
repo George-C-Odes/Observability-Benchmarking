@@ -1,11 +1,15 @@
 """Offline failure-boundary tests for the APM refresh lifecycle."""
 
+import contextlib
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
+import runpy
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -125,6 +129,28 @@ class RefreshTests(unittest.TestCase):
         self.assertTrue(all(cwd != self.package for _, cwd in self.calls))
         self.assertEqual(self.lock_path.read_bytes(), self.original_bytes)
 
+    def test_v4_migration_rejects_an_unfaithful_replay_before_local_mutation(self):
+        def rewrite(at_call, change):
+            def runner(arguments, cwd, **kwargs):
+                self.fake_run(arguments, cwd, **kwargs)
+                if len(self.calls) == at_call:
+                    path = cwd / self.lock_path.name
+                    path.write_text(json.dumps(change(json.loads(path.read_text()))), encoding="utf-8")
+            return runner
+
+        for at_call, change, message in (
+            (2, lambda lock: {**lock, "extra": True}, "changed the legacy lockfile"),
+            (3, lambda lock: {**lock, "lockfile_version": "3"}, "did not promote"),
+        ):
+            with self.subTest(message=message):
+                self.calls.clear()
+                self.prepare_v4_migration()
+                with self.assertRaisesRegex(ValueError, message):
+                    self.invoke(rewrite(at_call, change))
+                self.assertEqual(len(self.calls), at_call)
+                self.assertTrue(all(cwd != self.package for _, cwd in self.calls))
+                self.assertEqual(self.lock_path.read_bytes(), self.original_bytes)
+
     def test_v4_migration_rejects_a_changed_dependency_pin_before_replaying(self):
         self.prepare_v4_migration()
         self.candidate["dependencies"][0]["resolved_commit"] = "b" * 40
@@ -172,6 +198,55 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.invoke(fail)
         self.assertEqual(self.lock_path.read_bytes(), self.original_bytes)
+
+    def test_unexpected_cli_version_in_the_staged_lock_is_rejected(self):
+        def other_version(arguments, cwd, **kwargs):
+            self.fake_run(arguments, cwd, **kwargs)
+            lock = {**self.candidate, "apm_version": "0.35.0"}
+            (cwd / self.lock_path.name).write_text(json.dumps(lock), encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "pinned CLI version"):
+            self.invoke(other_version)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.lock_path.read_bytes(), self.original_bytes)
+
+    def test_local_failure_puts_back_only_licenses_that_apm_did_not_write(self):
+        written, missing = self.package / "written/LICENSE", self.package / "missing/LICENSE"
+
+        def move_licenses(_package, stage, _candidate, _local, _clean, backups):
+            for destination in (written, missing):
+                backup = stage / destination.parent.name
+                backup.write_bytes(b"previous")
+                destination.parent.mkdir()
+                backups[destination] = backup
+
+        def fail(arguments, cwd, **kwargs):
+            if cwd == self.package:
+                written.write_bytes(b"from apm")
+                raise subprocess.CalledProcessError(1, arguments)
+            self.fake_run(arguments, cwd, **kwargs)
+
+        with (
+            patch.object(apm, "complete_license_migration", side_effect=move_licenses),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            self.invoke(fail)
+        self.assertEqual(missing.read_bytes(), b"previous")
+        self.assertEqual(written.read_bytes(), b"from apm")
+        self.assertEqual(self.lock_path.read_bytes(), self.original_bytes)
+
+    def test_malformed_lockfiles_are_rejected(self):
+        for content in ([], {}, {"dependencies": {}}):
+            with (
+                self.subTest(content=content),
+                patch.dict("sys.modules", {"yaml": SimpleNamespace(safe_load=json.loads)}),
+                self.assertRaisesRegex(ValueError, "Invalid APM lockfile"),
+            ):
+                self.lock_path.write_text(json.dumps(content), encoding="utf-8")
+                apm.load_lock(self.lock_path)
+        duplicated = {"dependencies": self.original["dependencies"] * 2}
+        with self.assertRaisesRegex(ValueError, "Duplicate APM dependency"):
+            apm.require_same_dependencies(duplicated, duplicated)
 
     def test_skipped_deployment_inventory_rejected(self):
         def skip(arguments, cwd, **kwargs):
@@ -265,12 +340,39 @@ class RefreshTests(unittest.TestCase):
                 apm.complete_license_migration(self.package, stage, candidate, {}, {"license": record}, {})
             self.assertEqual((self.package / relative).read_bytes(), b"local edit")
 
+    def test_license_completion_handles_only_reviewed_paths_and_content(self):
+        stage = self.root / "stage"
+        digest = "sha256:" + hashlib.sha256(b"license fixture").hexdigest()
+
+        def complete(name, record):
+            inventory = {}
+            candidate = {"dependencies": [{"name": name, "carried_licenses": [
+                {"path": "LICENSE", "source": "LICENSE", "hash": digest}]}]}
+            with patch.object(apm, "CATALOG_LICENSE_HASH", digest):
+                apm.complete_license_migration(
+                    self.package, stage, candidate, inventory, {"license": record}, {})
+            return inventory
+
+        relative = ".agents/skills/test/LICENSE"
+        # Other differences stay visible to the inventory comparison that follows.
+        self.assertEqual(complete("test", {"value": "other/LICENSE", "content_hash": digest}), {})
+        self.assertEqual(complete("test", {"value": relative, "content_hash": "sha256:other"}), {})
+        (stage / relative).parent.mkdir(parents=True)
+        (stage / relative).write_bytes(b"something else")
+        with self.assertRaisesRegex(ValueError, "Unexpected staged license"):
+            complete("test", {"value": relative, "content_hash": digest})
+        with self.assertRaisesRegex(ValueError, "escapes package"):
+            complete("../../../outside",
+                     {"value": ".agents/skills/../../../outside/LICENSE", "content_hash": digest})
+
     def test_candidate_missing_file_is_rejected(self):
         candidate = {"dependencies": [], "deployments": [{
             "kind": "project-relative", "value": "missing.md", "content_hash": "sha256:missing",
         }]}
         with self.assertRaisesRegex(ValueError, "Missing deployed"):
             apm.require_unmodified_deployments(self.package, candidate, require_present=True)
+        # Before reconciliation a missing file is fine, because APM writes it again.
+        apm.require_unmodified_deployments(self.package, candidate)
 
     def test_pin_must_be_exact_stable_version(self):
         (self.root / "scripts").mkdir()
@@ -372,6 +474,57 @@ class RefreshTests(unittest.TestCase):
                 patch.object(apm, "run", side_effect=[None, reported]),
             ):
                 apm.ensure_cli(self.root, python, executable, "0.36.1")
+
+    def test_missing_cli_is_installed(self):
+        _, python, executable = apm.runtime_paths(self.root)
+        with (
+            patch.object(apm.importlib.metadata, "version",
+                         side_effect=apm.importlib.metadata.PackageNotFoundError("apm-cli")),
+            patch.object(apm, "run", side_effect=[None, None, "APM CLI version 0.36.1"]) as run,
+            patch("builtins.print"),
+        ):
+            apm.ensure_cli(self.root, python, executable, "0.36.1")
+        self.assertIn("apm-cli==0.36.1", run.call_args_list[0].args[0])
+
+    def test_run_returns_the_output_only_when_asked(self):
+        command = [sys.executable, "-c", "import os; print(os.getcwd())"]
+        with patch("builtins.print"):
+            self.assertEqual(Path(apm.run(command, self.root, capture=True)).resolve(), self.root.resolve())
+            self.assertIsNone(apm.run([sys.executable, "-c", ""], self.root))
+
+    def test_dry_run_shows_the_plan_without_changing_anything(self):
+        lock = apm.ROOT / "apm.lock.yaml"
+        before = lock.read_bytes()
+        completed = subprocess.run(
+            [sys.executable, apm.__file__, "--dry-run"], capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn(f"apm-cli=={apm.read_pin(apm.ROOT)}", completed.stdout)
+        for arguments in apm.VALIDATION:
+            self.assertIn("apm " + " ".join(arguments), completed.stdout)
+        self.assertEqual(lock.read_bytes(), before)
+
+    def test_old_python_is_rejected_before_an_environment_is_created(self):
+        with (
+            patch.object(apm.sys, "argv", ["upgrade-apm.py"]),
+            patch.object(apm.sys, "version_info", (3, 10)),
+            patch.object(apm.venv, "EnvBuilder") as builder,
+            self.assertRaisesRegex(ValueError, "Python 3.11"),
+        ):
+            apm.main()
+        builder.assert_not_called()
+
+    def test_expected_failures_end_with_a_message_instead_of_a_traceback(self):
+        stderr = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["upgrade-apm.py", "--dry-run"]),
+            patch.object(Path, "read_text", side_effect=OSError("pin is unreadable")),
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as exit_,
+        ):
+            runpy.run_path(apm.__file__, run_name="__main__")
+        self.assertEqual(exit_.exception.code, 1)
+        self.assertEqual(stderr.getvalue(), "APM refresh failed: pin is unreadable\n")
 
     def test_command_failure_propagates(self):
         with patch.object(apm.subprocess, "run", side_effect=subprocess.CalledProcessError(7, "apm")):

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { temporaryDirectory } from '../test-helpers.mjs';
-import { scopesForEvent, selectScopes } from './qodana-scopes.mjs';
+import { scopesForEvent, selectScopes, writeScopes } from './qodana-scopes.mjs';
 
 const both = { 'services-java': true, orchestrator: true };
 const none = { 'services-java': false, orchestrator: false };
@@ -82,4 +83,27 @@ test('real git diffs include deleted paths and both sides of cross-scope renames
   git('commit', '-m', 'move');
   const event = { merge_group: { base_sha: baseSha, head_sha: git('rev-parse', 'HEAD') } };
   assert.deepEqual(scopesForEvent('merge_group', event, (command, args, options) => spawnSync(command, ['-c', `safe.directory=${cwd}`, ...args], { ...options, cwd })), both);
+});
+
+function stepEnvironment(t, eventName, event) {
+  const directory = temporaryDirectory(t, 'qodana-scopes-output-');
+  const env = { GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: join(directory, 'event.json'), GITHUB_OUTPUT: join(directory, 'output') };
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(event));
+  writeFileSync(env.GITHUB_OUTPUT, 'earlier=1\n');
+  return env;
+}
+
+test('the selected scopes are appended to the step outputs that the workflow reads', (t) => {
+  t.mock.method(console, 'log', () => {});
+  const env = stepEnvironment(t, 'pull_request', pr);
+  writeScopes(env, () => ({ status: 0, stdout: 'utils/orchestrator/pom.xml\0' }));
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'earlier=1\nservices-java=false\norchestrator=true\n');
+});
+
+test('running the script writes the outputs for the event in the environment', (t) => {
+  const env = stepEnvironment(t, 'push', {});
+  const script = fileURLToPath(new URL('./qodana-scopes.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script], { env: { ...process.env, ...env }, encoding: 'utf8', timeout: 10_000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8'), 'earlier=1\nservices-java=true\norchestrator=true\n');
 });
