@@ -4,8 +4,9 @@ import { useServiceHealth } from '@/app/hooks/useServiceHealth';
 import type { ServiceHealthClient } from '@/lib/serviceHealthClient';
 import type { ServiceHealth } from '@/lib/serviceHealthModel';
 
-vi.mock('@/app/hooks/useServiceActionsConfig', () => ({ useServiceActionsConfig: () => ({}) }));
-vi.mock('@/app/hooks/useTimedPulse', () => ({ useTimedPulse: () => ({ on: false }) }));
+vi.mock('@/app/hooks/useRuntimeConfig', () => ({
+  useServiceActionsConfig: () => ({ enabled: {} }),
+}));
 
 afterEach(() => vi.useRealTimers());
 
@@ -75,9 +76,7 @@ describe('useServiceHealth concurrent reads', () => {
       older.resolve(health('alloy'));
       await pending;
     });
-    expect(result.current.groupedServices[0].services.find((s) => s.name === 'alloy')?.status).toBe(
-      'down',
-    );
+    expect(result.current.services.find((s) => s.name === 'alloy')?.status).toBe('down');
     expect(result.current.lastUpdatedAt).toBe(updated);
   });
 
@@ -101,7 +100,7 @@ describe('useServiceHealth concurrent reads', () => {
         );
         await pending;
       });
-      expect(result.current.groupedServices[0].services.map((s) => [s.name, s.status])).toEqual([
+      expect(result.current.services.map((s) => [s.name, s.status])).toEqual([
         ['alloy', 'down'],
         ['grafana', 'down'],
       ]);
@@ -127,14 +126,14 @@ describe('useServiceHealth concurrent reads', () => {
       await pending;
     });
     expect(result.current.refreshing.size).toBe(0);
-    expect(result.current.groupedServices[0].services[0].status).toBe('down');
+    expect(result.current.services[0].status).toBe('down');
   });
 });
 
 describe('useServiceHealth actions', () => {
   type Hook = Awaited<ReturnType<typeof setup>>['result'];
   const statuses = (result: Hook) =>
-    Object.fromEntries(result.current.groupedServices[0].services.map((s) => [s.name, s.status]));
+    Object.fromEntries(result.current.services.map((s) => [s.name, s.status]));
 
   it('shows the new status by itself once the action has taken effect', async () => {
     const { result, client } = await setup();
@@ -142,7 +141,9 @@ describe('useServiceHealth actions', () => {
     client.readJob.mockReturnValueOnce(job.promise);
     client.readOne.mockResolvedValue(health('grafana', 'down'));
 
-    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    await act(
+      async () => void result.current.submitDockerControl({ service: 'grafana', action: 'stop' }),
+    );
     expect(statuses(result)).toEqual({ alloy: 'up', grafana: 'pending' });
 
     await act(async () => job.resolve({ status: 'SUCCEEDED' }));
@@ -162,7 +163,9 @@ describe('useServiceHealth actions', () => {
     const older = Promise.withResolvers<ServiceHealth[]>();
     client.readAll.mockReturnValueOnce(older.promise);
 
-    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    await act(
+      async () => void result.current.submitDockerControl({ service: 'grafana', action: 'stop' }),
+    );
     await act(async () => void result.current.fetchAllServices());
     await act(async () => job.resolve({ status: 'SUCCEEDED' }));
     await act(async () => older.resolve([health('alloy', 'down'), health('grafana')]));
@@ -175,8 +178,13 @@ describe('useServiceHealth actions', () => {
     client.submitAction.mockReturnValueOnce(alloy.promise).mockRejectedValueOnce(new Error('busy'));
     client.readOne.mockResolvedValue(health('grafana'));
 
-    await act(async () => void result.current.submitDockerControl('alloy', 'restart'));
-    await act(async () => void result.current.submitDockerControl('grafana', 'restart'));
+    await act(
+      async () => void result.current.submitDockerControl({ service: 'alloy', action: 'restart' }),
+    );
+    await act(
+      async () =>
+        void result.current.submitDockerControl({ service: 'grafana', action: 'restart' }),
+    );
     expect(statuses(result)).toEqual({ alloy: 'pending', grafana: 'up' });
 
     // A full refresh reads the old state while the action is still running.
@@ -189,7 +197,9 @@ describe('useServiceHealth actions', () => {
     const { result, client } = await setup();
     client.readJob.mockResolvedValue({ status: 'FAILED', lastLine: 'no such service: grafana' });
     client.readOne.mockResolvedValue(health('grafana'));
-    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    await act(
+      async () => void result.current.submitDockerControl({ service: 'grafana', action: 'stop' }),
+    );
     expect(result.current.message).toMatchObject({
       type: 'error',
       text: 'Failed to stop grafana: no such service: grafana',
@@ -203,7 +213,7 @@ describe('useServiceHealth actions', () => {
     const broken = { ...health('grafana', 'down'), error: 'connection refused' };
     client.readOne.mockResolvedValue(broken);
     await act(async () => {
-      void result.current.submitDockerControl('grafana', 'restart');
+      void result.current.submitDockerControl({ service: 'grafana', action: 'restart' });
       await vi.runAllTimersAsync();
     });
     expect(result.current.message).toMatchObject({
@@ -217,7 +227,9 @@ describe('useServiceHealth actions', () => {
     vi.useFakeTimers();
     const { result, client, unmount } = await setup();
     client.readJob.mockResolvedValue({ status: 'RUNNING' });
-    await act(async () => void result.current.submitDockerControl('grafana', 'stop'));
+    await act(
+      async () => void result.current.submitDockerControl({ service: 'grafana', action: 'stop' }),
+    );
     expect(vi.getTimerCount()).toBe(1);
     unmount();
     expect(vi.getTimerCount()).toBe(0);

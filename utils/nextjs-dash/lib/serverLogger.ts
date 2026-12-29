@@ -1,33 +1,8 @@
-import type { LogLevel } from './logBuffer';
 import { getServerLogBuffer } from './logBuffer';
+import { readLoggingConfig } from './loggingConfig';
+import type { LogLevel } from './loggingTypes';
+import { passesThreshold } from './logLevels';
 import { getRequestId } from './requestContext';
-import type { RuntimeLogLevel, ServerLogOutput } from './loggingTypes';
-
-const levelOrder: Record<RuntimeLogLevel, number> = {
-  debug: 10,
-  info: 20,
-  warn: 30,
-  error: 40,
-  silent: 50,
-};
-
-declare global {
-  var __NEXTJS_DASH_SERVER_LOG_LEVEL__: RuntimeLogLevel | undefined;
-  var __NEXTJS_DASH_SERVER_LOG_OUTPUT__: ServerLogOutput | undefined;
-}
-
-function getServerLogLevel(): RuntimeLogLevel {
-  return globalThis.__NEXTJS_DASH_SERVER_LOG_LEVEL__ ?? 'info';
-}
-
-function getServerLogOutput(): ServerLogOutput {
-  return globalThis.__NEXTJS_DASH_SERVER_LOG_OUTPUT__ ?? 'json';
-}
-
-function shouldLog(level: LogLevel): boolean {
-  // LogLevel is debug|info|warn|error.
-  return levelOrder[level] >= levelOrder[getServerLogLevel()];
-}
 
 function formatArgs(args: unknown[]): { message: string; meta?: unknown } {
   // Keep the message readable, but don't lose objects.
@@ -55,7 +30,8 @@ function formatArgs(args: unknown[]): { message: string; meta?: unknown } {
 }
 
 export function logServer(level: LogLevel, ...args: unknown[]) {
-  if (!shouldLog(level)) return;
+  const { serverLogLevel, serverLogOutput } = readLoggingConfig();
+  if (!passesThreshold(level, serverLogLevel)) return;
   const { message, meta } = formatArgs(args);
   const requestId = getRequestId();
 
@@ -67,9 +43,8 @@ export function logServer(level: LogLevel, ...args: unknown[]) {
     meta: requestId ? { requestId, meta } : meta,
   });
 
-  const output = getServerLogOutput();
-  if (output === 'plain') {
-    // Legacy/human-friendly mode. The request ID may come from the client's x-request-id
+  if (serverLogOutput === 'plain') {
+    // The request ID may come from the client's x-request-id
     // header, so keep it out of the format-string position: a literal '%s' prints it verbatim.
     const prefix = requestId ? `[rid:${requestId}]` : '';
     switch (level) {
@@ -88,8 +63,7 @@ export function logServer(level: LogLevel, ...args: unknown[]) {
     return;
   }
 
-  // Structured mode (default): emit a single JSON line per log.
-  // This makes Grafana/Alloy able to set detected_level correctly.
+  // One JSON line per entry, from which Grafana Alloy can set detected_level.
   const payload = {
     ts: new Date().toISOString(),
     level,

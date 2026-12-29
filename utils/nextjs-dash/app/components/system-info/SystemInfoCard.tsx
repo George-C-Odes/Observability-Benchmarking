@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import type { ReactNode } from 'react';
 import { Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import type { ChipProps } from '@mui/material';
 
@@ -8,22 +8,17 @@ interface SystemInfoCardData {
   label: string;
   value?: string;
   chip: Pick<ChipProps, 'label' | 'color'>;
-  icon: React.ReactNode;
+  icon: ReactNode;
 }
 
 /** Shared presentation for server and browser system facts. */
-export const SystemInfoCard = React.memo(function SystemInfoCard({
-  label,
-  value,
-  chip,
-  icon,
-}: SystemInfoCardData) {
+export function SystemInfoCard({ label, value, chip, icon }: SystemInfoCardData) {
   return (
     <Card sx={{ height: '100%' }}>
       <CardContent sx={{ py: 1.5 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
           <Box sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center' }}>{icon}</Box>
-          <Typography color="text.secondary" variant="caption">
+          <Typography color="textSecondary" variant="caption">
             {label}
           </Typography>
         </Stack>
@@ -34,4 +29,4 @@ export const SystemInfoCard = React.memo(function SystemInfoCard({
       </CardContent>
     </Card>
   );
-});
+}

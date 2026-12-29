@@ -23,7 +23,6 @@ describe('/api/script-runner/config route', () => {
     const json = (await res.json()) as {
       maxExecutionLogLines: number;
       eventStreamTimeoutMs: number;
-      debug: boolean;
     };
     expect(json.maxExecutionLogLines).toBe(
       DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG.maxExecutionLogLines,
@@ -31,7 +30,6 @@ describe('/api/script-runner/config route', () => {
     expect(json.eventStreamTimeoutMs).toBe(
       DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG.eventStreamTimeoutMs,
     );
-    expect(json.debug).toBe(DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG.debug);
   });
 
   it('uses env vars when set', async () => {
@@ -43,11 +41,9 @@ describe('/api/script-runner/config route', () => {
     const json = (await res.json()) as {
       maxExecutionLogLines: number;
       eventStreamTimeoutMs: number;
-      debug: boolean;
     };
 
     expect(json.maxExecutionLogLines).toBe(123);
     expect(json.eventStreamTimeoutMs).toBe(456);
-    expect(json.debug).toBe(DEFAULT_SCRIPT_RUNNER_RUNTIME_CONFIG.debug);
   });
 });

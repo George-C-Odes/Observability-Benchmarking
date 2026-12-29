@@ -8,14 +8,9 @@ vi.mock(
   '@/lib/clientLogger',
   async () => (await import('@/__tests__/_helpers/componentModuleMocks')).CLIENT_LOGGER_MODULE_MOCK,
 );
-vi.mock(
-  '@/app/components/ui/InwardPulse',
-  async () => (await import('@/__tests__/_helpers/componentModuleMocks')).INWARD_PULSE_MODULE_MOCK,
-);
-vi.mock(
-  '@/app/hooks/useTimedPulse',
-  async () => (await import('@/__tests__/_helpers/componentModuleMocks')).TIMED_PULSE_MODULE_MOCK,
-);
+vi.mock('@/app/components/ui/InwardPulse', () => ({
+  InwardPulse: ({ active }: { active: boolean }) => active && <span data-testid="pulse" />,
+}));
 
 import EnvEditor from '@/app/components/EnvEditor';
 
@@ -204,18 +199,12 @@ describe('EnvEditor', () => {
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 
-    // Clear calls and click reload
-    vi.mocked(globalThis.fetch).mockClear();
     mockFetchEnv('HOST_REPO: /updated/path\nRATE: 999');
 
     await user.click(screen.getByRole('button', { name: /Reload/i }));
 
-    await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        '/api/env',
-        expect.objectContaining({ method: 'GET' }),
-      );
-    });
+    await waitFor(() => expect(screen.getByLabelText('HOST_REPO')).toHaveValue('/updated/path'));
+    expect(screen.getByLabelText('RATE')).toHaveValue('999');
   });
 
   it('shows helper text for empty HOST_REPO', async () => {
@@ -227,6 +216,20 @@ describe('EnvEditor', () => {
     });
 
     expect(screen.getByText('HOST_REPO not set in .env')).toBeInTheDocument();
+  });
+
+  it('draws attention to HOST_REPO when it is empty, not when it is filled in', async () => {
+    mockFetchEnv('HOST_REPO:\nRATE: 100');
+    render(<EnvEditor />);
+    const field = await screen.findByLabelText('HOST_REPO');
+    expect(await screen.findByTestId('pulse')).toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: '/repo' } });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByTestId('pulse')).not.toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: '' } });
+    expect(await screen.findByTestId('pulse')).toBeInTheDocument();
   });
 
   it('does not show helper text when HOST_REPO has a value', async () => {
@@ -327,12 +330,46 @@ describe('EnvEditor', () => {
       expect(screen.getByLabelText('RATE')).toHaveValue('333');
 
       fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Discard and reload' }));
       await waitFor(() => expect(screen.getByLabelText('RATE')).toHaveValue('from the IDE'));
+      // Not findBy in between: the closing dialog still hides the page from role queries.
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
       setRate('444');
       save();
       expect(await screen.findByText(/saved successfully/)).toBeInTheDocument();
       expect(file.content).toBe('RATE: 444\n');
     });
+  });
+
+  it('asks before a reload that would discard edits', async () => {
+    mockFetchEnv();
+    render(<EnvEditor />);
+    const rate = await screen.findByLabelText('RATE');
+    fireEvent.change(rate, { target: { value: '200' } });
+    const reload = screen.getByRole('button', { name: 'Reload' });
+    reload.focus();
+    fireEvent.click(reload);
+    const dialog = screen.getByRole('alertdialog', { name: 'Discard your changes?' });
+    expect(dialog).toHaveAccessibleDescription(/not saved/);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(rate).toHaveValue('200');
+    expect(reload).toHaveFocus();
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(reload);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard and reload' }));
+    await waitFor(() => expect(rate).toHaveValue('100'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(reload).toHaveFocus();
+
+    // Undoing the edit by hand leaves nothing to discard.
+    fireEvent.change(rate, { target: { value: '200' } });
+    fireEvent.change(rate, { target: { value: '100' } });
+    fireEvent.click(reload);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
   });
 
   it('keeps the fields in place while reloading, but not editable', async () => {

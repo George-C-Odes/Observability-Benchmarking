@@ -11,7 +11,7 @@ export type BenchmarkLanguage = 'java' | 'go' | 'python';
 type ServiceNames = Readonly<Record<string, readonly HelloEndpoint[]>>;
 
 /** Services that load tests can target. */
-export type BenchmarkGroup = {
+type BenchmarkGroup = {
   kind: 'benchmark';
   label: string;
   language: BenchmarkLanguage;
@@ -27,7 +27,7 @@ type SupportGroup = {
   services: ServiceNames;
 };
 
-export type ServiceGroup = BenchmarkGroup | SupportGroup;
+type ServiceGroup = BenchmarkGroup | SupportGroup;
 
 /** In the order in which the pages show them. */
 export const SERVICE_GROUPS: readonly ServiceGroup[] = [

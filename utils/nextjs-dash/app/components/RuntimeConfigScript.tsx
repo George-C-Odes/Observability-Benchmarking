@@ -1,18 +1,5 @@
 import Script from 'next/script';
-
-export type RuntimeClientConfig = {
-  // Reserved for future public config; keep empty for now.
-  systemInfo?: {
-    nodejs: string;
-    npm: string;
-    nextjs: string;
-    react: string;
-    mui: string;
-    typescript: string;
-    platform: string;
-    arch: string;
-  };
-};
+import type { RuntimeClientConfig } from '@/lib/runtimeConfig';
 
 /**
  * Injects a tiny runtime config object into the browser for passing server info for display.
@@ -38,10 +25,4 @@ export function RuntimeConfigScript(props: RuntimeClientConfig) {
       dangerouslySetInnerHTML={{ __html: code }}
     />
   );
-}
-
-declare global {
-  interface Window {
-    __OBS_DASH_CONFIG__?: Partial<RuntimeClientConfig>;
-  }
 }

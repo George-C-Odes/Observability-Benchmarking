@@ -1,29 +1,77 @@
 'use client';
 
-import { createTheme } from '@mui/material/styles';
-import { MOTION_OK } from '@/app/motion';
-import { themeOptions } from '@/app/themeOptions';
+import {
+  createTheme,
+  darken,
+  lighten,
+  type Palette,
+  type PaletteColor,
+  type PaletteOptions,
+} from '@mui/material/styles';
+import { readableAsText, textColorOn } from '@/app/contrast';
+import { MOTION_OK } from '@/app/media';
+import { themeOptions, type ThemeOption } from '@/lib/themeOptions';
 
-export { themeOptions } from '@/app/themeOptions';
-export type { ThemeOption } from '@/app/themeOptions';
+declare module '@mui/material/styles' {
+  interface PaletteColor {
+    /** The color as text. `main` is a fill, and as text often too close to the background. */
+    text: string;
+  }
+  interface SimplePaletteColorOptions {
+    text?: string;
+  }
+}
+
+const COLORS = ['primary', 'secondary', 'error', 'warning', 'info', 'success'] as const;
+
+function createPalette({ mode, primary, secondary, background }: ThemeOption) {
+  const { palette } = createTheme({
+    palette: {
+      mode,
+      primary: { main: primary },
+      secondary: { main: secondary },
+      background: background ?? {
+        default: mode === 'dark' ? '#0a1929' : '#ffffff',
+        paper: mode === 'dark' ? '#132f4c' : '#f5f5f5',
+      },
+    },
+  });
+  const { default: page, paper } = palette.background;
+  // In dark mode MUI lightens raised surfaces, by 8% for the panel around the tabs.
+  const surfaces = [page, paper, ...(mode === 'dark' ? [lighten(paper, 0.09)] : [])];
+
+  const colors = COLORS.map((name) => {
+    const color = palette[name];
+    const contrastText = textColorOn(color.main);
+    return [
+      name,
+      {
+        ...color,
+        contrastText,
+        // MUI fills hovered buttons and chips with this, so it must suit the same text.
+        dark: contrastText === '#fff' ? darken(color.main, 0.2) : lighten(color.main, 0.2),
+        text: readableAsText(color.main, surfaces, mode),
+      },
+    ];
+  });
+  return {
+    mode,
+    background: palette.background,
+    ...Object.fromEntries(colors),
+    text: palette.text,
+  } as Pick<ThemeOption, 'mode'> &
+    Pick<PaletteOptions, 'background'> &
+    Pick<Palette, 'text'> &
+    Record<(typeof COLORS)[number], PaletteColor>;
+}
 
 export function createCustomTheme(themeId: string) {
   const option = themeOptions.find((t) => t.id === themeId) || themeOptions[0];
 
+  const palette = createPalette(option);
+
   return createTheme({
-    palette: {
-      mode: option.mode,
-      primary: {
-        main: option.primary,
-      },
-      secondary: {
-        main: option.secondary,
-      },
-      background: option.background || {
-        default: option.mode === 'dark' ? '#0a1929' : '#ffffff',
-        paper: option.mode === 'dark' ? '#132f4c' : '#f5f5f5',
-      },
-    },
+    palette,
     typography: {
       fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
       h4: {
@@ -63,15 +111,37 @@ export function createCustomTheme(themeId: string) {
       MuiButton: {
         styleOverrides: {
           root: {
+            variants: COLORS.map((color) => ({
+              props: { color },
+              style: {
+                '--variant-textColor': palette[color].text,
+                '--variant-outlinedColor': palette[color].text,
+              },
+            })),
             textTransform: 'none',
             transition: 'all 0.3s ease-in-out',
             [MOTION_OK]: { '&:hover': { transform: 'scale(1.05)' } },
           },
         },
       },
+      MuiFormLabel: {
+        styleOverrides: {
+          root: {
+            '&.Mui-focused': { color: palette.primary.text },
+            '&.Mui-error': { color: palette.error.text },
+          },
+        },
+      },
+      MuiFormHelperText: {
+        styleOverrides: { root: { '&.Mui-error': { color: palette.error.text } } },
+      },
       MuiChip: {
         styleOverrides: {
           root: {
+            variants: COLORS.map((color) => ({
+              props: { variant: 'outlined', color },
+              style: { color: palette[color].text },
+            })),
             fontWeight: 500,
             transition: 'all 0.2s ease-in-out',
             [MOTION_OK]: { '&:hover': { transform: 'scale(1.1)' } },
@@ -86,6 +156,9 @@ export function createCustomTheme(themeId: string) {
           },
         },
       },
+      MuiToggleButton: {
+        styleOverrides: { root: { color: palette.text.secondary } },
+      },
       MuiPaper: {
         styleOverrides: {
           root: {
@@ -96,32 +169,12 @@ export function createCustomTheme(themeId: string) {
       MuiTab: {
         styleOverrides: {
           root: {
+            '&.Mui-selected': { color: palette.primary.text },
             transition: 'all 0.3s ease-in-out',
             [MOTION_OK]: { '&:hover': { transform: 'translateY(-2px)' } },
           },
         },
       },
     },
-    transitions: {
-      duration: {
-        shortest: 150,
-        shorter: 200,
-        short: 250,
-        standard: 300,
-        complex: 375,
-        enteringScreen: 225,
-        leavingScreen: 195,
-      },
-      easing: {
-        easeInOut: 'cubic-bezier(0.4, 0, 0.2, 1)',
-        easeOut: 'cubic-bezier(0.0, 0, 0.2, 1)',
-        easeIn: 'cubic-bezier(0.4, 0, 1, 1)',
-        sharp: 'cubic-bezier(0.4, 0, 0.6, 1)',
-      },
-    },
   });
 }
-
-// Export default theme for initial load
-const defaultTheme = createCustomTheme('dark');
-export default defaultTheme;

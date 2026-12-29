@@ -6,9 +6,7 @@ describe('env helpers', () => {
 
   beforeEach(() => {
     delete process.env.TEST_NUM;
-    delete process.env.TEST_FALLBACK;
     delete process.env.TEST_STR;
-    delete process.env.TEST_STR_FALLBACK;
   });
 
   afterEach(() => {
@@ -35,19 +33,9 @@ describe('env helpers', () => {
       expect(envNumber('TEST_NUM', 42)).toBe(42);
     });
 
-    it('returns default when value is below min', () => {
+    it('returns default when value is below 1', () => {
       process.env.TEST_NUM = '0';
-      expect(envNumber('TEST_NUM', 42, { min: 1 })).toBe(42);
-    });
-
-    it('respects custom min', () => {
-      process.env.TEST_NUM = '5';
-      expect(envNumber('TEST_NUM', 42, { min: 10 })).toBe(42);
-    });
-
-    it('uses fallbackName when primary is missing', () => {
-      process.env.TEST_FALLBACK = '99';
-      expect(envNumber('TEST_NUM', 42, { fallbackName: 'TEST_FALLBACK' })).toBe(99);
+      expect(envNumber('TEST_NUM', 42)).toBe(42);
     });
   });
 
@@ -64,11 +52,6 @@ describe('env helpers', () => {
     it('returns env var value when set', () => {
       process.env.TEST_STR = 'hello';
       expect(envString('TEST_STR', 'fallback')).toBe('hello');
-    });
-
-    it('uses fallbackName when primary is missing', () => {
-      process.env.TEST_STR_FALLBACK = 'alt';
-      expect(envString('TEST_STR', 'default', { fallbackName: 'TEST_STR_FALLBACK' })).toBe('alt');
     });
   });
 });

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { submitCommandWithRunId } from '@/lib/orchestratorClient';
+import { submitCommand } from '@/lib/orchestratorClient';
 import { createScopedServerLogger } from '@/lib/scopedServerLogger';
 import { errorJson, okJson } from '@/lib/apiResponses';
 import { withApiRoute } from '@/lib/routeWrapper';
@@ -28,7 +28,7 @@ export const POST = withApiRoute(
     });
 
     serverLogger.debug('Submitting command to orchestrator', { runId: runId ?? null });
-    const result = await submitCommandWithRunId(command, runId ?? null);
+    const result = await submitCommand(command, runId);
 
     const jobId = result?.jobId;
     if (!jobId) {

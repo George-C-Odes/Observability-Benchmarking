@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useState, type SyntheticEvent } from 'react';
 import {
   Box,
   Container,
@@ -19,7 +19,7 @@ import type { SelectChangeEvent } from '@mui/material/Select';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 
 import { useDashboardTheme } from '../Providers';
-import { themeOptions } from '../theme';
+import { themeOptions } from '@/lib/themeOptions';
 import { LazyTabPanel } from './ui/LazyTabPanel';
 
 const TABS = [
@@ -39,8 +39,6 @@ function toTabIndex(saved: string | null | undefined): number {
 }
 
 function getInitialTab(): number {
-  if (typeof window === 'undefined') return 0;
-
   // Prefer the value injected pre-hydration to prevent initial render mismatch.
   const attr = document.documentElement.dataset.dashboardTab;
   if (attr) return toTabIndex(attr);
@@ -52,26 +50,15 @@ function getInitialTab(): number {
   }
 }
 
-function useHasMounted(): boolean {
-  return useSyncExternalStore(
-    () => () => {
-      // No-op subscription: we only care about SSR vs client.
-    },
-    () => true,
-    () => false,
-  );
-}
-
 export default function ClientHome() {
   // Initialize from localStorage in a lazy initializer.
   const [tabValue, setTabValue] = useState<number>(getInitialTab);
-  const hasMounted = useHasMounted();
   const { currentTheme, setCurrentTheme } = useDashboardTheme();
 
   // Track which tabs have been visited so we mount-once and keep-alive.
-  const [visitedTabs, setVisitedTabs] = useState<Set<number>>(() => new Set([getInitialTab()]));
+  const [visitedTabs, setVisitedTabs] = useState<Set<number>>(() => new Set([tabValue]));
 
-  const handleTabChange = useCallback((_event: React.SyntheticEvent, newValue: number) => {
+  const handleTabChange = useCallback((_event: SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
     setVisitedTabs((prev) => {
       if (prev.has(newValue)) return prev;
@@ -87,9 +74,7 @@ export default function ClientHome() {
   }, []);
 
   const handleThemeChange = (event: SelectChangeEvent) => {
-    const newTheme = event.target.value;
-    const nextTheme = themeOptions.some((t) => t.id === newTheme) ? newTheme : 'dark';
-    setCurrentTheme(nextTheme);
+    setCurrentTheme(event.target.value);
   };
 
   return (
@@ -100,42 +85,31 @@ export default function ClientHome() {
           <Typography variant="h6" component="h1" sx={{ flex: '1 1 200px' }}>
             Observability Benchmarking Dashboard
           </Typography>
-          <FormControl sx={{ minWidth: 200 }} size="small">
-            <InputLabel id="theme-select-label" sx={{ color: 'white' }}>
-              Theme
-            </InputLabel>
-            {hasMounted ? (
-              <Select
-                labelId="theme-select-label"
-                value={currentTheme}
-                label="Theme"
-                onChange={handleThemeChange}
-                sx={{
-                  color: 'white',
-                  '.MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255, 255, 255, 0.23)' },
-                }}
-              >
-                {themeOptions.map((theme) => (
-                  <MenuItem key={theme.id} value={theme.id}>
-                    {theme.name}
-                  </MenuItem>
-                ))}
-              </Select>
-            ) : (
-              // Avoid SSR/CSR text mismatch by not rendering a theme name until mounted.
-              <Select
-                labelId="theme-select-label"
-                value=""
-                label="Theme"
-                disabled
-                sx={{
-                  color: 'white',
-                  '.MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255, 255, 255, 0.23)' },
-                }}
-              >
-                <MenuItem value="">Loading…</MenuItem>
-              </Select>
-            )}
+          {/* The app bar's own text color, also while focused: the primary color could be its background. */}
+          <FormControl
+            size="small"
+            sx={{
+              minWidth: 200,
+              '& .MuiInputLabel-root, & .MuiInputLabel-root.Mui-focused, & .MuiInputBase-root, & .MuiSelect-icon':
+                { color: 'inherit' },
+              '& .MuiInputBase-root.MuiOutlinedInput-root .MuiOutlinedInput-notchedOutline': {
+                borderColor: 'currentcolor',
+              },
+            }}
+          >
+            <InputLabel id="theme-select-label">Theme</InputLabel>
+            <Select
+              labelId="theme-select-label"
+              value={currentTheme}
+              label="Theme"
+              onChange={handleThemeChange}
+            >
+              {themeOptions.map((theme) => (
+                <MenuItem key={theme.id} value={theme.id}>
+                  {theme.name}
+                </MenuItem>
+              ))}
+            </Select>
           </FormControl>
         </Toolbar>
       </AppBar>

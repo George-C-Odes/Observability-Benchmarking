@@ -111,6 +111,22 @@
       }
     },
     {
+      "files": ["lib/**/*.{js,ts}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/app/*", "**/app/*"],
+                "message": "lib/ is used by app/, not the other way round."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["__tests__/**/*.{js,jsx,ts,tsx}", "vitest.setup.*"],
       "env": {
         "browser": true,

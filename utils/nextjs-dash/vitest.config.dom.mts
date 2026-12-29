@@ -37,7 +37,6 @@ export default defineConfig({
         'app/components/**/*.{ts,tsx}',
         'app/hooks/**/*.ts',
         'app/theme.ts', // client-side theme logic
-        'app/themeOptions.ts', // palette catalogue consumed by the theme
         'app/Providers.tsx', // client-side context / theme wiring
       ],
       exclude: [

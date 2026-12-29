@@ -36,12 +36,10 @@ export function extractNpmVersionFromUserAgent(npmUserAgent?: string): string | 
 export function resolveServerNpmVersion(options: {
   packageManager?: string;
   npmUserAgent?: string;
-  fallback?: string;
 }): string {
   return (
     extractNpmVersionFromPackageManager(options.packageManager) ??
     extractNpmVersionFromUserAgent(options.npmUserAgent) ??
-    options.fallback ??
     'N/A'
   );
 }

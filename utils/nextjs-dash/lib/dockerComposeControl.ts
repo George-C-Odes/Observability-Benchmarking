@@ -1,6 +1,12 @@
 import { findServiceGroup } from '@/lib/serviceCatalog';
 
-export type DockerControlAction = 'start' | 'stop' | 'restart' | 'recreate' | 'delete';
+export const DOCKER_CONTROL_ACTIONS = ['start', 'stop', 'restart', 'recreate', 'delete'] as const;
+
+export type DockerControlAction = (typeof DOCKER_CONTROL_ACTIONS)[number];
+
+export function isDockerControlAction(value: unknown): value is DockerControlAction {
+  return (DOCKER_CONTROL_ACTIONS as readonly unknown[]).includes(value);
+}
 
 interface DockerControlCommandParams {
   service: string;

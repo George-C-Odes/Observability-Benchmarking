@@ -22,19 +22,19 @@ const scripts = [
 describe('ScriptSection', () => {
   it('renders cards and delegates actions for each script', async () => {
     const user = userEvent.setup();
-    const onCopyAction = vi.fn();
-    const onExecuteAction = vi.fn();
+    const onCopy = vi.fn();
+    const onExecute = vi.fn();
 
     render(
       <ScriptSection
         title="Build Images"
         scripts={scripts}
-        executingName="Start OBS"
-        copySuccessFor="Build All"
-        accentColor="primary.main"
-        chipColor="primary"
-        onCopyAction={onCopyAction}
-        onExecuteAction={onExecuteAction}
+        startingName="Start OBS"
+        copiedCommand="docker compose build"
+        blockedReason={null}
+        color="primary"
+        onCopy={onCopy}
+        onExecute={onExecute}
       />,
     );
 
@@ -46,13 +46,17 @@ describe('ScriptSection', () => {
     const buildAllCard = screen.getByText('Build All').closest('.MuiCard-root');
     expect(buildAllCard).toBeTruthy();
 
-    await user.click(within(buildAllCard as HTMLElement).getByRole('button', { name: /cop/i }));
+    await user.click(
+      within(buildAllCard as HTMLElement).getByRole('button', {
+        name: 'Copied command for Build All',
+      }),
+    );
     await user.click(
       within(buildAllCard as HTMLElement).getByRole('button', { name: 'Execute Build All' }),
     );
 
-    expect(onCopyAction).toHaveBeenCalledWith(scripts[0]);
-    expect(onExecuteAction).toHaveBeenCalledWith(scripts[0]);
+    expect(onCopy).toHaveBeenCalledWith(scripts[0]);
+    expect(onExecute).toHaveBeenCalledWith(scripts[0]);
   });
 
   it('returns nothing for an empty section', () => {
@@ -60,12 +64,12 @@ describe('ScriptSection', () => {
       <ScriptSection
         title="Empty"
         scripts={[]}
-        executingName={null}
-        copySuccessFor={null}
-        accentColor="info.main"
-        chipColor="info"
-        onCopyAction={vi.fn()}
-        onExecuteAction={vi.fn()}
+        startingName={null}
+        copiedCommand={null}
+        blockedReason={null}
+        color="info"
+        onCopy={vi.fn()}
+        onExecute={vi.fn()}
       />,
     );
 

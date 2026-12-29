@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ApplicationServicesTest {
 
@@ -35,6 +37,26 @@ class ApplicationServicesTest {
     assertTrue(update.backupFilename().startsWith("compose.env.backup."));
     assertEquals("NEW=2\n", Files.readString(envFile));
     assertEquals("OLD=1\n", Files.readString(envFile.resolveSibling(update.backupFilename())));
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      textBlock =
+          """
+          'A: 1\\nHOST_REPO: C:/repo\\n', true
+          'A: 1\\r\\n  HOST_REPO:/repo\\r\\n', true
+          'HOST_REPO:\\nA: 1\\n', false
+          'HOST_REPO:   \\r\\nA: 1\\r\\n', false
+          '# HOST_REPO: /repo\\n', false
+          'OTHER_HOST_REPO: /repo\\n', false
+          'A: 1\\n', false
+          """)
+  void envFileServiceTellsWhetherHostRepoIsSet(String escaped, boolean expected) throws Exception {
+    Path envFile = tempDir.resolve("compose.env");
+    Files.writeString(envFile, escaped.translateEscapes());
+    EnvFileService service =
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt"), null));
+    assertEquals(expected, service.readEnvFile().hostRepoSet());
   }
 
   @Test

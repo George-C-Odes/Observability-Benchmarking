@@ -1,35 +1,31 @@
 'use client';
 
-import React from 'react';
 import { Box, Typography } from '@mui/material';
-
 import type { Script } from '@/app/hooks/useScripts';
 import { ScriptCard } from './ScriptCard';
 
 type ScriptSectionProps = {
   title: string;
+  color: 'primary' | 'secondary' | 'info' | 'success';
   scripts: Script[];
-  executingName: string | null;
-  copySuccessFor: string | null;
-  executeDisabled?: boolean;
-  executeDisabledReason?: string;
-  accentColor: 'primary.main' | 'secondary.main' | 'info.main' | 'success.main';
-  chipColor: 'primary' | 'secondary' | 'info' | 'success';
-  onCopyAction: (script: Script) => void;
-  onExecuteAction: (script: Script) => void;
+  /** The script that is being submitted. */
+  startingName: string | null;
+  copiedCommand: string | null;
+  /** Why nothing can be started right now. */
+  blockedReason: string | null;
+  onCopy: (script: Script) => void;
+  onExecute: (script: Script) => void;
 };
 
-export const ScriptSection = React.memo(function ScriptSection({
+export function ScriptSection({
   title,
+  color,
   scripts,
-  executingName,
-  copySuccessFor,
-  executeDisabled,
-  executeDisabledReason,
-  accentColor,
-  chipColor,
-  onCopyAction,
-  onExecuteAction,
+  startingName,
+  copiedCommand,
+  blockedReason,
+  onCopy,
+  onExecute,
 }: ScriptSectionProps) {
   if (!scripts.length) return null;
 
@@ -50,17 +46,15 @@ export const ScriptSection = React.memo(function ScriptSection({
           <ScriptCard
             key={script.name}
             script={script}
-            executing={executingName === script.name}
-            executeDisabled={executeDisabled}
-            executeDisabledReason={executeDisabledReason}
-            accentColor={accentColor}
-            chipColor={chipColor}
-            copySuccess={copySuccessFor === script.name}
-            onCopyAction={() => onCopyAction(script)}
-            onExecuteAction={() => onExecuteAction(script)}
+            color={color}
+            starting={startingName === script.name}
+            copied={copiedCommand === script.command}
+            blockedReason={blockedReason}
+            onCopy={() => onCopy(script)}
+            onExecute={() => onExecute(script)}
           />
         ))}
       </Box>
     </>
   );
-});
+}

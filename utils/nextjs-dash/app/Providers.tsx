@@ -1,14 +1,15 @@
 'use client';
 
-import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter';
+import { AppRouterCacheProvider } from '@mui/material-nextjs/v16-appRouter';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 import { BootLogger } from './components/BootLogger';
-import { createCustomTheme, themeOptions } from './theme';
+import { createCustomTheme } from './theme';
 import { installConsoleCapture } from '@/lib/clientLogs';
+import { themeOptions } from '@/lib/themeOptions';
 import { readStoredTheme, writeStoredTheme } from '@/lib/themeStorage';
 
 type DashboardThemeContextValue = {

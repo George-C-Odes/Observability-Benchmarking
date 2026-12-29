@@ -10,7 +10,7 @@ describe('/api/logs/stream route', () => {
       vi.useFakeTimers();
       const abort = new AbortController();
       try {
-        const response = GET(
+        const response = await GET(
           new NextRequest(`http://localhost/api/logs/stream${query}`, { signal: abort.signal }),
         );
         const reader = response.body!.getReader();
@@ -28,6 +28,60 @@ describe('/api/logs/stream route', () => {
       }
     },
   );
+  it('stops its timers when the reader cancels without an abort', async () => {
+    vi.useFakeTimers();
+    try {
+      const response = await GET(new NextRequest('http://localhost/api/logs/stream'));
+      expect(vi.getTimerCount()).toBe(2);
+      await response.body!.cancel();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['before', 'after'])('ends for a client that left %s it was cancelled', async (when) => {
+    vi.useFakeTimers();
+    try {
+      const abort = new AbortController();
+      if (when === 'before') abort.abort();
+      const { body } = await GET(
+        new NextRequest('http://localhost/api/logs/stream', { signal: abort.signal }),
+      );
+      await body!.cancel();
+      expect(() => abort.abort()).not.toThrow();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('queues nothing more for a client that does not read, and loses nothing', async () => {
+    vi.useFakeTimers();
+    const abort = new AbortController();
+    try {
+      const { body } = await GET(
+        new NextRequest('http://localhost/api/logs/stream', { signal: abort.signal }),
+      );
+      const log = (message: string) =>
+        getServerLogBuffer().add({ ts: 1, level: 'info', source: 'server', message });
+      log('first');
+      await vi.advanceTimersByTimeAsync(1_000);
+      log('second');
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      const reader = body!.getReader();
+      const read = async () => new TextDecoder().decode((await reader.read()).value);
+      expect(await read()).toContain('"first"');
+      // Not a queue of pings.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await read()).toContain('"second"');
+    } finally {
+      abort.abort();
+      vi.useRealTimers();
+    }
+  });
+
   beforeEach(() => {
     getServerLogBuffer().clear();
   });
@@ -90,7 +144,7 @@ describe('/api/logs/stream route', () => {
     buffer.add({ ts: 100, level: 'info', source: 'server', message: 'seen' });
     buffer.add({ ts: 100, level: 'info', source: 'server', message: 'unseen' });
     const abort = new AbortController();
-    const response = GET(
+    const response = await GET(
       new NextRequest('http://localhost/api/logs/stream', {
         headers: { 'Last-Event-ID': String(buffer.snapshot()[0].seq) },
         signal: abort.signal,

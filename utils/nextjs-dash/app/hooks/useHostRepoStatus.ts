@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { subscribeEnvFileSaved } from '@/lib/envFileChanges';
 
-/** `unreadable` means that the file could not be read, so HOST_REPO may well be set. */
-type HostRepoStatus = 'checking' | 'set' | 'missing' | 'unreadable';
+/**
+ * `unreadable` means that the file could not be read, so HOST_REPO may well be set. `outdated`
+ * means that the orchestrator is older than this dashboard, and doesn't tell.
+ */
+type HostRepoStatus = 'checking' | 'set' | 'missing' | 'unreadable' | 'outdated';
 
 async function readHostRepoStatus(): Promise<HostRepoStatus> {
   try {
@@ -13,11 +16,9 @@ async function readHostRepoStatus(): Promise<HostRepoStatus> {
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return 'unreadable';
-    const body = (await res.json()) as {
-      validation?: { loaded?: unknown; hostRepoSet?: unknown };
-    };
-    if (!body.validation?.loaded) return 'unreadable';
-    return body.validation.hostRepoSet ? 'set' : 'missing';
+    const { hostRepoSet } = (await res.json()) as { hostRepoSet?: unknown };
+    if (typeof hostRepoSet !== 'boolean') return 'outdated';
+    return hostRepoSet ? 'set' : 'missing';
   } catch {
     return 'unreadable';
   }
@@ -50,7 +51,7 @@ export function useHostRepoStatus(): { status: HostRepoStatus; recheck: () => vo
     };
   }, [recheck]);
 
-  const blocked = status === 'missing' || status === 'unreadable';
+  const blocked = status !== 'checking' && status !== 'set';
   useEffect(() => {
     if (!blocked) return;
     window.addEventListener('focus', recheck);

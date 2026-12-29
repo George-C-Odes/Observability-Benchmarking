@@ -8,16 +8,10 @@ import {
   restoreMockGlobals,
 } from '@/__tests__/_helpers/useJobRunner.test-helpers';
 
-vi.mock('@/app/hooks/useScriptRunnerConfig', () => ({
+vi.mock('@/app/hooks/useRuntimeConfig', () => ({
   useScriptRunnerConfig: () => ({
-    config: {
-      maxExecutionLogLines: 50,
-      eventStreamTimeoutMs: 5_000,
-      debug: false,
-    },
-    loading: false,
-    error: null,
-    refresh: async () => undefined,
+    maxExecutionLogLines: 50,
+    eventStreamTimeoutMs: 5_000,
   }),
 }));
 

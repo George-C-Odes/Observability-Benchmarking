@@ -101,7 +101,7 @@ Errors: an unknown job, for example after a restart, returns `404 Not Found`; a 
 
 ### Environment file management
 
-- `GET /v1/env` — return `{ content, path, version }` for the configured env file
+- `GET /v1/env` — return `{ content, path, version, hostRepoSet }` for the configured env file; `hostRepoSet` tells whether `HOST_REPO` has a value
 - `POST /v1/env` — update env file content (creates a backup); body: `{ "content": "...", "version": "..." }`
 
 ### Benchmark targets management

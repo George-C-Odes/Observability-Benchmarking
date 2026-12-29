@@ -62,7 +62,7 @@ class ResourceUnitTest {
   @Test
   void envResourceDelegatesAndValidatesRequest() {
     EnvFileService.EnvFileContent content =
-        new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env", "v1");
+        new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env", "v1", false);
     AtomicReference<String> updated = new AtomicReference<>();
 
     EnvFileService service =

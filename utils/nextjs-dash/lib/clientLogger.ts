@@ -1,55 +1,28 @@
 /**
- * Client-side logger wrapper.
- *
- * Goals:
- * - Standardize prefixes so logs are searchable.
- * - Keep using console.* so our console-capture (client logs UI) continues to work.
- * - Avoid any heavy dependencies.
+ * Browser logger. It writes to the console, from where `clientLogs` copies the entries to the
+ * Logs page.
  */
 
-type ClientLogLevel = 'debug' | 'info' | 'warn' | 'error';
-
-type ClientLogger = {
-  debug: (...args: unknown[]) => void;
-  info: (...args: unknown[]) => void;
-  warn: (...args: unknown[]) => void;
-  error: (...args: unknown[]) => void;
-};
-
-export type { ClientLogger };
-
-const levelOrder = {
-  debug: 10,
-  info: 20,
-  warn: 30,
-  error: 40,
-  silent: 50,
-} as const;
-
-type RuntimeClientLogLevel = keyof typeof levelOrder;
+import { DEFAULT_LOGGING_RUNTIME_CONFIG, type LogLevel, type LogThreshold } from './loggingTypes';
+import { passesThreshold } from './logLevels';
 
 declare global {
   // Persist across HMR in dev.
-  var __NEXTJS_DASH_CLIENT_LOG_LEVEL__: RuntimeClientLogLevel | undefined;
+  var __NEXTJS_DASH_CLIENT_LOG_LEVEL__: LogThreshold | undefined;
 }
 
-export function setClientLogLevel(level: RuntimeClientLogLevel) {
+export function setClientLogLevel(level: LogThreshold) {
   globalThis.__NEXTJS_DASH_CLIENT_LOG_LEVEL__ = level;
 }
 
-export function getClientLogLevel(): RuntimeClientLogLevel {
-  return globalThis.__NEXTJS_DASH_CLIENT_LOG_LEVEL__ ?? 'info';
+function shouldLog(level: LogLevel): boolean {
+  return passesThreshold(
+    level,
+    globalThis.__NEXTJS_DASH_CLIENT_LOG_LEVEL__ ?? DEFAULT_LOGGING_RUNTIME_CONFIG.clientLogLevel,
+  );
 }
 
-function formatPrefix(scope: string) {
-  return `[client][${scope}]`;
-}
-
-function shouldLog(level: ClientLogLevel): boolean {
-  return levelOrder[level] >= levelOrder[getClientLogLevel()];
-}
-
-function write(level: ClientLogLevel, prefix: string, args: unknown[]) {
+function write(level: LogLevel, prefix: string, args: unknown[]) {
   if (!shouldLog(level)) return;
   const payload = [prefix, ...args] as const;
   switch (level) {
@@ -67,8 +40,8 @@ function write(level: ClientLogLevel, prefix: string, args: unknown[]) {
   }
 }
 
-export function createClientLogger(scope: string): ClientLogger {
-  const prefix = formatPrefix(scope);
+export function createClientLogger(scope: string) {
+  const prefix = `[client][${scope}]`;
   return {
     debug: (...args: unknown[]) => write('debug', prefix, args),
     info: (...args: unknown[]) => write('info', prefix, args),

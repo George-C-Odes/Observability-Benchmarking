@@ -124,12 +124,11 @@ describe('BenchmarkTargets', () => {
     vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(reload.promise);
     const button = screen.getByRole('button', { name: 'Reload' });
     button.focus();
-    fireEvent.click(screen.getByText('None'));
     fireEvent.click(button);
     expect(button).toHaveFocus();
     expect(screen.getByText('go / virtual').closest('[inert]')).not.toBeNull();
     expect(screen.getByText('None').closest('[inert]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
     await act(async () => reload.resolve(Response.json({ urls: fetchState.urls })));
     expect(screen.getByText('go / virtual').closest('[inert]')).toBeNull();
   });
@@ -153,7 +152,12 @@ describe('BenchmarkTargets', () => {
     await renderBenchmarkTargetsAndWaitForInitialLoad();
     fireEvent.click(screen.getByRole('button', { name: 'None' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    // Nothing is discarded before the user confirms it.
+    await waitForSelectedCount('0 / 33 selected');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard and reload' }));
     await waitForSelectedCount('2 / 33 selected');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-disabled', 'true');
   });
 

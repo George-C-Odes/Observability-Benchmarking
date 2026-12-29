@@ -6,7 +6,7 @@ The repository root is a Microsoft Agent Package Manager (APM) project: `apm.yml
 
 | Tool | Always loaded | Path-scoped rules | Skills | Other |
 |------|---------------|-------------------|--------|-------|
-| Claude Code | `AGENTS.md` | `.claude/rules/` | `.claude/skills/` | `.claude/agents/`, `.claude/commands/`, shared `.claude/settings.json` (the generated-file hook and the cloud `SessionStart` hook only; keep permission allow rules in your untracked `.claude/settings.local.json`, because the review workflow loads main's copy of the shared file) |
+| Claude Code | `AGENTS.md` | `.claude/rules/` | `.claude/skills/` | `.claude/agents/`, `.claude/commands/`, shared `.claude/settings.json` (only the generated-file hook, the cloud `SessionStart` hook and the setting that turns attribution text off; keep permission allow rules in your untracked `.claude/settings.local.json`, because the review workflow loads main's copy of the shared file) |
 | Codex | `AGENTS.md` | — (routed from `AGENTS.md`) | `.agents/skills/` | `.codex/agents/` |
 | GitHub Copilot | `.github/copilot-instructions.md`, `AGENTS.md` | `.github/instructions/` | `.agents/skills/` | `.github/agents/`, `.github/prompts/` |
 | Cursor | `AGENTS.md` | `.cursor/rules/` | `.agents/skills/` | `.cursor/agents/`, `.cursor/commands/` |

@@ -1,4 +1,4 @@
-import { themeOptions } from '@/app/theme';
+import { themeOptions } from './themeOptions';
 
 const STORAGE_KEY = 'dashboardTheme';
 

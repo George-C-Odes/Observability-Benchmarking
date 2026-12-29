@@ -92,14 +92,16 @@ describe('CurrentExecution', () => {
     expect(screen.queryByText('Invalid Date')).not.toBeInTheDocument();
   });
 
-  it('shows stream warnings only for an active disconnected job and copies its id and command', async () => {
+  it('shows stream warnings only for an active disconnected job and copies its id and command', () => {
     const input = { ...props(), currentJobId: 'job-1', jobCommandText: 'docker compose build' };
     const { rerender } = render(<CurrentExecution {...input} />);
     expect(screen.getByText('stream')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Copy job ID' }));
     expect(input.copyText).toHaveBeenCalledWith('job-1');
-    fireEvent.mouseOver(screen.getByText('Build images'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
+    expect(screen.getByText('docker compose build')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Show command'));
+    expect(screen.getByText('docker compose build')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy command' }));
     expect(input.copyText).toHaveBeenCalledWith('docker compose build');
     rerender(<CurrentExecution {...input} sseConnected />);
     expect(screen.queryByText('stream')).not.toBeInTheDocument();

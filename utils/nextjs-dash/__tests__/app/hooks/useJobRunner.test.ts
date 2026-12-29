@@ -9,16 +9,10 @@ import {
 } from '@/__tests__/_helpers/useJobRunner.test-helpers';
 
 // Mock the runtime config hook so tests are deterministic and fast.
-vi.mock('@/app/hooks/useScriptRunnerConfig', () => ({
+vi.mock('@/app/hooks/useRuntimeConfig', () => ({
   useScriptRunnerConfig: () => ({
-    config: {
-      maxExecutionLogLines: 3,
-      eventStreamTimeoutMs: 1234,
-      debug: false,
-    },
-    loading: false,
-    error: null,
-    refresh: async () => undefined,
+    maxExecutionLogLines: 3,
+    eventStreamTimeoutMs: 1234,
   }),
 }));
 
@@ -92,21 +86,20 @@ describe('useJobRunner', () => {
   });
 
   it.each(['FAILED', 'CANCELED'] as const)(
-    'applies %s summaries and preserves the server title and last line',
+    'applies %s summaries and preserves the last line',
     async (status) => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         new Response(JSON.stringify({ jobId: 'job-summary' })),
       );
       const { result } = renderHook(() => useJobRunner());
       await act(async () => {
-        await result.current.runCommand('echo hi');
+        await result.current.runCommand('echo hi', 'Test');
       });
       await act(async () => {
         MockEventSource.instances[0].emitMessage(
           JSON.stringify({
             type: 'terminalSummary',
             jobStatus: status,
-            title: ' Server title ',
             lastLine: 'final output',
             exitCode: 1,
           }),
@@ -114,7 +107,6 @@ describe('useJobRunner', () => {
       });
       expect(result.current.lastJobStatus).toMatchObject({
         status,
-        title: 'Server title',
         lastLine: 'final output',
         exitCode: 1,
       });
@@ -127,7 +119,7 @@ describe('useJobRunner', () => {
     );
     const { result } = renderHook(() => useJobRunner());
     await act(async () => {
-      await result.current.runCommand('echo hi');
+      await result.current.runCommand('echo hi', 'Test');
     });
     const es = MockEventSource.instances[0];
     await act(async () => {
@@ -259,7 +251,6 @@ describe('useJobRunner', () => {
       jobId: 'N/A',
       status: 'FAILED',
       lastLine: 'Submit failed (HTTP 502).',
-      title: 'Test',
     });
     expect(result.current.eventLogs.join('\n')).toContain('[client] Submit failed: HTTP 502');
     expect(result.current.eventLogs.join('\n')).not.toContain('HTTP 200');
@@ -331,7 +322,7 @@ describe('useJobRunner', () => {
     const { result } = renderHook(() => useJobRunner());
 
     await act(async () => {
-      await result.current.runCommand('echo hi');
+      await result.current.runCommand('echo hi', 'Test');
     });
 
     const es = MockEventSource.instances[0];
@@ -516,7 +507,7 @@ describe('useJobRunner', () => {
     const { result } = renderHook(() => useJobRunner());
 
     await act(async () => {
-      void result.current.runCommand('echo hi');
+      void result.current.runCommand('echo hi', 'Test');
       // allow the async fetch + streamJobEvents to schedule
       await Promise.resolve();
     });

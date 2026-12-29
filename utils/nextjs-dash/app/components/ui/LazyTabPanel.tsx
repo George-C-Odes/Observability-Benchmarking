@@ -1,10 +1,11 @@
 'use client';
 
-import { Box, CircularProgress } from '@mui/material';
+import { Box } from '@mui/material';
 import { catchError, type ErrorInfo } from 'next/error';
 import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { useLogCrash } from '@/app/hooks/useLogCrash';
 import { CrashNotice } from './CrashNotice';
+import { PageLoading } from './PageLoading';
 
 type LoadTab = () => Promise<{ default: ComponentType }>;
 
@@ -42,20 +43,7 @@ function TabContent({ load }: { load: LoadTab }) {
   const [Content] = useState(() => lazy(load));
 
   return (
-    <Suspense
-      fallback={
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            minHeight: '200px',
-          }}
-        >
-          <CircularProgress />
-        </Box>
-      }
-    >
+    <Suspense fallback={<PageLoading />}>
       <Content />
     </Suspense>
   );

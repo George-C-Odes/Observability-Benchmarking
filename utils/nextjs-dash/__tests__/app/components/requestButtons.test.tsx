@@ -36,7 +36,7 @@ function answer(url: string, method: string): Response {
   if (url === '/api/env' && method === 'GET') {
     return Response.json({
       content: 'HOST_REPO: /x',
-      validation: { loaded: true, hostRepoSet: true },
+      hostRepoSet: true,
     });
   }
   if (url === '/api/benchmark-targets' && method === 'GET') {

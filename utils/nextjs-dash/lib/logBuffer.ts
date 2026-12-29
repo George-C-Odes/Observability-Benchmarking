@@ -1,14 +1,6 @@
-export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-
-export interface BufferedLogEntry {
-  /** Identifies the entry. Later entries have higher numbers. */
-  seq: number;
-  ts: number; // epoch millis
-  level: LogLevel;
-  source: 'server' | 'client';
-  message: string;
-  meta?: unknown;
-}
+import { envNumber } from './env';
+import type { LogEntry } from './loggingTypes';
+import { DEFAULT_APP_LOGS_RUNTIME_CONFIG } from './runtimeConfigTypes';
 
 /**
  * Very small in-memory ring buffer for logs.
@@ -19,7 +11,7 @@ export interface BufferedLogEntry {
  */
 class LogBuffer {
   private readonly maxEntries: number;
-  private entries: BufferedLogEntry[] = [];
+  private entries: LogEntry[] = [];
   /**
    * Starts from the clock, so that numbers also grow across restarts. Otherwise a browser
    * that outlives a restart would skip new entries as already seen.
@@ -30,7 +22,7 @@ class LogBuffer {
     this.maxEntries = maxEntries;
   }
 
-  add(entry: Omit<BufferedLogEntry, 'seq'>) {
+  add(entry: Omit<LogEntry, 'seq'>) {
     this.lastSeq += 1;
     this.entries.push({ seq: this.lastSeq, ...entry });
     if (this.entries.length > this.maxEntries) {
@@ -54,11 +46,9 @@ declare global {
   var __NEXTJS_DASH_LOG_BUFFER__: LogBuffer | undefined;
 }
 
-function readMaxEntriesFromEnv(defaultValue: number): number {
-  const raw = process.env.APP_LOGS_SERVER_MAX_ENTRIES;
-  if (!raw) return defaultValue;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : defaultValue;
+/** The Logs page shows as many entries as the buffer keeps. */
+export function readServerLogsMaxEntries(): number {
+  return envNumber('APP_LOGS_SERVER_MAX_ENTRIES', DEFAULT_APP_LOGS_RUNTIME_CONFIG.serverMaxEntries);
 }
 
 /** Reads the number of the last entry a client has, or undefined if it has none. */
@@ -68,10 +58,7 @@ export function readLastSeq(request: Request): number | undefined {
   return raw && /^\d+$/.test(raw) ? Number(raw) : undefined;
 }
 
-export function getServerLogBuffer(opts?: { maxEntries?: number }) {
-  if (!globalThis.__NEXTJS_DASH_LOG_BUFFER__) {
-    const max = opts?.maxEntries ?? readMaxEntriesFromEnv(2000);
-    globalThis.__NEXTJS_DASH_LOG_BUFFER__ = new LogBuffer(max);
-  }
+export function getServerLogBuffer() {
+  globalThis.__NEXTJS_DASH_LOG_BUFFER__ ??= new LogBuffer(readServerLogsMaxEntries());
   return globalThis.__NEXTJS_DASH_LOG_BUFFER__;
 }

@@ -2,7 +2,7 @@ import { runInNewContext } from 'node:vm';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { PreHydrationScript } from '@/app/components/PreHydrationScript';
-import { themeOptions } from '@/app/themeOptions';
+import { themeOptions } from '@/lib/themeOptions';
 
 type ScriptElement = ReactElement<{
   id: string;

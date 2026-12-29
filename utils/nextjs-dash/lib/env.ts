@@ -1,32 +1,14 @@
 /**
- * Small helpers for parsing environment variables.
- *
- * Notes:
- * - These are intentionally tiny and dependency-free.
- * - Use them on the server only; the browser should use runtime config endpoints.
+ * Small helpers for parsing environment variables. Server only; the browser gets its settings
+ * from the runtime config endpoints.
  */
 
-export function envNumber(
-  name: string,
-  defaultValue: number,
-  opts?: { fallbackName?: string; min?: number },
-): number {
-  const raw =
-    process.env[name] ?? (opts?.fallbackName ? process.env[opts.fallbackName] : undefined);
-  if (raw == null || raw === '') return defaultValue;
-
-  const n = Number(raw);
-  const min = opts?.min ?? 1;
-
-  return Number.isFinite(n) && n >= min ? n : defaultValue;
+/** Accepts numbers from 1. Anything else counts as missing. */
+export function envNumber(name: string, defaultValue: number): number {
+  const n = Number(process.env[name] || defaultValue);
+  return Number.isFinite(n) && n >= 1 ? n : defaultValue;
 }
 
-export function envString(
-  name: string,
-  defaultValue: string,
-  opts?: { fallbackName?: string },
-): string {
-  const raw =
-    process.env[name] ?? (opts?.fallbackName ? process.env[opts.fallbackName] : undefined);
-  return raw == null || raw === '' ? defaultValue : raw;
+export function envString(name: string, defaultValue: string): string {
+  return process.env[name] || defaultValue;
 }

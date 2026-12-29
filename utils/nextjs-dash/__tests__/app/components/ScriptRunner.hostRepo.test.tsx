@@ -21,7 +21,7 @@ const envResponse = () =>
   envStatus === 200
     ? Response.json({
         content: `HOST_REPO: ${hostRepo}`,
-        validation: { loaded: true, hostRepoSet: hostRepo !== '' },
+        hostRepoSet: hostRepo !== '',
       })
     : Response.json({ error: 'down' }, { status: envStatus });
 
@@ -75,6 +75,8 @@ describe('Script Runner and HOST_REPO', () => {
     await settle();
     expect(executeButton()).toHaveAttribute('aria-disabled', 'true');
     expect(reason()).toBe(NOT_SET);
+    // Without hovering, too.
+    expect(screen.getByText(`Nothing can be executed: ${NOT_SET}`)).toBeVisible();
 
     const save = async (value: string) => {
       fireEvent.change(screen.getByLabelText('HOST_REPO'), { target: { value } });
@@ -103,6 +105,19 @@ describe('Script Runner and HOST_REPO', () => {
     expect(executeButton()).not.toHaveAttribute('aria-disabled');
   });
 
+  it('asks for a rebuild when the orchestrator is too old to tell, and recovers', async () => {
+    heldRead = Promise.resolve(Response.json({ content: 'HOST_REPO: /repo', version: 'v1' }));
+    hostRepo = '/repo';
+    render(<ScriptRunner />);
+    await settle();
+    expect(executeButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(reason()).toMatch(/orchestrator is older than this dashboard\. Rebuild both images/);
+    expect(screen.queryByText(UNREADABLE)).not.toBeInTheDocument();
+
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(executeButton()).not.toHaveAttribute('aria-disabled');
+  });
+
   it('checks again on returning to the window, but only while blocked', async () => {
     render(<ScriptRunner />);
     await settle();
@@ -127,7 +142,7 @@ describe('Script Runner and HOST_REPO', () => {
     });
     expect(executeButton()).not.toHaveAttribute('aria-disabled');
     await act(async () => {
-      slow.resolve(Response.json({ validation: { loaded: true, hostRepoSet: false } }));
+      slow.resolve(Response.json({ hostRepoSet: false }));
     });
     expect(executeButton()).not.toHaveAttribute('aria-disabled');
   });

@@ -14,46 +14,46 @@ const script = {
 describe('ScriptCard', () => {
   it('renders script details and fires actions', async () => {
     const user = userEvent.setup();
-    const onCopyAction = vi.fn();
-    const onExecuteAction = vi.fn();
+    const onCopy = vi.fn();
+    const onExecute = vi.fn();
 
     render(
       <ScriptCard
         script={script}
-        executing={false}
-        accentColor="primary.main"
-        chipColor="primary"
-        copySuccess={false}
-        onCopyAction={onCopyAction}
-        onExecuteAction={onExecuteAction}
+        starting={false}
+        color="primary"
+        copied={false}
+        blockedReason={null}
+        onCopy={onCopy}
+        onExecute={onExecute}
       />,
     );
 
     expect(screen.getByText('Build All')).toBeInTheDocument();
     expect(screen.getByText('Build every dashboard image')).toBeInTheDocument();
-    expect(screen.getByText('docker')).toBeInTheDocument();
-    // The tooltip with the command must not replace the visible name.
-    expect(screen.getByText('Build All')).not.toHaveAttribute('aria-label');
+    // Can be opened with the keyboard and by touch, unlike a tooltip.
+    const command = screen.getByText('docker compose build');
+    expect(command).not.toBeVisible();
+    await user.click(screen.getByText('Show command'));
+    expect(command).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Copy command for Build All' }));
     await user.click(screen.getByRole('button', { name: 'Execute Build All' }));
 
-    expect(onCopyAction).toHaveBeenCalledOnce();
-    expect(onExecuteAction).toHaveBeenCalledOnce();
+    expect(onCopy).toHaveBeenCalledOnce();
+    expect(onExecute).toHaveBeenCalledOnce();
   });
 
   it('shows executing state and respects disablement', () => {
     render(
       <ScriptCard
         script={script}
-        executing
-        executeDisabled
-        executeDisabledReason="Busy"
-        accentColor="success.main"
-        chipColor="success"
-        copySuccess
-        onCopyAction={vi.fn()}
-        onExecuteAction={vi.fn()}
+        starting
+        color="success"
+        copied
+        blockedReason="Busy"
+        onCopy={vi.fn()}
+        onExecute={vi.fn()}
       />,
     );
 

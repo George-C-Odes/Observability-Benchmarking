@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { createClientLogger, setClientLogLevel, getClientLogLevel } from '@/lib/clientLogger';
+import { createClientLogger, setClientLogLevel } from '@/lib/clientLogger';
 import { silenceConsole, type ConsoleSpy } from '@/__tests__/_helpers/consoleSpy';
 
 describe('clientLogger', () => {
@@ -17,16 +17,12 @@ describe('clientLogger', () => {
     globalThis.__NEXTJS_DASH_CLIENT_LOG_LEVEL__ = undefined;
   });
 
-  describe('setClientLogLevel / getClientLogLevel', () => {
-    it('defaults to info when unset', () => {
-      globalThis.__NEXTJS_DASH_CLIENT_LOG_LEVEL__ = undefined;
-      expect(getClientLogLevel()).toBe('info');
-    });
-
-    it('stores and retrieves the level', () => {
-      setClientLogLevel('error');
-      expect(getClientLogLevel()).toBe('error');
-    });
+  it('logs from info on until a level is set', () => {
+    globalThis.__NEXTJS_DASH_CLIENT_LOG_LEVEL__ = undefined;
+    createClientLogger('x').debug('hidden');
+    createClientLogger('x').info('shown');
+    expect(spies.debug).not.toHaveBeenCalled();
+    expect(spies.log).toHaveBeenCalledOnce();
   });
 
   describe('createClientLogger', () => {

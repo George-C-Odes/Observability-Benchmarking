@@ -6,8 +6,6 @@ export type JobStatus = {
   finishedAt?: string;
   exitCode?: number;
   lastLine?: string;
-  /** Optional human-friendly job title (script name / UI label). */
-  title?: string;
 };
 
 export type RunResult = {
@@ -38,14 +36,29 @@ export function normalizeEventId(eventId: unknown): string | null {
   return typeof eventId === 'string' && /^\d{1,18}$/.test(eventId) ? eventId : null;
 }
 
-export function normalizeString(v: unknown): string | null {
-  if (typeof v !== 'string') return null;
-  const trimmed = v.trim();
-  return trimmed || null;
-}
-
 export function isTerminalStatus(status?: string): boolean {
   return status === 'SUCCEEDED' || status === 'FAILED' || status === 'CANCELED';
+}
+
+export type Banner = { type: 'success' | 'error'; text: string };
+
+/** Tells the user how the job is doing. Returns null if there is none. */
+export function describeJobStatus(job: JobStatus | null, label: string): Banner | null {
+  switch (job?.status) {
+    case 'QUEUED':
+    case 'RUNNING':
+      return { type: 'success', text: `Running "${label}"…` };
+    case 'SUCCEEDED':
+      return { type: 'success', text: `"${label}" completed successfully.` };
+    case 'FAILED': {
+      const exitCode = typeof job.exitCode === 'number' ? ` (exitCode=${job.exitCode})` : '';
+      return { type: 'error', text: `"${label}" failed.${exitCode}` };
+    }
+    case 'CANCELED':
+      return { type: 'error', text: `"${label}" was canceled.` };
+    default:
+      return null;
+  }
 }
 
 export function computeRestoredLogs(

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { processSseEvent } from '@/lib/jobRunner/events';
-import { classifyMetaFailure, getNextJobStatus, type JobStatus } from '@/lib/jobRunner/model';
+import {
+  classifyMetaFailure,
+  describeJobStatus,
+  getNextJobStatus,
+  type JobStatus,
+} from '@/lib/jobRunner/model';
 import { getRestoredJobState, writePersistedState } from '@/lib/jobRunner/storage';
 import { createJobTransport } from '@/lib/jobRunner/transport';
 import { computeReconnectDelay, getCryptoRandom } from '@/lib/jobRunner/random';
@@ -9,6 +14,23 @@ import { createMockStorage } from '@/__tests__/_helpers/storage';
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('describeJobStatus', () => {
+  it.each([
+    [{ status: 'QUEUED' }, 'success', 'Running "Build"…'],
+    [{ status: 'RUNNING' }, 'success', 'Running "Build"…'],
+    [{ status: 'SUCCEEDED' }, 'success', '"Build" completed successfully.'],
+    [{ status: 'FAILED', exitCode: 0 }, 'error', '"Build" failed. (exitCode=0)'],
+    [{ status: 'FAILED' }, 'error', '"Build" failed.'],
+    [{ status: 'CANCELED' }, 'error', '"Build" was canceled.'],
+  ] as const)('describes %j', (job, type, text) => {
+    expect(describeJobStatus({ jobId: '1', ...job }, 'Build')).toEqual({ type, text });
+  });
+
+  it('says nothing without a job', () => {
+    expect(describeJobStatus(null, 'Build')).toBeNull();
+  });
 });
 
 describe('job event handling', () => {
@@ -24,7 +46,6 @@ describe('job event handling', () => {
           type: 'terminalSummary',
           jobId: 'job-1',
           jobStatus: status,
-          title: ' Title ',
           lastLine: 'last',
           exitCode: 1,
           requestId: 'rid',
@@ -33,7 +54,7 @@ describe('job event handling', () => {
         handlers,
       );
       expect(handlers.onSummary).toHaveBeenCalledWith(
-        expect.objectContaining({ status, title: 'Title', lastLine: 'last', exitCode: 1 }),
+        expect.objectContaining({ status, lastLine: 'last', exitCode: 1 }),
         true,
       );
       expect(handlers.onRequestId).toHaveBeenCalledWith('rid');
@@ -45,7 +66,6 @@ describe('job event handling', () => {
       JSON.stringify({
         type: 'summary',
         jobStatus: 'RUNNING',
-        title: ' ',
         lastLine: 42,
         exitCode: null,
       }),
@@ -53,7 +73,7 @@ describe('job event handling', () => {
       handlers,
     );
     expect(handlers.onSummary).toHaveBeenCalledWith(
-      expect.objectContaining({ title: undefined, lastLine: undefined, exitCode: undefined }),
+      expect.objectContaining({ lastLine: undefined, exitCode: undefined }),
       false,
     );
     handlers.onSummary.mockClear();

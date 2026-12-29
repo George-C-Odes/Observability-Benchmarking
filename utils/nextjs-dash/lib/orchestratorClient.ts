@@ -1,6 +1,5 @@
 /**
  * Shared HTTP client for communicating with the Quarkus orchestrator service.
- * Provides reusable methods for common operations following DRY principle.
  */
 
 import 'server-only';
@@ -10,6 +9,7 @@ import {
   OrchestratorUnavailableError,
   readOrchestratorError,
 } from './orchestratorError';
+import type { JobStatus } from './jobRunner/model';
 import { getRequestId } from './requestContext';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -17,19 +17,6 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const JOB_STATUS_TIMEOUT_MS = 5_000;
 /** The orchestrator probes services in batches, each up to ORCH_HEALTH_TIMEOUT_MS (10 s). */
 const HEALTH_TIMEOUT_MS = 90_000;
-
-/**
- * TypeScript interfaces for type safety
- */
-export interface JobStatus {
-  jobId: string;
-  status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELED';
-  createdAt?: string;
-  startedAt?: string;
-  finishedAt?: string;
-  exitCode?: number;
-  lastLine?: string;
-}
 
 interface CommandPreset {
   title: string;
@@ -48,6 +35,8 @@ interface FileVersion {
 
 interface EnvFileContent extends FileVersion {
   content: string;
+  /** Whether the file gives HOST_REPO a value. Commands that mount the repository need it. */
+  hostRepoSet: boolean;
 }
 
 interface BenchmarkTargetsContent extends FileVersion {
@@ -92,22 +81,13 @@ async function request<T>(
 }
 
 /**
- * Submit a command for execution
+ * Submit a command for execution. The orchestrator ties the job to `runId`, if there is one.
  */
-export async function submitCommand(command: string): Promise<{ jobId: string }> {
-  return request('POST', '/v1/run', { body: { command } });
-}
-
-/**
- * Submit a command for execution with an optional runId.
- */
-export async function submitCommandWithRunId(
+export async function submitCommand(
   command: string,
-  runId: string | null,
-): Promise<{ jobId: string; runId?: string | null }> {
-  const body: { command: string; runId?: string } = { command };
-  if (runId) body.runId = runId;
-  return request('POST', '/v1/run', { body });
+  runId?: string | null,
+): Promise<{ jobId: string }> {
+  return request('POST', '/v1/run', { body: { command, ...(runId ? { runId } : {}) } });
 }
 
 /**

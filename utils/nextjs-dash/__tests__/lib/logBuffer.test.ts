@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getServerLogBuffer } from '@/lib/logBuffer';
+import { DEFAULT_APP_LOGS_RUNTIME_CONFIG } from '@/lib/runtimeConfigTypes';
 
 describe('logBuffer', () => {
   afterEach(() => {
@@ -16,7 +17,7 @@ describe('logBuffer', () => {
       for (let ts = 1; ts <= 2001; ts++) {
         buffer.add({ ts, level: 'info', source: 'server', message: String(ts) });
       }
-      const expectedSize = capacity === '2' ? 2 : 2000;
+      const expectedSize = capacity === '2' ? 2 : DEFAULT_APP_LOGS_RUNTIME_CONFIG.serverMaxEntries;
       expect(buffer.snapshot()).toHaveLength(expectedSize);
       expect(buffer.snapshot()[0].ts).toBe(2002 - expectedSize);
       expect(getServerLogBuffer()).toBe(buffer);
@@ -51,14 +52,14 @@ describe('logBuffer', () => {
     vi.useFakeTimers({ now: 1_000_000 });
     try {
       const old = getServerLogBuffer();
-      for (let i = 0; i < 900; i++) old.add(entry('old'));
+      for (let i = 0; i < 400; i++) old.add(entry('old'));
       const seq = old.snapshot().at(-1)!.seq;
 
       vi.setSystemTime(1_000_001);
       globalThis.__NEXTJS_DASH_LOG_BUFFER__ = undefined;
       // More entries than the old buffer had, so counting from zero would hide some.
-      for (let i = 0; i < 950; i++) getServerLogBuffer().add(entry('new'));
-      expect(messages(getServerLogBuffer(), seq)).toHaveLength(950);
+      for (let i = 0; i < 450; i++) getServerLogBuffer().add(entry('new'));
+      expect(messages(getServerLogBuffer(), seq)).toHaveLength(450);
 
       // The clock went back, so the new numbers are lower than the old ones.
       vi.setSystemTime(500_000);

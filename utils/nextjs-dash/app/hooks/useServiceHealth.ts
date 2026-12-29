@@ -1,18 +1,15 @@
 'use client';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useServiceActionsConfig } from './useServiceActionsConfig';
-import { useTimedPulse } from './useTimedPulse';
+import { useServiceActionsConfig } from './useRuntimeConfig';
 import {
   toPending,
   byName,
-  groupServices,
   countByStatus,
   type ServiceHealth,
   type ServiceMessage,
 } from '@/lib/serviceHealthModel';
 import { apiErrorReason, withReason } from '@/lib/apiError';
-import type { DockerControlAction } from '@/lib/dockerComposeControl';
-import { followServiceAction } from '@/lib/serviceAction';
+import { followServiceAction, type ServiceActionRequest } from '@/lib/serviceAction';
 import { serviceHealthClient, type ServiceHealthClient } from '@/lib/serviceHealthClient';
 export function useServiceHealth(client: ServiceHealthClient = serviceHealthClient) {
   const [knownServices, setServices] = useState<ServiceHealth[]>([]);
@@ -29,7 +26,7 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
   const unmountRef = useRef<AbortController | null>(null);
   const [message, setMessage] = useState<ServiceMessage | null>(null);
 
-  const serviceActionsCfg = useServiceActionsConfig();
+  const { enabled: actionsEnabled } = useServiceActionsConfig();
 
   // Laid over the last known health, so that no read can end "pending" early.
   const services = useMemo(
@@ -37,23 +34,8 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
     [knownServices, acting],
   );
   const statusCounts = useMemo(() => countByStatus(services), [services]);
-  const countsPulseKey = useMemo(
-    () => `${statusCounts.up}-${statusCounts.down}-${statusCounts.pending}-${statusCounts.total}`,
-    [statusCounts.up, statusCounts.down, statusCounts.pending, statusCounts.total],
-  );
-  const { on: countsPulseOn } = useTimedPulse({
-    durationMs: 700,
-    trigger: countsPulseKey,
-    allowFalsy: true,
-  });
 
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
-  const updatedFlashTrigger = lastUpdatedAt?.toISOString() ?? null;
-  const { on: updatedFlashOn } = useTimedPulse({
-    durationMs: 900,
-    trigger: updatedFlashTrigger,
-    allowFalsy: true,
-  });
 
   const markUpdated = useCallback(() => setLastUpdatedAt(new Date()), []);
 
@@ -95,8 +77,9 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
     }
   }, [applyAllServices, client]);
 
-  const refreshService = useCallback(
-    async (serviceName: string) => {
+  /** Returns false if what is shown may be out of date now, because no answer came. */
+  const readService = useCallback(
+    async (serviceName: string): Promise<boolean> => {
       const version = ++requestVersionRef.current;
       serviceRequestVersionsRef.current.set(serviceName, version);
       pendingRefreshesRef.current.set(
@@ -104,21 +87,22 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
         (pendingRefreshesRef.current.get(serviceName) ?? 0) + 1,
       );
       setRefreshing((previous) => new Set(previous).add(serviceName));
+      const isLatest = () =>
+        allRequestVersionRef.current < version &&
+        serviceRequestVersionsRef.current.get(serviceName) === version;
       try {
         const single = await client.readOne(serviceName);
+        if (!single) return !isLatest();
 
-        if (
-          single &&
-          allRequestVersionRef.current < version &&
-          serviceRequestVersionsRef.current.get(serviceName) === version
-        ) {
+        if (isLatest()) {
           setServices((prev) =>
             prev.map((s) => (s.name === serviceName ? single : s)).sort(byName),
           );
           markUpdated();
         }
+        return true;
       } catch {
-        // ignore
+        return !isLatest();
       } finally {
         const remaining = (pendingRefreshesRef.current.get(serviceName) ?? 1) - 1;
         if (remaining > 0) {
@@ -134,6 +118,19 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
       }
     },
     [markUpdated, client],
+  );
+
+  const refreshService = useCallback(
+    async (service: string) => {
+      setMessage((shown) => (shown?.staleService === service ? null : shown));
+      if (await readService(service)) return;
+      setMessage({
+        type: 'error',
+        text: `Failed to refresh ${service}. The status shown may be out of date.`,
+        staleService: service,
+      });
+    },
+    [readService],
   );
 
   useEffect(() => {
@@ -153,11 +150,11 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
   );
 
   const submitDockerControl = useCallback(
-    async (service: string, action: DockerControlAction) => {
+    async ({ service, action }: ServiceActionRequest) => {
       const signal = unmountRef.current?.signal;
       if (!signal) return;
       const fail = (text: string, reason?: string) =>
-        setMessage({ type: 'error', text: withReason(text, reason), service });
+        setMessage({ type: 'error', text: withReason(text, reason) });
 
       setActing((prev) => new Set(prev).add(service));
       markUpdated();
@@ -168,7 +165,6 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
         setMessage({
           type: 'success',
           text: `Submitted ${action} for ${service}. Its status updates when the action is done.`,
-          service,
         });
 
         const outcome = await followServiceAction(client, { service, action, jobId }, signal);
@@ -178,7 +174,6 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
           setMessage({
             type: 'success',
             text: `Finished ${action} for ${service}. It is ${status}.`,
-            service,
           });
         } else if (outcome.result === 'not-reached') {
           if (outcome.health) showHealth(outcome.health);
@@ -186,7 +181,7 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
           fail(`Finished ${action} for ${service}, but it ${state}`, outcome.health?.error);
         } else if (outcome.result === 'failed') {
           fail(`Failed to ${action} ${service}`, outcome.reason);
-          void refreshService(service);
+          void readService(service);
         } else {
           fail(`Lost contact with the orchestrator during ${action} for ${service}`);
         }
@@ -195,7 +190,7 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
         // An HttpError carries the response body.
         const reason = apiErrorReason((error as { bodyText?: unknown } | null)?.bodyText);
         fail(`Failed to submit ${action} for ${service}`, reason);
-        void refreshService(service);
+        void readService(service);
       } finally {
         setActing((prev) => {
           const next = new Set(prev);
@@ -204,7 +199,7 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
         });
       }
     },
-    [markUpdated, refreshService, showHealth, client],
+    [markUpdated, readService, showHealth, client],
   );
 
   useEffect(() => {
@@ -238,26 +233,21 @@ export function useServiceHealth(client: ServiceHealthClient = serviceHealthClie
     };
   }, [applyAllServices, client]);
 
-  const groupedServices = useMemo(() => groupServices(services), [services]);
-
   const dismissMessage = useCallback(() => setMessage(null), []);
 
   return {
-    dismissMessage,
+    services,
+    statusCounts,
     lastUpdatedAt,
-    countsPulseKey,
     loading,
     refreshingAll,
     refreshing,
     acting,
+    actionsEnabled,
     message,
-    serviceActionsCfg,
-    statusCounts,
-    countsPulseOn,
-    updatedFlashOn,
+    dismissMessage,
     fetchAllServices,
     refreshService,
     submitDockerControl,
-    groupedServices,
   };
 }

@@ -14,7 +14,7 @@ import { describeJobRejection } from '@/lib/orchestratorError';
  * through the event stream instead.
  */
 export const GET = withApiRoute(
-  { name: 'ORCH_STATUS_API' },
+  { name: 'ORCH_STATUS_API', quiet: true },
   async function GET(request: NextRequest) {
     const serverLogger = createScopedServerLogger('ORCH_STATUS_API');
     try {
