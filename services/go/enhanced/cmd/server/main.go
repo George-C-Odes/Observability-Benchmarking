@@ -38,15 +38,18 @@ const (
 	gracefulShutdownTime = 10 * time.Second
 )
 
+// exitProcess is replaced in tests.
+var exitProcess = os.Exit
+
 func main() {
 	if err := run(); err != nil {
-		slog.Error("startup failed", slog.Any("err", err))
-		os.Exit(1)
+		slog.Error("service failed", slog.Any("err", err))
+		exitProcess(1)
 	}
 }
 
-// run serves requests until a signal arrives or the server fails. It returns an error only when
-// the service cannot be set up.
+// run serves requests until a signal arrives. It returns an error when the service cannot be set up
+// or the server fails.
 func run() error {
 	cfg, err := config.LoadFromEnv()
 	if err != nil {
@@ -137,12 +140,15 @@ func run() error {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
+	var serveErr error
 	select {
 	case sig := <-sigCh:
 		logger.Info("shutdown signal received", slog.String("signal", sig.String()))
 	case err := <-serverErr:
 		if err != nil && !errors.Is(err, net.ErrClosed) && !strings.Contains(err.Error(), "Server is not running") {
+			// Logged before the telemetry shutdown, so that it also reaches the collector.
 			logger.Error("server error", slog.Any("err", err))
+			serveErr = fmt.Errorf("serve: %w", err)
 		}
 	}
 
@@ -152,7 +158,7 @@ func run() error {
 	_ = app.ShutdownWithContext(shutdownCtx)
 	_ = tel.Shutdown(shutdownCtx)
 	_ = c.Close()
-	return nil
+	return serveErr
 }
 
 func setupHTTPInstrumentation(app *fiber.App, cfg config.Config, logger *slog.Logger) error {

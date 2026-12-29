@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -94,16 +95,40 @@ func reservePort(t *testing.T) string {
 }
 
 // Exercise the real startup and cleanup path without signals or a live collector.
-func TestMainReturnsOnBindFailure(t *testing.T) {
+func TestRunReturnsTheBindFailure(t *testing.T) {
 	port := reservePort(t)
 	startupEnv(t, port)
 	logs := captureStartup(t)
 
-	main()
+	if err := run(); err == nil || !strings.Contains(err.Error(), "serve: ") {
+		t.Errorf("run error = %v, want the bind failure", err)
+	}
 	for _, want := range []string{`"msg":"starting server"`, `"addr":"127.0.0.1:` + port + `"`, `"msg":"server error"`, `"err":`} {
 		if !strings.Contains(logs(), want) {
 			t.Errorf("startup output missing %s: %s", want, logs())
 		}
+	}
+}
+
+func TestMainExitsWithAnErrorCode(t *testing.T) {
+	for name, traceMode := range map[string]string{"bind failure": "minimal", "invalid settings": "unknown"} {
+		t.Run(name, func(t *testing.T) {
+			startupEnv(t, reservePort(t))
+			t.Setenv("OTEL_HTTP_TRACES_MODE", traceMode)
+			logs := captureStartup(t)
+			slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+			var codes []int
+			exitProcess = func(code int) { codes = append(codes, code) }
+			t.Cleanup(func() { exitProcess = os.Exit })
+
+			main()
+			if !slices.Equal(codes, []int{1}) {
+				t.Errorf("exit codes = %v, want one exit with 1", codes)
+			}
+			if !strings.Contains(logs(), `"msg":"service failed"`) {
+				t.Errorf("the failure is not logged: %s", logs())
+			}
+		})
 	}
 }
 
@@ -127,8 +152,8 @@ func TestRunSendsLogsToStdoutAndTheCollector(t *testing.T) {
 	t.Setenv("OTEL_LOGS_ENABLED", "true")
 	logs := captureStartup(t)
 
-	if err := run(); err != nil {
-		t.Fatalf("run: %v", err)
+	if err := run(); err == nil || !strings.Contains(err.Error(), "serve: ") {
+		t.Fatalf("run error = %v, want the bind failure", err)
 	}
 	if !strings.Contains(logs(), `"msg":"starting server"`) {
 		t.Errorf("logs are missing on stdout: %s", logs())
