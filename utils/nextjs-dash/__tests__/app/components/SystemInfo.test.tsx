@@ -39,6 +39,26 @@ describe('SystemInfo', () => {
     expect(screen.getByText('The browser did not provide this information.')).toBeInTheDocument();
     expect(screen.getByText('Node.js')).toBeInTheDocument();
   });
+
+  it('shows N/A for a fact that the server could not determine', () => {
+    window.__OBS_DASH_CONFIG__ = {
+      systemInfo: {
+        nodejs: 'v26',
+        npm: '',
+        nextjs: '16',
+        react: '19',
+        mui: '9',
+        typescript: '7',
+        platform: 'linux',
+        arch: 'x64',
+      },
+    };
+    render(<SystemInfo />);
+    const card = (label: string) => screen.getByText(label).closest('.MuiCard-root');
+    expect(card('npm')).toHaveTextContent('N/A');
+    expect(card('Node.js')).not.toHaveTextContent('N/A');
+  });
+
   it('renders the injected server npm version in the npm card', () => {
     window.__OBS_DASH_CONFIG__ = {
       systemInfo: {

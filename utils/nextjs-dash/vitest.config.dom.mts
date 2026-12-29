@@ -36,14 +36,17 @@ export default defineConfig({
       include: [
         'app/components/**/*.{ts,tsx}',
         'app/hooks/**/*.ts',
-        'app/theme.ts', // client-side theme logic
-        'app/Providers.tsx', // client-side context / theme wiring
+        // Theme, providers and error pages. A new file is measured without listing it here.
+        'app/*.{ts,tsx}',
       ],
       exclude: [
         ...sharedCoverageExclude,
         // Side-effect-only component (returns null). Testing would just
         // mock every dependency; no meaningful assertions possible.
         'app/components/BootLogger.tsx',
+        // Async Server Components. They only run inside Next.js.
+        'app/layout.tsx',
+        'app/page.tsx',
       ],
     },
   },

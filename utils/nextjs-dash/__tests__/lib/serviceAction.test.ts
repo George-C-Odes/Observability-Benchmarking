@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followServiceAction, type ServiceActionClient } from '@/lib/serviceAction';
+import {
+  cutsOffDashboard,
+  followServiceAction,
+  isActionSupported,
+  needsConfirmation,
+  type ServiceActionClient,
+} from '@/lib/serviceAction';
 
 const up = { name: 'grafana', status: 'up' } as const;
 const down = { name: 'grafana', status: 'down', error: 'connection refused' } as const;
@@ -105,5 +111,26 @@ describe('followServiceAction', () => {
     await rejected;
     expect(vi.getTimerCount()).toBe(0);
     expect(client.readJob).toHaveBeenCalledTimes(calls);
+  });
+});
+
+describe('service action rules', () => {
+  it.each([
+    // service, action, cuts off the dashboard, needs confirmation, supported
+    ['grafana', 'start', false, false, true],
+    ['grafana', 'stop', false, false, true],
+    ['grafana', 'delete', false, true, true],
+    ['grafana', 'recreate', false, false, true],
+    ['nextjs-dash', 'stop', true, true, true],
+    ['nextjs-dash', 'delete', true, true, true],
+    ['nextjs-dash', 'restart', false, false, true],
+    ['orchestrator', 'stop', true, true, true],
+    ['orchestrator', 'restart', false, false, true],
+    ['orchestrator', 'recreate', false, false, false],
+  ] as const)('%s %s', (service, action, cutsOff, confirm, supported) => {
+    const request = { service, action };
+    expect(cutsOffDashboard(request)).toBe(cutsOff);
+    expect(needsConfirmation(request)).toBe(confirm);
+    expect(isActionSupported(request)).toBe(supported);
   });
 });

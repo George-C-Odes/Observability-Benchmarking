@@ -1494,10 +1494,10 @@ coverage. The project's existing dual-environment split is preserved.
 All test files live under `__tests__/` (mirroring the source tree), keeping
 source directories free of test code.
 
-| Config File              | Environment | Tests                                                                             | Coverage Scope (source)                                                  | Report Directory |
-|--------------------------|-------------|-----------------------------------------------------------------------------------|--------------------------------------------------------------------------|------------------|
-| `vitest.config.node.mts` | `node`      | `__tests__/lib/**`, `__tests__/app/api/**`                                        | `lib/**`, `app/api/**`                                                   | `coverage/node/` |
-| `vitest.config.dom.mts`  | `jsdom`     | `__tests__/app/components/**`, `__tests__/app/hooks/**`, `__tests__/app/*.test.*` | `app/components/**`, `app/hooks/**`, `app/theme.ts`, `app/Providers.tsx` | `coverage/dom/`  |
+| Config File              | Environment | Tests                                                                             | Coverage Scope (source)                                                         | Report Directory |
+|--------------------------|-------------|-----------------------------------------------------------------------------------|---------------------------------------------------------------------------------|------------------|
+| `vitest.config.node.mts` | `node`      | `__tests__/lib/**`, `__tests__/app/api/**`                                        | `lib/**`, `app/api/**`, `proxy.ts`                                              | `coverage/node/` |
+| `vitest.config.dom.mts`  | `jsdom`     | `__tests__/app/components/**`, `__tests__/app/hooks/**`, `__tests__/app/*.test.*` | `app/components/**`, `app/hooks/**`, `app/*` except `layout.tsx` and `page.tsx` | `coverage/dom/`  |
 
 Each environment produces four report formats: **text** (console summary),
 **HTML** (browsable), **JSON** (machine-readable summary), and **LCOV**

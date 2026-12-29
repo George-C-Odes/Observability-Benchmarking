@@ -86,10 +86,11 @@ flags:
 
   # ── Next.js dashboard (uploaded by nextjs_dash_quality.yml) ──────────
   nextjs-dash-node:
-    paths: [utils/nextjs-dash/lib/, utils/nextjs-dash/app/api/, utils/nextjs-dash/scripts/sse-smoke.mjs]
+    paths: [utils/nextjs-dash/lib/, utils/nextjs-dash/app/api/, utils/nextjs-dash/proxy.ts, utils/nextjs-dash/scripts/sse-smoke.mjs]
     carryforward: true
   nextjs-dash-dom:
-    paths: [utils/nextjs-dash/app/components/, utils/nextjs-dash/app/hooks/, utils/nextjs-dash/app/theme.ts, utils/nextjs-dash/app/Providers.tsx]
+    # The DOM report has no API routes, so the whole directory is safe to list.
+    paths: [utils/nextjs-dash/app/]
     carryforward: true
 
   # ── Go services (uploaded by go_coverage.yml) ──────────────────────
