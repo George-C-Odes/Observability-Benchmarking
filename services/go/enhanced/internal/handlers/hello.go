@@ -87,10 +87,7 @@ func NewHelloHandler(opts HelloHandlerOpts) (*HelloHandler, error) {
 	)
 	if err == nil {
 		reg, err := opts.Meter.RegisterCallback(func(_ context.Context, o metric.Observer) error {
-			count := h.reqCount.Load()
-			if count > math.MaxInt64 {
-				count = math.MaxInt64
-			}
+			count := min(h.reqCount.Load(), math.MaxInt64)
 			o.ObserveInt64(reqObs, int64(count), metric.WithAttributeSet(h.reqCountAttrs)) //nolint:gosec // capped above
 			return nil
 		}, reqObs)
