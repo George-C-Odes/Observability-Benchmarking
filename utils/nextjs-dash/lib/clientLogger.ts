@@ -24,18 +24,19 @@ function shouldLog(level: LogLevel): boolean {
 
 function write(level: LogLevel, prefix: string, args: unknown[]) {
   if (!shouldLog(level)) return;
+  const payload = [prefix, ...args] as const;
   switch (level) {
     case 'error':
-      console.error(prefix, ...args);
+      console.error(...payload);
       break;
     case 'warn':
-      console.warn(prefix, ...args);
+      console.warn(...payload);
       break;
     case 'debug':
-      console.debug(prefix, ...args);
+      console.debug(...payload);
       break;
     default:
-      console.log(prefix, ...args);
+      console.log(...payload);
   }
 }
 
