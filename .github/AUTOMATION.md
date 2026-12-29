@@ -149,6 +149,13 @@ version PRs, including grouped CodeQL action pins. Dependabot's version PR limit
 zero for every configured ecosystem; its separate security-update channel remains
 available. Existing Renovate vulnerability alerts are also retained.
 
+Renovate looks up Maven packages in Google's Maven Central mirror, because Maven
+Central rate-limits the IPs shared by Mend-hosted Renovate. The mirror's timestamps
+trail Maven Central by some hours, so the release-age wait is slightly longer.
+Remove that rule from `renovate.json` once Mend's own proxy is live
+([announcement](https://github.com/renovatebot/renovate/discussions/48599)).
+CPython minor releases, like majors, wait for approval on the Dependency Dashboard.
+
 Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) and the
 Maven wrapper jar that Snyk Open Source installs into each native Java module download
 through one composite, `.github/actions/download-verified`. It accepts only HTTPS
