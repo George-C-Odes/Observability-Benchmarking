@@ -179,13 +179,9 @@ public class BenchmarkTargetsService {
    * @throws IOException if the backup cannot be created
    */
   private String createBackup(Path originalPath) throws IOException {
-    Path backupPath = TimestampedBackupFile.create(originalPath);
-    log.infof("Created backup: %s", backupPath.toAbsolutePath());
-    Path backupFileName = backupPath.getFileName();
-    if (backupFileName == null) {
-      throw new IOException("Backup file name could not be determined for: " + backupPath);
-    }
-    return backupFileName.toString();
+    String backupFilename = TimestampedBackupFile.create(originalPath);
+    log.infof("Created backup: %s", originalPath.resolveSibling(backupFilename).toAbsolutePath());
+    return backupFilename;
   }
 
   /**

@@ -21,14 +21,16 @@ public final class TimestampedBackupFile {
    * Creates a timestamped sibling backup for the given file.
    *
    * @param originalPath the file to back up
-   * @return the path to the created backup copy
+   * @return the file name of the created backup copy
    * @throws IOException if the backup cannot be created
    */
-  public static Path create(Path originalPath) throws IOException {
+  public static String create(Path originalPath) throws IOException {
     String timestamp = LocalDateTime.now().format(BACKUP_TIMESTAMP_FORMAT);
-    Path backupPath =
-        originalPath.resolveSibling(originalPath.getFileName() + ".backup." + timestamp);
-    Files.copy(originalPath, backupPath, StandardCopyOption.REPLACE_EXISTING);
-    return backupPath;
+    String backupFilename = originalPath.getFileName() + ".backup." + timestamp;
+    Files.copy(
+        originalPath,
+        originalPath.resolveSibling(backupFilename),
+        StandardCopyOption.REPLACE_EXISTING);
+    return backupFilename;
   }
 }
