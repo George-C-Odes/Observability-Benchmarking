@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
 import { inventory } from '../coverage/sonar-coverage.mjs';
+import { sharedCoverageExclude } from '../../utils/nextjs-dash/vitest.config.shared.mts';
 
 // Every coverage tool has its own exclusion list. sonar.coverage.exclusions is the reference.
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -44,8 +45,13 @@ test('Vitest excludes the same dashboard files', () => {
   const settings = ['next.config.ts', 'vitest.config*.mts'];
   const vitest = ['node', 'dom'].flatMap((environment) => {
     const [, list] = /\n {6}exclude: \[\n(.*?)\n {6}]/s.exec(read(`${dashboard}vitest.config.${environment}.mts`));
-    return captures(list, /^ +'([^']+)',/gm);
+    const [shared, ...entries] = list.split('\n').map((line) => line.trim()).filter((line) => !line.startsWith('//'));
+    assert.equal(shared, '...sharedCoverageExclude,', environment);
+    // An entry in another form, such as a second shared list, must not go unnoticed.
+    return entries.map((entry) => /^'([^']+)',$/.exec(entry)?.[1] ?? assert.fail(`Unexpected ${environment} exclusion: ${entry}`));
   });
+  // Both configurations add these. They may only match tests and dependencies.
+  assert.deepEqual(sharedCoverageExclude, ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', '**/node_modules/**']);
   assert.deepEqual(sorted([...vitest, ...settings]), sorted(excludedBelow(dashboard).map((file) => file.slice(dashboard.length))));
 });
 
@@ -82,4 +88,9 @@ test('the ci-tooling flag covers every measured tooling source', () => {
   assert.ok(measured.length > 1);
   const { paths } = codecov.flags['ci-tooling'];
   assert.deepEqual(measured.filter((source) => !paths.some((path) => (path.endsWith('/') ? source.startsWith(path) : source === path))), []);
+});
+
+test('the Python tooling run omits only tests', () => {
+  const [, omitted] = /^omit =\n((?: .*\n)+)/m.exec(read('.github/ci-tooling.coveragerc'));
+  assert.deepEqual(omitted.trim().split(/\s+/), ['${GITHUB_WORKSPACE?}/scripts/**/test_*.py']);
 });
