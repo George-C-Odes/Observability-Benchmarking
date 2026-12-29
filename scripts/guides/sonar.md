@@ -13,8 +13,9 @@ fixed `.sonar/inputs` tree, recording `GITHUB_SHA` for each module. Go and LCOV 
 before writing `.sonar/analysis.properties`. It merges the authored `sonar-project.properties` with
 the shared `.sonarcloud.properties` scope, encoding and synchronized Python version. Java test classification
 is added explicitly for the CLI scanner. Production source remains in scope for static analysis.
-Keep `sonar.coverage.exclusions` in `sonar-project.properties` aligned with the shared paths in
-`codecov.yml`. These paths cover duplicate shims, thin framework and tool launchers, static files,
+Keep `sonar.coverage.exclusions` in `sonar-project.properties` aligned with `codecov.yml` and the
+JaCoCo, Vitest, Django and Node settings; `scripts/ci/coverage-exclusions.test.mjs` compares them.
+These paths cover duplicate shims, thin framework and tool launchers, static files,
 the PowerShell package bootstrap, the docs navigation script that depends on browser layout, and the
 checker exercised from isolated temporary copies. Tests of the isolated checker still run in CI.
 They also cover the native-only Helidon MP entrypoint, the dashboard's Next.js page entry, boot

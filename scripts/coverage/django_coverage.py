@@ -28,7 +28,7 @@ def run_runtime(name, modules, common_only=False):
             "run",
             "--branch",
             f"--source={directory},{ROOT / COMMON}",
-            "--omit=*/tests/*",
+            "--omit=*/tests/*,*/obbench_django_common/application/port/cache_port.py",
             str(directory / "manage.py"),
             "test",
             "obbench_django_common.tests",

@@ -197,7 +197,7 @@ $env:COVERAGE_FILE = 'services/python/django/gunicorn/WSGI/.coverage'
 
 python -m coverage run --branch `
     --source="services/python/django/gunicorn/WSGI,services/python/django/gunicorn/common/src/obbench_django_common" `
-    --omit="*/tests/*" `
+    --omit="*/tests/*,*/obbench_django_common/application/port/cache_port.py" `
     services/python/django/gunicorn/WSGI/manage.py test obbench_django_common.tests --verbosity=2
 
 python -m coverage report -m
@@ -224,7 +224,7 @@ $env:COVERAGE_FILE = 'services/python/django/gunicorn/ASGI/.coverage'
 
 python -m coverage run --branch `
     --source="services/python/django/gunicorn/ASGI,services/python/django/gunicorn/common/src/obbench_django_common" `
-    --omit="*/tests/*" `
+    --omit="*/tests/*,*/obbench_django_common/application/port/cache_port.py" `
     services/python/django/gunicorn/ASGI/manage.py test obbench_django_common.tests --verbosity=2
 
 python -m coverage report -m

@@ -112,6 +112,7 @@ flags:
   # ── CI tooling (uploaded by sonar.yml) ────────────────────────────────
   ci-tooling:
     paths:
+      - .github/requirements/bump_pins.py
       - scripts/
       - integration-tests/results.py
       - services/python/django/gunicorn/sync_build_locks.py
@@ -150,6 +151,7 @@ component_management:
 # ── Ignored paths ─────────────────────────────────────────────────────
 ignore:
   # Shared with sonar.coverage.exclusions in sonar-project.properties.
+  # scripts/ci/coverage-exclusions.test.mjs compares the lists.
   # Generated landing page. Its authored template remains in scope.
   - "docs/index.html"
   # Docs navigation and scroll regions use browser layout to detect overflow.

@@ -69,7 +69,7 @@ jobs:
           python -m coverage run \
             --branch \
             --source="${{ matrix.module_dir }},${COMMON_SOURCE_DIR}" \
-            --omit="*/tests/*" \
+            --omit="*/tests/*,*/obbench_django_common/application/port/cache_port.py" \
             ${{ matrix.module_dir }}/manage.py test obbench_django_common.tests --verbosity=2
 
       - name: Generate coverage reports
