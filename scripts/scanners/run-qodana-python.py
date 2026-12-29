@@ -336,17 +336,20 @@ def run_scan(workspace: Path, results: Path, image: str) -> int:
             return scan_status or copy_status or cleanup_status or provenance_status
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--results-dir", required=True, type=Path)
-    arguments = parser.parse_args()
+    arguments = parser.parse_args(argv)
     config = django_source(arguments.workspace) / "qodana.yaml"
     image_line = next(
         line
         for line in config.read_text(encoding="utf-8").splitlines()
         if line.startswith("linter:")
     )
-    raise SystemExit(
-        run_scan(arguments.workspace, arguments.results_dir, image_line.split(":", 1)[1].strip())
-    )
+    image = image_line.split(":", 1)[1].strip()
+    return run_scan(arguments.workspace, arguments.results_dir, image)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,9 +1,6 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import io.quarkus.runtime.util.HashUtil;
 
 /**
  * Identifies the content of a workspace file, so that an update can tell whether the file changed
@@ -21,13 +18,7 @@ final class FileVersion {
    * @return a value that is equal only for equal content
    */
   static String of(String content) {
-    try {
-      byte[] hash =
-          MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(hash);
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("Every Java platform provides SHA-256", e);
-    }
+    return HashUtil.sha256(content);
   }
 
   /**

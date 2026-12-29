@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -37,10 +38,22 @@ const (
 	gracefulShutdownTime = 10 * time.Second
 )
 
+// exitProcess is replaced in tests.
+var exitProcess = os.Exit
+
 func main() {
+	if err := run(); err != nil {
+		slog.Error("service failed", slog.Any("err", err))
+		exitProcess(1)
+	}
+}
+
+// run serves requests until a signal arrives. It returns an error when the service cannot be set up
+// or the server fails.
+func run() error {
 	cfg, err := config.LoadFromEnv()
 	if err != nil {
-		panic(err)
+		return fmt.Errorf("load configuration: %w", err)
 	}
 
 	bootstrapLogger := logging.NewJSONLogger(boot.ParseLogLevel(cfg.LogLevel)).With(slog.String("service", serviceName))
@@ -54,8 +67,7 @@ func main() {
 	var tel *appotel.Telemetry
 	tel, err = appotel.Setup(ctx, cfg, bootstrapLogger)
 	if err != nil {
-		bootstrapLogger.Error("telemetry setup failed", slog.Any("err", err))
-		os.Exit(1)
+		return fmt.Errorf("set up telemetry: %w", err)
 	}
 
 	logger := bootstrapLogger
@@ -74,8 +86,7 @@ func main() {
 
 	c, err := cache.New(cfg.CacheSize, cfg.CacheImpl)
 	if err != nil {
-		logger.Error("cache init failed", slog.Any("err", err))
-		os.Exit(1)
+		return fmt.Errorf("create cache: %w", err)
 	}
 
 	// Handler uses:
@@ -89,8 +100,7 @@ func main() {
 		SpansEnabled: &cfg.HandlerSpansEnabled,
 	})
 	if err != nil {
-		logger.Error("handler init failed", slog.Any("err", err))
-		os.Exit(1)
+		return fmt.Errorf("create handler: %w", err)
 	}
 
 	// ---------- Fiber: tuned for max throughput on 2 vCPUs ----------
@@ -107,8 +117,7 @@ func main() {
 
 	// ---- HTTP instrumentation ----
 	if err := setupHTTPInstrumentation(app, cfg, logger); err != nil {
-		logger.Error(err.Error(), slog.String("mode", cfg.HTTPTracesMode))
-		os.Exit(1)
+		return fmt.Errorf("set up HTTP instrumentation (mode %q): %w", cfg.HTTPTracesMode, err)
 	}
 
 	// Lightweight liveness/readiness endpoints
@@ -131,12 +140,15 @@ func main() {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
+	var serveErr error
 	select {
 	case sig := <-sigCh:
 		logger.Info("shutdown signal received", slog.String("signal", sig.String()))
 	case err := <-serverErr:
 		if err != nil && !errors.Is(err, net.ErrClosed) && !strings.Contains(err.Error(), "Server is not running") {
+			// Logged before the telemetry shutdown, so that it also reaches the collector.
 			logger.Error("server error", slog.Any("err", err))
+			serveErr = fmt.Errorf("serve: %w", err)
 		}
 	}
 
@@ -146,6 +158,7 @@ func main() {
 	_ = app.ShutdownWithContext(shutdownCtx)
 	_ = tel.Shutdown(shutdownCtx)
 	_ = c.Close()
+	return serveErr
 }
 
 func setupHTTPInstrumentation(app *fiber.App, cfg config.Config, logger *slog.Logger) error {

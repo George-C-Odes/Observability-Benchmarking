@@ -17,37 +17,25 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func TestParseEndpoint(t *testing.T) {
-	if _, _, err := parseEndpoint("   "); err == nil {
-		t.Fatal("expected error for empty endpoint")
-	}
-
-	isURL, endpoint, err := parseEndpoint("collector:4317")
-	if err != nil || isURL || endpoint != "collector:4317" {
-		t.Fatalf("unexpected host:port parse result: isURL=%v endpoint=%q err=%v", isURL, endpoint, err)
-	}
-
-	isURL, endpoint, err = parseEndpoint("https://collector.example:4317")
-	if err != nil || !isURL || endpoint != "https://collector.example:4317" {
-		t.Fatalf("unexpected URL parse result: isURL=%v endpoint=%q err=%v", isURL, endpoint, err)
-	}
-
-	if _, _, err = parseEndpoint("http://"); err == nil {
-		t.Fatal("expected error for invalid URL endpoint")
-	}
-}
-
 func TestGrpcTarget(t *testing.T) {
-	if target, err := grpcTarget(false, "collector:4317"); err != nil || target != "collector:4317" {
-		t.Fatalf("unexpected direct grpc target: %q err=%v", target, err)
-	}
-
-	if target, err := grpcTarget(true, "https://collector.example:4317"); err != nil || target != "collector.example:4317" {
-		t.Fatalf("unexpected URL grpc target: %q err=%v", target, err)
-	}
-
-	if _, err := grpcTarget(true, "http://"); err == nil {
-		t.Fatal("expected error for missing host")
+	for _, tc := range []struct{ endpoint, want, wantErr string }{
+		{endpoint: "collector:4317", want: "collector:4317"},
+		{endpoint: " collector:4317 ", want: "collector:4317"},
+		{endpoint: "https://collector.example:4317", want: "collector.example:4317"},
+		{endpoint: "   ", wantErr: "empty OTLP endpoint"},
+		{endpoint: "http://", wantErr: "missing host"},
+		{endpoint: "http://%zz:4317/", wantErr: "invalid OTLP endpoint URL"},
+	} {
+		target, err := grpcTarget(tc.endpoint)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("grpcTarget(%q) error = %v, want %q", tc.endpoint, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || target != tc.want {
+			t.Errorf("grpcTarget(%q) = %q, %v; want %q", tc.endpoint, target, err, tc.want)
+		}
 	}
 }
 
@@ -137,9 +125,23 @@ func TestSetupDisabledAndInvalid(t *testing.T) {
 		t.Fatalf("disabled shutdown: %v", err)
 	}
 
-	_, err = Setup(context.Background(), config.Config{OtelEndpoint: "http://"}, logger)
-	if err == nil {
-		t.Fatal("expected invalid endpoint error")
+	for endpoint, want := range map[string]string{
+		"http://":           "missing host",
+		"collector%zz:4317": "create OTLP connection",
+	} {
+		_, err = Setup(context.Background(), config.Config{OtelEndpoint: endpoint}, logger)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Setup with endpoint %q: error = %v, want %q", endpoint, err, want)
+		}
+	}
+}
+
+func TestSetupRejectsMalformedResourceAttributes(t *testing.T) {
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment")
+	logger := slog.New(slog.DiscardHandler)
+	if _, err := Setup(context.Background(), config.Config{}, logger); err == nil ||
+		!strings.Contains(err.Error(), "create resource") {
+		t.Fatalf("Setup error = %v, want a resource error", err)
 	}
 }
 

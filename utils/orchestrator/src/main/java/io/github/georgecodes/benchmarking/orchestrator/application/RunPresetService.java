@@ -10,10 +10,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.parsers.ParserConfigurationException;
 import lombok.extern.jbosslog.JBossLog;
+import org.apache.commons.lang3.StringUtils;
 import org.xml.sax.SAXException;
 
 /** Discovers preset commands from IntelliJ {@code .run} XML files. */
@@ -70,10 +72,11 @@ public class RunPresetService {
 
             try {
               IntelliJRunXmlParser.ParsedRunConfig cfg = IntelliJRunXmlParser.parse(p);
-              String title = normalizeTitle(category, cfg.name() != null ? cfg.name() : m.group(2));
+              String title =
+                  normalizeTitle(category, StringUtils.defaultIfBlank(cfg.name(), m.group(2)));
               String cmd = IntelliJRunXmlParser.toDockerCommand(cfg, workspace);
 
-              if (cmd == null || cmd.isBlank()) {
+              if (StringUtils.isBlank(cmd)) {
                 log.warnf(
                     "Skipping %s: unsupported/empty command (type=%s deploymentType=%s)",
                     fn, cfg.configType(), cfg.deploymentType());
@@ -105,8 +108,7 @@ public class RunPresetService {
    * @return the file-name component, or an empty string
    */
   private static String fileName(Path path) {
-    Path fileName = path.getFileName();
-    return fileName == null ? "" : fileName.toString();
+    return Objects.toString(path.getFileName(), "");
   }
 
   /**
@@ -117,9 +119,6 @@ public class RunPresetService {
    * @return the normalized title for display
    */
   private static String normalizeTitle(String category, String raw) {
-    if (raw == null) {
-      return "";
-    }
     String prefix = "[" + category + "]";
     String t = raw.trim();
     if (t.startsWith(prefix)) {

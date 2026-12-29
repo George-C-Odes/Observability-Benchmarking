@@ -5,9 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -46,9 +50,18 @@ class ApplicationServicesTest {
         assertThrows(EnvFileService.EnvFileException.class, service::readEnvFile);
     assertEquals(ServiceException.Type.NOT_FOUND, missingEx.getType());
 
-    EnvFileService.EnvFileException emptyEx =
-        assertThrows(EnvFileService.EnvFileException.class, () -> service.updateEnvFile("", null));
-    assertEquals(ServiceException.Type.VALIDATION_ERROR, emptyEx.getType());
+    EnvFileService.EnvFileException missingUpdateEx =
+        assertThrows(
+            EnvFileService.EnvFileException.class, () -> service.updateEnvFile("NEW=1\n", null));
+    assertEquals(ServiceException.Type.NOT_FOUND, missingUpdateEx.getType());
+    assertFalse(Files.exists(missing), "an update must not create the file");
+
+    for (String empty : new String[] {null, ""}) {
+      EnvFileService.EnvFileException emptyEx =
+          assertThrows(
+              EnvFileService.EnvFileException.class, () -> service.updateEnvFile(empty, null));
+      assertEquals(ServiceException.Type.VALIDATION_ERROR, emptyEx.getType());
+    }
 
     Path directory = tempDir.resolve("env-dir");
     Files.createDirectory(directory);
@@ -58,6 +71,12 @@ class ApplicationServicesTest {
     EnvFileService.EnvFileException ioEx =
         assertThrows(EnvFileService.EnvFileException.class, unreadableService::readEnvFile);
     assertEquals(ServiceException.Type.IO_ERROR, ioEx.getType());
+
+    EnvFileService.EnvFileException updateIoEx =
+        assertThrows(
+            EnvFileService.EnvFileException.class,
+            () -> unreadableService.updateEnvFile("NEW=1\n", null));
+    assertEquals(ServiceException.Type.IO_ERROR, updateIoEx.getType());
   }
 
   @Test
@@ -143,6 +162,23 @@ class ApplicationServicesTest {
     BenchmarkTargetsService.BenchmarkTargetsException missingEx =
         assertThrows(BenchmarkTargetsService.BenchmarkTargetsException.class, service::readTargets);
     assertEquals(ServiceException.Type.NOT_FOUND, missingEx.getType());
+    assertEquals(
+        ServiceException.Type.NOT_FOUND,
+        assertThrows(
+                BenchmarkTargetsService.BenchmarkTargetsException.class,
+                () -> service.updateTargets(List.of("http://one.example"), null))
+            .getType());
+    assertFalse(Files.exists(missing), "an update must not create the file");
+
+    // The last one has no scheme at all.
+    for (String url : new String[] {null, "one.example/path"}) {
+      assertEquals(
+          ServiceException.Type.VALIDATION_ERROR,
+          assertThrows(
+                  BenchmarkTargetsService.BenchmarkTargetsException.class,
+                  () -> service.updateTargets(Collections.singletonList(url), null))
+              .getType());
+    }
 
     assertEquals(
         ServiceException.Type.VALIDATION_ERROR,
@@ -180,6 +216,19 @@ class ApplicationServicesTest {
             BenchmarkTargetsService.BenchmarkTargetsException.class,
             unreadableService::readTargets);
     assertEquals(ServiceException.Type.IO_ERROR, ioEx.getType());
+    assertEquals(
+        ServiceException.Type.IO_ERROR,
+        assertThrows(
+                BenchmarkTargetsService.BenchmarkTargetsException.class,
+                () -> unreadableService.updateTargets(List.of("http://one.example"), null))
+            .getType());
+  }
+
+  @Test
+  void fileVersionIsTheSha256OfTheUtf8Content() {
+    // Clients keep a version across orchestrator restarts, so the format must stay the same.
+    assertEquals(
+        "4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c", FileVersion.of("é"));
   }
 
   @Test
@@ -244,6 +293,42 @@ class ApplicationServicesTest {
     assertEquals(
         "docker compose --project-directory " + workspace + "/compose up -d",
         presets.get(1).command());
+  }
+
+  @Test
+  void runPresetServiceTitlesUnnamedConfigurationsAfterTheirFile() throws Exception {
+    Path runDir = Files.createDirectories(tempDir.resolve("unnamed/.run"));
+    Files.writeString(
+        runDir.resolve("[multi-cont] From File.run.xml"),
+        """
+        <component name="ProjectRunConfigurationManager">
+          <configuration default="false" type="ShConfigurationType">
+            <option name="SCRIPT_TEXT" value="docker ps"/>
+          </configuration>
+        </component>
+        """);
+
+    List<RunPreset> presets =
+        new RunPresetService(TestProjectPaths.onHost(runDir.getParent().toString())).listPresets();
+
+    assertEquals(List.of("From File"), presets.stream().map(RunPreset::title).toList());
+  }
+
+  @Test
+  void runPresetServiceReturnsEmptyWhenRunDirectoryIsUnreadable() throws Exception {
+    Path runDir = Files.createDirectories(tempDir.resolve("unreadable/.run"));
+    assumeTrue(
+        runDir.getFileSystem().supportedFileAttributeViews().contains("posix"),
+        "needs POSIX permissions");
+    Files.setPosixFilePermissions(runDir, PosixFilePermissions.fromString("---------"));
+    try {
+      assumeFalse(Files.isReadable(runDir), "root can read every directory");
+      RunPresetService service =
+          new RunPresetService(TestProjectPaths.onHost(runDir.getParent().toString()));
+      assertEquals(List.of(), service.listPresets());
+    } finally {
+      Files.setPosixFilePermissions(runDir, PosixFilePermissions.fromString("rwx------"));
+    }
   }
 
   @Test

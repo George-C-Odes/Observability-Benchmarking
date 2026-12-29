@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { applyEnvVariables, parseEnvContent } from '@/lib/envFile';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyEnvVariables, ENV_FILE, parseEnvContent } from '@/lib/envFile';
 
 const FILE = [
   '# FYI: read-only',
@@ -43,5 +43,35 @@ describe('applyEnvVariables', () => {
     const variables = parseEnvContent('A: 1\nA: 2');
     variables[1].value = '3';
     expect(applyEnvVariables('A: 1\nA: 2', variables)).toBe('A: 1\nA: 3');
+  });
+});
+
+describe('ENV_FILE', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (body: unknown) => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(body));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  };
+
+  it('reads the content with its version', async () => {
+    answer({ content: FILE, version: 'v1' });
+    await expect(ENV_FILE.read()).resolves.toEqual({ data: FILE, version: 'v1' });
+  });
+
+  it.each([{}, { content: null }, { content: 5 }])('reads %j as an empty file', async (body) => {
+    answer(body);
+    await expect(ENV_FILE.read()).resolves.toMatchObject({ data: '' });
+  });
+
+  it('sends the version it was loaded with, so that the server can detect a conflict', async () => {
+    const fetch = answer({ version: 'v2' });
+    await expect(ENV_FILE.write({ data: 'A: 1', version: 'v1' })).resolves.toEqual({
+      version: 'v2',
+    });
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('/api/env');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ content: 'A: 1', version: 'v1' });
   });
 });
