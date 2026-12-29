@@ -22,7 +22,6 @@ beforeEach(async () => {
       submitted.push((JSON.parse(String(init?.body)) as { command: string }).command);
       return submitAnswer.promise;
     }
-    if (url === '/api/env') return Response.json({ content: '', hostRepoSet: true });
     if (url !== '/api/scripts') return Response.json({});
     return Response.json({
       scripts: ['A', 'B'].map((name) => ({

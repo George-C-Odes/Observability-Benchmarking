@@ -174,7 +174,7 @@ describe('orchestratorClient HTTP helpers', () => {
         ),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ content: 'HOST_REPO: /repo', hostRepoSet: true }), {
+        new Response(JSON.stringify({ content: 'TIMEZONE: UTC' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -199,11 +199,8 @@ describe('orchestratorClient HTTP helpers', () => {
       );
 
     await expect(getCommandPresets()).resolves.toHaveLength(1);
-    await expect(getEnvFile()).resolves.toEqual({
-      content: 'HOST_REPO: /repo',
-      hostRepoSet: true,
-    });
-    await expect(updateEnvFile('HOST_REPO: /changed', 'v1')).resolves.toEqual({ version: 'v2' });
+    await expect(getEnvFile()).resolves.toEqual({ content: 'TIMEZONE: UTC' });
+    await expect(updateEnvFile('EXPORT_DIR: /changed', 'v1')).resolves.toEqual({ version: 'v2' });
     await expect(getBenchmarkTargets()).resolves.toEqual({
       urls: ['http://go:8080/hello/virtual'],
     });

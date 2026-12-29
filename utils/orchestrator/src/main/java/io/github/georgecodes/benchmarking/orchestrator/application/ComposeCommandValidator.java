@@ -303,9 +303,6 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
     if (!isPathLikeComposeOption(option) || WorkspacePathValidator.isWindowsAbsolutePath(value)) {
       return;
     }
-    if (paths.hostCompose().isPresent() && isHostComposePathOption(option)) {
-      return;
-    }
     pathValidator.ensureUnderWorkspace(value);
   }
 
@@ -320,18 +317,6 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
         || FILE_OPTION.equals(option)
         || SHORT_FILE_OPTION.equals(option)
         || ENV_FILE_OPTION.equals(option);
-  }
-
-  /**
-   * Checks whether a Compose path option may refer to a host path in host-compose mode.
-   *
-   * @param option the Compose option name
-   * @return {@code true} when host-compose mode allows the option to be a host path
-   */
-  private static boolean isHostComposePathOption(String option) {
-    return PROJECT_DIRECTORY_OPTION.equals(option)
-        || FILE_OPTION.equals(option)
-        || SHORT_FILE_OPTION.equals(option);
   }
 
   /** Parsed Compose option metadata. */

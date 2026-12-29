@@ -34,10 +34,7 @@ function answer(url: string, method: string): Response {
     return Response.json({ scripts: [script] });
   }
   if (url === '/api/env' && method === 'GET') {
-    return Response.json({
-      content: 'HOST_REPO: /x',
-      hostRepoSet: true,
-    });
+    return Response.json({ content: 'TIMEZONE: UTC' });
   }
   if (url === '/api/benchmark-targets' && method === 'GET') {
     // Neither all nor none, so that both of those filters leave something to save.

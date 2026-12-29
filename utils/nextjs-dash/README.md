@@ -106,14 +106,6 @@ Then open:
   - `ORCH_URL` (server-to-server URL)
   - `ORCH_API_KEY`
 
-### Script Runner says that the orchestrator is older than the dashboard
-
-The two images belong together. Rebuild and start both, from the repository root:
-
-```bash
-docker compose --project-directory compose up nextjs-dash orchestrator --build -d
-```
-
 ### SSE streams stop early
 
 Some environments terminate long-lived HTTP connections.
@@ -123,7 +115,6 @@ Some environments terminate long-lived HTTP connections.
 
 ### Env editing appears to “do nothing”
 
-- Verify `HOST_REPO` is correctly set in `compose/.env`.
 - Ensure Docker Desktop has access to the repo directory (Windows/macOS file sharing).
 
 ## Architecture (high-level)

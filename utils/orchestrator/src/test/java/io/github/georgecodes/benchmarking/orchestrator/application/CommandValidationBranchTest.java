@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class CommandValidationBranchTest {
 
@@ -19,7 +21,7 @@ class CommandValidationBranchTest {
 
   @Test
   void builderValidatorCoversAllowedAliasesAndRejectionBranches() {
-    CommandPolicy policy = commandPolicy(pathsConfig(tempDir, null));
+    CommandPolicy policy = commandPolicy(TestProjectPaths.onHost(tempDir.toString()));
 
     assertEquals(
         List.of("docker", "builder", "prune", "-a", "-f"),
@@ -48,7 +50,7 @@ class CommandValidationBranchTest {
     Path envFile = compose.resolve(".env");
     Files.writeString(composeFile, "services: {}\n");
     Files.writeString(envFile, "A=1\n");
-    CommandPolicy policy = commandPolicy(pathsConfig(workspace, null));
+    CommandPolicy policy = commandPolicy(TestProjectPaths.onHost(workspace.toString()));
 
     CommandPolicy.ValidatedCommand explicitPaths =
         policy.validate(
@@ -89,25 +91,17 @@ class CommandValidationBranchTest {
         () -> policy.validate("docker compose --env-file ../outside.env version"));
   }
 
-  @Test
-  void composeValidatorAllowsConfiguredHostComposePathsButStillProtectsEnvFiles() {
-    Path workspace = tempDir.resolve("workspace");
-    CommandPolicy policy = commandPolicy(pathsConfig(workspace, "/host/compose"));
-
-    CommandPolicy.ValidatedCommand longFile =
-        policy.validate(
-            "docker compose --project-directory /host/compose --file /host/compose/docker-compose.yml version");
-    assertContainsSubsequence(longFile.argv(), List.of("--project-directory", "/host/compose"));
-    assertContainsSubsequence(
-        longFile.argv(), List.of("--file", "/host/compose/docker-compose.yml"));
-
-    CommandPolicy.ValidatedCommand shortFile =
-        policy.validate("docker compose -f /host/compose/other.yml version");
-    assertContainsSubsequence(shortFile.argv(), List.of("-f", "/host/compose/other.yml"));
+  @ParameterizedTest
+  @ValueSource(strings = {"--project-directory", "--file", "-f", "--env-file"})
+  void composeValidatorRejectsPathsOutsideTheWorkspaceAlsoInContainers(String option) {
+    CommandPolicy policy =
+        commandPolicy(
+            new TestProjectPaths(
+                tempDir.resolve("workspace").toString(), Optional.of("orchestrator")));
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> policy.validate("docker compose --env-file /host/compose/.env version"));
+        () -> policy.validate("docker compose " + option + " /host/compose version"));
   }
 
   @Test
@@ -116,7 +110,7 @@ class CommandValidationBranchTest {
     Files.createDirectories(workspace.resolve("service"));
     Path dockerfile = workspace.resolve("service/Dockerfile");
     Files.writeString(dockerfile, "FROM scratch\n");
-    CommandPolicy policy = commandPolicy(pathsConfig(workspace, null));
+    CommandPolicy policy = commandPolicy(TestProjectPaths.onHost(workspace.toString()));
 
     assertEquals(List.of("docker", "buildx", "ls"), policy.validate("docker buildx ls").argv());
     assertEquals(
@@ -143,7 +137,7 @@ class CommandValidationBranchTest {
 
   @Test
   void commandPolicyCoversCommonSafetyRejectionBranches() {
-    CommandPolicy policy = commandPolicy(pathsConfig(tempDir, null));
+    CommandPolicy policy = commandPolicy(TestProjectPaths.onHost(tempDir.toString()));
 
     assertEquals(List.of("docker", "version"), policy.validate("docker version").argv());
     assertThrows(IllegalArgumentException.class, () -> policy.validate(""));
@@ -168,43 +162,6 @@ class CommandValidationBranchTest {
     assertFalse(WorkspacePathValidator.isWindowsAbsolutePath("C|/workspace"));
     assertFalse(WorkspacePathValidator.isWindowsAbsolutePath("C:relative"));
     assertFalse(WorkspacePathValidator.isWindowsAbsolutePath("/unix/path"));
-  }
-
-  private static ProjectPathsConfig pathsConfig(Path workspaceRoot, String hostCompose) {
-    ProjectPathsConfig.Workspace workspace =
-        new ProjectPathsConfig.Workspace() {
-          @Override
-          public String root() {
-            return workspaceRoot.toString();
-          }
-
-          @Override
-          public String compose() {
-            return workspaceRoot.resolve("compose").toString();
-          }
-
-          @Override
-          public String env() {
-            return workspaceRoot.resolve("compose/.env").toString();
-          }
-
-          @Override
-          public String benchmarkTargets() {
-            return workspaceRoot.resolve("config/benchmark-targets.txt").toString();
-          }
-        };
-
-    return new ProjectPathsConfig() {
-      @Override
-      public Optional<String> hostCompose() {
-        return Optional.ofNullable(hostCompose);
-      }
-
-      @Override
-      public Workspace workspace() {
-        return workspace;
-      }
-    };
   }
 
   private static CommandPolicy commandPolicy(ProjectPathsConfig paths) {

@@ -16,8 +16,6 @@ import lombok.extern.jbosslog.JBossLog;
 @JBossLog
 @ApplicationScoped
 public class EnvFileService {
-  private static final String HOST_REPO_PREFIX = "HOST_REPO:";
-
   /** Strongly-typed project-path configuration. */
   private final ProjectPathsConfig paths;
 
@@ -50,11 +48,7 @@ public class EnvFileService {
       String content = Files.readString(path);
       log.infof("Successfully read environment file from: %s", path.toAbsolutePath());
 
-      return new EnvFileContent(
-          content,
-          path.toAbsolutePath().toString(),
-          FileVersion.of(content),
-          isHostRepoSet(content));
+      return new EnvFileContent(content, path.toAbsolutePath().toString(), FileVersion.of(content));
     } catch (IOException e) {
       log.errorf(e, "Failed to read environment file: %s", envFilePath);
       throw new EnvFileException(
@@ -120,16 +114,6 @@ public class EnvFileService {
     }
   }
 
-  /** Says whether the file sets HOST_REPO, which the scripts need, to something. */
-  private static boolean isHostRepoSet(String content) {
-    return content
-        .lines()
-        .map(String::strip)
-        .anyMatch(line ->
-            line.startsWith(HOST_REPO_PREFIX)
-                && !line.substring(HOST_REPO_PREFIX.length()).isBlank());
-  }
-
   /**
    * Creates a timestamped backup of the given file.
    *
@@ -153,13 +137,9 @@ public class EnvFileService {
    * @param content the file content
    * @param absolutePath the absolute path to the file
    * @param version identifies this content; send it back with an update
-   * @param hostRepoSet whether HOST_REPO has a value, without which no script can run
    */
   public record EnvFileContent(
-      String content,
-      @JsonProperty("path") String absolutePath,
-      String version,
-      boolean hostRepoSet) {}
+      String content, @JsonProperty("path") String absolutePath, String version) {}
 
   /**
    * Immutable record representing the result of an environment file update.

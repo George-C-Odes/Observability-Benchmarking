@@ -12,6 +12,7 @@ import io.github.georgecodes.benchmarking.orchestrator.api.RunRequest;
 import io.github.georgecodes.benchmarking.orchestrator.application.BenchmarkTargetsService;
 import io.github.georgecodes.benchmarking.orchestrator.application.BuilderCommandValidator;
 import io.github.georgecodes.benchmarking.orchestrator.application.BuildxCommandValidator;
+import io.github.georgecodes.benchmarking.orchestrator.application.CommandEnvironment;
 import io.github.georgecodes.benchmarking.orchestrator.application.CommandGroupValidator;
 import io.github.georgecodes.benchmarking.orchestrator.application.CommandGroupValidatorRegistry;
 import io.github.georgecodes.benchmarking.orchestrator.application.CommandPolicy;
@@ -23,6 +24,7 @@ import io.github.georgecodes.benchmarking.orchestrator.application.RunPreset;
 import io.github.georgecodes.benchmarking.orchestrator.application.RunPresetService;
 import io.github.georgecodes.benchmarking.orchestrator.application.ServiceHealthConfig;
 import io.github.georgecodes.benchmarking.orchestrator.application.ServiceHealthService;
+import io.github.georgecodes.benchmarking.orchestrator.application.TestProjectPaths;
 import io.github.georgecodes.benchmarking.orchestrator.application.health.HealthProbeClient;
 import io.github.georgecodes.benchmarking.orchestrator.application.health.ServiceHealth;
 import io.github.georgecodes.benchmarking.orchestrator.application.job.CommandRunner;
@@ -38,7 +40,6 @@ import jakarta.ws.rs.sse.OutboundSseEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -62,7 +63,7 @@ class ResourceUnitTest {
   @Test
   void envResourceDelegatesAndValidatesRequest() {
     EnvFileService.EnvFileContent content =
-        new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env", "v1", false);
+        new EnvFileService.EnvFileContent("A=1\n", "/tmp/.env", "v1");
     AtomicReference<String> updated = new AtomicReference<>();
 
     EnvFileService service =
@@ -200,6 +201,7 @@ class ResourceUnitTest {
             noOpScheduler(),
             noOpAdmissionPolicy(),
             successfulRunner(),
+            new CommandEnvironment(emptyPathsConfig(), successfulRunner()),
             new InMemoryJobStore(),
             (ignoredJobId, ignoredEvent) -> {}) {
           @Override
@@ -295,40 +297,7 @@ class ResourceUnitTest {
   }
 
   private static ProjectPathsConfig emptyPathsConfig() {
-    ProjectPathsConfig.Workspace workspace =
-        new ProjectPathsConfig.Workspace() {
-          @Override
-          public String root() {
-            return "/workspace";
-          }
-
-          @Override
-          public String compose() {
-            return "/workspace/compose";
-          }
-
-          @Override
-          public String env() {
-            return "/workspace/compose/.env";
-          }
-
-          @Override
-          public String benchmarkTargets() {
-            return "/workspace/config/benchmark-targets.txt";
-          }
-        };
-
-    return new ProjectPathsConfig() {
-      @Override
-      public Optional<String> hostCompose() {
-        return Optional.empty();
-      }
-
-      @Override
-      public Workspace workspace() {
-        return workspace;
-      }
-    };
+    return TestProjectPaths.onHost("/workspace");
   }
 
   private static CommandGroupValidatorRegistry emptyCommandGroupValidatorRegistry() {

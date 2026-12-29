@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -35,9 +35,9 @@ const skip = docker ? false : 'The Docker CLI is required to resolve Compose fil
 
 // Compose itself resolves includes, anchors, extends, defaults and short syntax.
 // config reads files only; it needs no running daemon.
-function resolve(file) {
+function resolve(file, env = {}) {
   const result = spawnSync(docker, ['compose', '--file', file, '--env-file', path.join(root, 'compose/.env'), '--profile', '*', 'config', '--format', 'json'],
-    { cwd: root, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+    { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
   assert.equal(result.status, 0, `${file}: ${result.error?.message ?? result.stderr}`);
   return JSON.parse(result.stdout);
 }
@@ -112,6 +112,29 @@ test('only approved Compose services reach the host, and every pulled image is p
   }
   for (const name of Object.keys(approvedHostAccess)) assert.ok(services.has(name), `${name} no longer exists: remove its approval`);
   assert.ok([...services.values()].some((service) => !service.build), 'Expected the observability stack to pull images');
+});
+
+// In the orchestrator's container, only HOST_REPO leads to the repository on the host.
+test('HOST_REPO is optional, and redirects every repository mount', { skip }, () => {
+  const file = 'compose/docker-compose.yml';
+  const local = resolve(file, { HOST_REPO: '' });
+  const redirected = resolve(file, { HOST_REPO: '/host/repo' });
+  const binds = (config) => Object.entries(config.services).flatMap(([name, { volumes = [] }]) => volumes
+    .filter(({ type, source }) => type === 'bind' && !exposesDockerSocket(source)).map(({ source }) => ({ name, source })));
+  const expected = binds(local);
+  assert.ok(expected.length > 0);
+  for (const [index, { name, source }] of binds(redirected).entries()) {
+    const [, folder] = source.match(/^\/host\/repo(\/.+)/) ?? assert.fail(`${name}: mount ${source} from \${HOST_REPO:-..}`);
+    assert.ok(expected[index].source.replaceAll('\\', '/').endsWith(`${path.basename(root)}${folder}`), `${name}: ${expected[index].source}`);
+  }
+  const { container_name: container, environment } = redirected.services.orchestrator;
+  assert.equal(environment.ORCH_CONTAINER_NAME, container);
+});
+
+// Without it, a Windows terminal and the orchestrator spell the same path differently.
+// Compose then sees a changed service, and recreates its running container.
+test('Compose converts Windows paths', () => {
+  assert.match(readFileSync(path.join(root, 'compose/.env'), 'utf8'), /^COMPOSE_CONVERT_WINDOWS_PATHS: 1$/m);
 });
 
 test('every form of host access is recognized after Compose resolves it', { skip }, (t) => {

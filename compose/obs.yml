@@ -1,6 +1,5 @@
 x-default-environment:
   timezone: ${TIMEZONE:-Europe/Nicosia}
-  host_repo: ${HOST_REPO:-C:/}
   performance_cores: &default_performance_cores ${CORES_PRIMARY:-}
   efficiency_cores: &default_efficiency_cores ${CORES_SECONDARY:-}
 
@@ -17,7 +16,7 @@ services:
       - --storage.path=/var/lib/alloy/data
       - --stability.level=experimental
     volumes:
-      - ${HOST_REPO}/config/alloy:/etc/alloy
+      - ${HOST_REPO:-..}/config/alloy:/etc/alloy
       - /var/run/docker.sock:/var/run/docker.sock:ro
     user: root
     privileged: true
@@ -46,8 +45,8 @@ services:
     image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     container_name: grafana
     volumes:
-      - ${HOST_REPO}/config/grafana:/etc/grafana-config
-      - ${HOST_REPO}/config/grafana/datasources:/etc/grafana/provisioning/datasources
+      - ${HOST_REPO:-..}/config/grafana:/etc/grafana-config
+      - ${HOST_REPO:-..}/config/grafana/datasources:/etc/grafana/provisioning/datasources
     ports:
       - "3000:3000"
     environment:
@@ -72,8 +71,8 @@ services:
     image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     container_name: loki
     volumes:
-      - ${HOST_REPO}/data/loki:/loki
-      - ${HOST_REPO}/config/loki:/etc/loki
+      - ${HOST_REPO:-..}/data/loki:/loki
+      - ${HOST_REPO:-..}/config/loki:/etc/loki
     ports:
       - "3100:3100"
     command: >
@@ -86,7 +85,7 @@ services:
     image: grafana/mimir:3.2.7@sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6
     container_name: mimir
     volumes:
-      - ${HOST_REPO}/config/mimir:/etc/mimir-config
+      - ${HOST_REPO:-..}/config/mimir:/etc/mimir-config
     ports:
       - "9009:9009"
     command:
@@ -101,7 +100,7 @@ services:
     ports:
       - "4040:4040"
     volumes:
-      - ${HOST_REPO}/config/pyroscope/config.yaml:/etc/pyroscope/config.yaml:ro
+      - ${HOST_REPO:-..}/config/pyroscope/config.yaml:/etc/pyroscope/config.yaml:ro
     command: >
       -log.level=warn
       -config.file=/etc/pyroscope/config.yaml
@@ -119,7 +118,7 @@ services:
       - "-config.file=/etc/tempo-config/config.yaml"
       - "-log.level=warn"
     volumes:
-      - ${HOST_REPO}/config/tempo:/etc/tempo-config:ro
+      - ${HOST_REPO:-..}/config/tempo:/etc/tempo-config:ro
       # Keep WAL/block I/O on Docker's Linux filesystem, off the Windows bind mount.
       - tempo-data:/var/tempo
     ports:

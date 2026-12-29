@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('@mui/material', async () => {
   const actual = await vi.importActual<typeof import('@mui/material')>('@mui/material');
@@ -185,10 +185,6 @@ function setJobRunnerState(overrides: Partial<JobRunnerState> = {}) {
   } as JobRunnerState);
 }
 
-function mockUnansweredRequests() {
-  vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
-}
-
 function renderScriptRunner() {
   return render(<ScriptRunner />);
 }
@@ -206,7 +202,6 @@ beforeEach(() => {
   // Reset mocks to default return values
   setScriptsState();
   setJobRunnerState();
-  mockUnansweredRequests();
 });
 
 afterEach(() => {
@@ -311,18 +306,6 @@ describe('ScriptRunner', () => {
     expect(writeText).toHaveBeenCalledWith('job-copy');
   });
 
-  it.each(['http', 'network'] as const)(
-    'blocks execution when environment validation fails with %s error',
-    async (failure) => {
-      const fetchMock = vi.mocked(fetch);
-      if (failure === 'http') fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
-      else fetchMock.mockRejectedValueOnce(new Error('offline'));
-      renderScriptRunner();
-      await waitFor(() => expect(screen.getByTestId('execute-Build All')).toBeDisabled());
-      expect(screen.getByRole('button', { name: 'Custom Command' })).toBeDisabled();
-      expect(mockRunCommand).not.toHaveBeenCalled();
-    },
-  );
   it('toggles execution logs and clears their text without resetting the job', () => {
     setJobRunnerState({ currentJobId: 'job-1', eventLogs: ['first', 'latest'] });
     renderScriptRunner();
@@ -568,7 +551,7 @@ describe('ScriptRunner', () => {
       vi.mocked(useScripts).mockImplementation(actual.useScripts);
       scriptsAvailable = false;
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-        if (String(input) !== '/api/scripts') return new Promise<Response>(() => {});
+        expect(String(input)).toBe('/api/scripts');
         return scriptsAvailable
           ? Response.json({ scripts: defaultScriptsReturn.scripts })
           : new Response('unavailable', { status: 503 });
@@ -809,19 +792,6 @@ describe('ScriptRunner', () => {
 
     expect(screen.getByText('CANCELED')).toBeInTheDocument();
     expect(screen.getByText(/"My Script" was canceled\./)).toBeInTheDocument();
-  });
-
-  it('blocks execution when HOST_REPO is not set', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      Response.json({ hostRepoSet: false }),
-    );
-
-    renderScriptRunner();
-
-    const execBtn = screen.getByTestId('execute-Build All');
-    await waitFor(() => {
-      expect(execBtn).toBeDisabled();
-    });
   });
 
   it('shows job id chip', () => {
