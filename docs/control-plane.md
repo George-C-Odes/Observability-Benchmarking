@@ -136,7 +136,7 @@ See also:
 
 ## “Gotchas” (especially on Windows + WSL2)
 
-- `HOST_REPO` in `compose/.env` must be correct (bind mounts depend on it).
+- Start the orchestrator with Docker Compose: it finds the repository on the host through its own `/workspace/compose` mount.
 - Docker Desktop must have access to the repo directory.
 - SSE can be impacted by reverse proxies or aggressive corporate network middleware.
 

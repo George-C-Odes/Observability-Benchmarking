@@ -1,7 +1,6 @@
 # Image tags: generated from version sources by node scripts/versions/sync-framework-versions.mjs
 x-default-environment:
   timezone: &default_timezone ${TIMEZONE:-Europe/Nicosia}
-  host_repo: ${HOST_REPO:-C:/}
   performance_cores: &default_performance_cores ${CORES_PRIMARY:-}
   efficiency_cores: &default_efficiency_cores ${CORES_SECONDARY:-}
   mem_limit_wrk: &default_mem_limit_wrk ${MEM_LIMIT_WRK:-64M}
@@ -164,10 +163,9 @@ services:
       ORCH_HEALTH_ORCHESTRATOR_BASE_URL: "http://orchestrator:3002"
       ORCH_HEALTH_WRK2_BASE_URL: "http://wrk2:3003"
 
-      # IMPORTANT: docker compose executed from inside orchestrator targets the host Docker Engine.
-      # Bind mounts must therefore use host-valid paths. On Windows, that's typically C:/... not /workspace.
-      # We default this to the same HOST_REPO that is already configured for the orchestrator bind mount.
-      ORCH_HOST_PROJECT_DIR: "${HOST_REPO}/compose"
+      # Bind mounts need paths that are valid on the host. The orchestrator reads the repository's
+      # path from the mounts of this container, and gives it to Compose as HOST_REPO.
+      ORCH_CONTAINER_NAME: orchestrator
       ORCH_MAX_BUFFER_LINES: 10000
       ORCH_SERIAL_EXECUTION: true
       ORCH_WORKSPACE: *default_workspace
@@ -178,23 +176,23 @@ services:
         target: /var/run/docker.sock
         read_only: true
       - type: bind
-        source: ${HOST_REPO}/.run
+        source: ${HOST_REPO:-..}/.run
         target: ${WORKSPACE}/.run
         read_only: true
       - type: bind
-        source: ${HOST_REPO}/compose
+        source: ${HOST_REPO:-..}/compose
         target: ${WORKSPACE}/compose
         read_only: false
       - type: bind
-        source: ${HOST_REPO}/config
+        source: ${HOST_REPO:-..}/config
         target: ${WORKSPACE}/config
         read_only: false
       - type: bind
-        source: ${HOST_REPO}/services
+        source: ${HOST_REPO:-..}/services
         target: ${WORKSPACE}/services
         read_only: true
       - type: bind
-        source: ${HOST_REPO}/utils
+        source: ${HOST_REPO:-..}/utils
         target: ${WORKSPACE}/utils
         read_only: true
     tmpfs:
@@ -219,8 +217,8 @@ services:
     ports:
       - "3003:3003"
     volumes:
-      - ${HOST_REPO}/results/benchmarks:/exports
-      - ${HOST_REPO}/config/benchmark-targets.txt:/workspace/config/benchmark-targets.txt:ro
+      - ${HOST_REPO:-..}/results/benchmarks:/exports
+      - ${HOST_REPO:-..}/config/benchmark-targets.txt:/workspace/config/benchmark-targets.txt:ro
     environment:
       TZ: *default_timezone
       WRK_TARGETS_FILE: ${WRK_TARGETS_FILE:-/workspace/config/benchmark-targets.txt}

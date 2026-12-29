@@ -13,11 +13,14 @@ import io.github.georgecodes.benchmarking.orchestrator.application.job.InMemoryJ
 import io.github.georgecodes.benchmarking.orchestrator.application.job.JobAdmissionPolicy;
 import io.github.georgecodes.benchmarking.orchestrator.application.job.JobEvent;
 import io.github.georgecodes.benchmarking.orchestrator.application.job.JobStoreEventPublisher;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -66,7 +69,14 @@ class JobManagerUnitTest {
 
     JobManager manager =
         new JobManager(
-            10, 1, scheduler, admissionPolicy, runner, store, new JobStoreEventPublisher(store));
+            10,
+            1,
+            scheduler,
+            admissionPolicy,
+            runner,
+            environment(),
+            store,
+            new JobStoreEventPublisher(store));
 
     CommandPolicy.ValidatedCommand validated =
         new CommandPolicy.ValidatedCommand(
@@ -98,7 +108,7 @@ class JobManagerUnitTest {
     assertEquals(List.of("docker", "ps"), seenArgv.get());
     assertEquals("C:/workspace", seenWorkspace.get());
     assertEquals(
-        Map.of("DOCKER_BUILDKIT", "1", JobManager.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+        Map.of("DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
         seenEnv.get());
     assertTrue(
         events.stream()
@@ -135,11 +145,13 @@ class JobManagerUnitTest {
               assertEquals(List.of("docker", "ps"), argv);
               assertEquals("C:/workspace", workspace);
               assertEquals(
-                  Map.of("DOCKER_BUILDKIT", "1", JobManager.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+                  Map.of(
+                      "DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
                   envOverrides);
               assertNotNull(sink);
               throw new IllegalStateException("boom");
             },
+            environment(),
             store,
             new JobStoreEventPublisher(store));
 
@@ -204,12 +216,14 @@ class JobManagerUnitTest {
               assertEquals(List.of("docker", "ps"), argv);
               assertEquals("C:/workspace", workspace);
               assertEquals(
-                  Map.of("DOCKER_BUILDKIT", "1", JobManager.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+                  Map.of(
+                      "DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
                   envOverrides);
               assertNotNull(sink);
               commandRunnerInvoked.set(true);
               return new CommandRunner.ExecutionResult(0, Instant.parse("2026-01-01T00:00:02Z"));
             },
+            environment(),
             store,
             new JobStoreEventPublisher(store));
 
@@ -277,12 +291,14 @@ class JobManagerUnitTest {
               assertEquals(List.of("docker", "ps"), argv);
               assertEquals("C:/workspace", workspace);
               assertEquals(
-                  Map.of("DOCKER_BUILDKIT", "1", JobManager.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+                  Map.of(
+                      "DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
                   envOverrides);
               assertNotNull(sink);
               commandRunnerInvoked.set(true);
               return new CommandRunner.ExecutionResult(0, Instant.parse("2026-01-01T00:00:02Z"));
             },
+            environment(),
             store,
             (jobId, event) -> {
               if ("status".equals(event.type()) && event.message().startsWith(": heartbeat #")) {
@@ -375,13 +391,69 @@ class JobManagerUnitTest {
           assertEquals(List.of("docker", "ps"), argv);
           assertEquals("C:/workspace", workspace);
           assertEquals(
-              Map.of("DOCKER_BUILDKIT", "1", JobManager.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+              Map.of("DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
               envOverrides);
           assertNotNull(sink);
           commandRunnerInvoked.set(true);
           return new CommandRunner.ExecutionResult(0, Instant.parse("2026-01-01T00:00:02Z"));
         },
+        environment(),
         store,
         new JobStoreEventPublisher(store));
+  }
+
+  @Test
+  void commandThatNeedsAnUnknownHostPathFailsWithoutRunning() throws Exception {
+    InMemoryJobStore store = new InMemoryJobStore();
+    List<List<String>> executed = new CopyOnWriteArrayList<>();
+    CommandRunner runner =
+        (argv, workspace, variables, sink) -> {
+          executed.add(argv);
+          return new CommandRunner.ExecutionResult(1, Instant.EPOCH);
+        };
+    JobManager manager = inContainerWithoutMounts(runner, store);
+
+    UUID jobId =
+        manager.submit(
+            new CommandPolicy.ValidatedCommand(
+                List.of("docker", "compose", "up"), "/workspace", "/workspace/compose"),
+            null);
+    List<JobEvent> events =
+        manager
+            .events(jobId, 0)
+            .select()
+            .first(event -> !"terminalSummary".equals(event.type()))
+            .collect()
+            .asList()
+            .await()
+            .atMost(Duration.ofSeconds(5));
+
+    assertTrue(
+        events.stream()
+            .anyMatch(event -> event.message().contains("Can't find the repository's path")));
+    assertEquals("FAILED", manager.status(jobId).status());
+    assertEquals(1, executed.size());
+    assertEquals("inspect", executed.getFirst().get(1));
+  }
+
+  private static JobManager inContainerWithoutMounts(CommandRunner runner, InMemoryJobStore store) {
+    return new JobManager(
+        10,
+        1,
+        (intervalMs, task) -> () -> {},
+        () -> () -> {},
+        runner,
+        new CommandEnvironment(
+            new TestProjectPaths("/workspace", Optional.of("orchestrator")), runner),
+        store,
+        new JobStoreEventPublisher(store));
+  }
+
+  private static CommandEnvironment environment() {
+    return new CommandEnvironment(
+        TestProjectPaths.onHost("C:/workspace"),
+        (argv, workspace, variables, sink) -> {
+          throw new IllegalStateException("No lookup expected");
+        });
   }
 }

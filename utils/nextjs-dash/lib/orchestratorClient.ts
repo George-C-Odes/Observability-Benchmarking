@@ -35,8 +35,6 @@ interface FileVersion {
 
 interface EnvFileContent extends FileVersion {
   content: string;
-  /** Whether the file gives HOST_REPO a value. Commands that mount the repository need it. */
-  hostRepoSet: boolean;
 }
 
 interface BenchmarkTargetsContent extends FileVersion {

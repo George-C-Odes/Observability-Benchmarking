@@ -79,7 +79,7 @@ The benchmark script can write logs to:
    - In compose, `/benchmarks` is mounted as **tmpfs**, so data does **not** persist after container stop.
 
 2. **Export to host** under `WRK_EXPORT_DIR` (default empty).
-   - In compose, this is `/exports` and is bind-mounted to `${HOST_REPO}/results/benchmarks`.
+   - In compose, this is `/exports` and is bind-mounted to `results/benchmarks` in the repository.
    - Each completed benchmark log is immediately copied to:
      - `/exports/YYYYMMDD/<same_filename>`
 
@@ -156,7 +156,7 @@ The service definition lives in:
 
 It exposes the readiness port and exports benchmark logs to the host under:
 
-- `${HOST_REPO}/results/benchmarks`
+- `results/benchmarks` in the repository
 
 ## Quick sanity checks
 

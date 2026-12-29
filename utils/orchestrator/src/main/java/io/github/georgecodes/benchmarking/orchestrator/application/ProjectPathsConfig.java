@@ -6,22 +6,20 @@ import java.util.Optional;
 /**
  * Strongly typed configuration for orchestrator project paths.
  *
- * <p>Uses SmallRye {@link ConfigMapping} so the optional {@code host-compose} property is expressed
- * as an {@link Optional} return type (the intended Java idiom) rather than an {@code Optional}
- * field.
+ * <p>Uses SmallRye {@link ConfigMapping} so the optional {@code container-name} property is
+ * expressed as an {@link Optional} return type (the intended Java idiom) rather than an {@code
+ * Optional} field.
  */
 @ConfigMapping(prefix = "orchestrator.project-paths")
 public interface ProjectPathsConfig {
 
   /**
-   * Host-side project directory (used when the orchestrator runs docker compose against a host
-   * Docker Engine). When present, this path is treated as trusted (and does not need to be under
-   * the workspace root) to validate compose-related paths. It is not automatically injected as
-   * {@code --project-directory}.
+   * Name of the container that the orchestrator runs in. Its mounts tell where the repository is on
+   * the host. Empty when the orchestrator runs directly on the host.
    *
-   * @return the optional host-side compose path override
+   * @return the optional container name
    */
-  Optional<String> hostCompose();
+  Optional<String> containerName();
 
   /**
    * Returns workspace path settings for project-relative resources.

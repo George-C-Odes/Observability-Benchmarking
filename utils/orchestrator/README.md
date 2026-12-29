@@ -101,7 +101,7 @@ Errors: an unknown job, for example after a restart, returns `404 Not Found`; a 
 
 ### Environment file management
 
-- `GET /v1/env` — return `{ content, path, version, hostRepoSet }` for the configured env file; `hostRepoSet` tells whether `HOST_REPO` has a value
+- `GET /v1/env` — return `{ content, path, version }` for the configured env file
 - `POST /v1/env` — update env file content (creates a backup); body: `{ "content": "...", "version": "..." }`
 
 ### Benchmark targets management
@@ -132,14 +132,16 @@ Typical container runtime setup (see the compose files in the repo):
 
 The orchestrator uses the host Docker engine through the socket. That means bind mount source paths must be valid on the **host**.
 
+Inside a container, the orchestrator therefore looks up its own `/workspace/compose` mount with `docker inspect`, and passes the repository's path on the host to `docker compose` as `HOST_REPO`. Without a usable mount it does not run Compose commands. `ORCH_CONTAINER_NAME` names the container to inspect; leave it empty when running directly on the host.
+
 ### Windows / WSL2 note (paths)
 
 On Windows + Docker Desktop (WSL2 backend), path translation is the #1 source of startup issues.
 
 If you see bind-mount errors or “file not found” issues when running compose commands from the orchestrator, verify:
 
-- `HOST_REPO` is correct in `compose/.env`
-- `orchestrator.project-paths.*` points to the correct host-side compose directory
+- the orchestrator was started with Docker Compose, from the clone that you want to use
+- `ORCH_CONTAINER_NAME` is the name of the orchestrator's container
 
 ## Configuration highlights
 
@@ -149,7 +151,7 @@ Common keys:
 - `orchestrator.api-key`
 - `orchestrator.max-buffer-lines`
 - `orchestrator.heartbeat.interval-ms`
-- `orchestrator.project-paths.*` (workspace root, compose dir, env file, host-compose)
+- `orchestrator.project-paths.*` (workspace root, compose dir, env file, container name)
 - `orchestrator.health.*` (service health aggregation)
 
 ## Quality checks
@@ -235,7 +237,7 @@ If you start the dashboard, you normally don’t need to call orchestrator endpo
 
 ### 4) Compose bind-mount problems
 
-- Re-check `HOST_REPO` in `compose/.env`.
+- Recreate the orchestrator after moving the repository.
 - On Windows, ensure the directory is shared with Docker Desktop.
 
 ## Notes on logs & Grafana Alloy

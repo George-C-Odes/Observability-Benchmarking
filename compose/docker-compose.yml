@@ -7,7 +7,6 @@ include:
 
 x-default-environment:
   timezone: &default_timezone ${TIMEZONE:-Europe/Nicosia}
-  host_repo: ${HOST_REPO:-C:/}
   cache_size: &default_cache_size ${CACHE_SIZE:-50000}
   platform_jetty_max_threads: &default_platform_jetty_max_threads ${PLATFORM_JETTY_MAX_THREADS:-0}
   platform_jetty_min_threads: &default_platform_jetty_min_threads ${PLATFORM_JETTY_MIN_THREADS:-0}
@@ -240,7 +239,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spring/jvm/tomcat/platform/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spring/jvm/tomcat/platform/error:/var/log/error
     environment:
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-jvm-tomcat-platform
@@ -313,7 +312,7 @@ services:
     ports:
       - "8081:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spring/jvm/tomcat/virtual/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spring/jvm/tomcat/virtual/error:/var/log/error
     environment:
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-jvm-tomcat-virtual
@@ -386,7 +385,7 @@ services:
     ports:
       - "8082:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spring/jvm/netty/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spring/jvm/netty/error:/var/log/error
     environment:
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-jvm-netty
@@ -456,7 +455,7 @@ services:
     ports:
       - "8083:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spring/native/tomcat/platform/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spring/native/tomcat/platform/error:/var/log/error
     environment:
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-native-tomcat-platform
@@ -509,7 +508,7 @@ services:
     ports:
       - "8084:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spring/native/tomcat/virtual/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spring/native/tomcat/virtual/error:/var/log/error
     environment:
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-native-tomcat-virtual
@@ -562,7 +561,7 @@ services:
     ports:
       - "8085:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spring/native/netty/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spring/native/netty/error:/var/log/error
     environment:
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-native-netty
@@ -609,7 +608,7 @@ services:
     ports:
       - "8086:8080"
     volumes:
-      - ${HOST_REPO}/data/services/quarkus/jvm/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/quarkus/jvm/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_common_java_tool_options
@@ -684,7 +683,7 @@ services:
     ports:
       - "8087:8080"
     volumes:
-      - ${HOST_REPO}/data/services/quarkus/native/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/quarkus/native/error:/var/log/error
     #      - ../data/services/quarkus/native/jfr:/tmp
     environment:
       TZ: *default_timezone
@@ -723,7 +722,7 @@ services:
     ports:
       - "8088:8080"
     volumes:
-      - ${HOST_REPO}/data/services/micronaut/jvm/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/micronaut/jvm/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_micronaut_java_tool_options
@@ -783,7 +782,7 @@ services:
     ports:
       - "8089:8080"
     volumes:
-      - ${HOST_REPO}/data/services/micronaut/native/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/micronaut/native/error:/var/log/error
     environment:
       TZ: *default_timezone
       LOGGER_LEVELS_ROOT: "INFO"
@@ -848,7 +847,7 @@ services:
     ports:
       - "8090:8080"
     volumes:
-      - ${HOST_REPO}/data/services/helidon/se/jvm/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/helidon/se/jvm/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_common_java_tool_options
@@ -916,7 +915,7 @@ services:
     ports:
       - "8091:8080"
     volumes:
-      - ${HOST_REPO}/data/services/helidon/se/native/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/helidon/se/native/error:/var/log/error
     environment:
       TZ: *default_timezone
       CACHE_SIZE: *default_cache_size
@@ -962,7 +961,7 @@ services:
     ports:
       - "8092:8080"
     volumes:
-      - ${HOST_REPO}/data/services/helidon/mp/jvm/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/helidon/mp/jvm/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_common_java_tool_options
@@ -1017,7 +1016,7 @@ services:
     ports:
       - "8093:8080"
     volumes:
-      - ${HOST_REPO}/data/services/helidon/mp/native/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/helidon/mp/native/error:/var/log/error
     environment:
       TZ: *default_timezone
       CACHE_SIZE: *default_cache_size
@@ -1063,7 +1062,7 @@ services:
     ports:
       - "8094:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spark/jvm/platform/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spark/jvm/platform/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
@@ -1133,7 +1132,7 @@ services:
     ports:
       - "8095:8080"
     volumes:
-      - ${HOST_REPO}/data/services/spark/jvm/virtual/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/spark/jvm/virtual/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
@@ -1204,7 +1203,7 @@ services:
     ports:
       - "8096:8080"
     volumes:
-      - ${HOST_REPO}/data/services/javalin/jvm/platform/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/javalin/jvm/platform/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
@@ -1274,7 +1273,7 @@ services:
     ports:
       - "8097:8080"
     volumes:
-      - ${HOST_REPO}/data/services/javalin/jvm/virtual/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/javalin/jvm/virtual/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
@@ -1344,7 +1343,7 @@ services:
     ports:
       - "8098:8080"
     volumes:
-      - ${HOST_REPO}/data/services/dropwizard/jvm/platform/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/dropwizard/jvm/platform/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
@@ -1412,7 +1411,7 @@ services:
     ports:
       - "8099:8080"
     volumes:
-      - ${HOST_REPO}/data/services/dropwizard/jvm/virtual/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/dropwizard/jvm/virtual/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
@@ -1480,7 +1479,7 @@ services:
     ports:
       - "8100:8080"
     volumes:
-      - ${HOST_REPO}/data/services/vertx/jvm/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/vertx/jvm/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_netty_agent_java_tool_options
@@ -1543,7 +1542,7 @@ services:
     ports:
       - "8101:8080"
     volumes:
-      - ${HOST_REPO}/data/services/pekko/jvm/error:/var/log/error
+      - ${HOST_REPO:-..}/data/services/pekko/jvm/error:/var/log/error
     environment:
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_netty_agent_java_tool_options

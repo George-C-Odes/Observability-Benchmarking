@@ -46,7 +46,7 @@ Key notes:
   - **OBS**: Grafana + Loki + Tempo + Mimir + Pyroscope + Alloy
   - **SERVICES**: Spring/Quarkus/Micronaut/Helidon/Spark/Javalin/Dropwizard/Vert.x/Pekko/Go/Django service containers
   - **RAIN_FIRE**: wrk2 load generator containers
-- `compose/.env` contains environment configuration (including required `HOST_REPO`).
+- `compose/.env` contains environment configuration.
 
 ### `config/`
 

@@ -5,7 +5,6 @@ import { Alert, Box, Button, Typography } from '@mui/material';
 import CodeIcon from '@mui/icons-material/Code';
 import TerminalIcon from '@mui/icons-material/Terminal';
 import { useCopyFeedback } from '@/app/hooks/useCopyFeedback';
-import { useHostRepoStatus } from '@/app/hooks/useHostRepoStatus';
 import { CUSTOM_COMMAND_NAME, useScriptExecution } from '@/app/hooks/useScriptExecution';
 import { useScripts, type Script } from '@/app/hooks/useScripts';
 import { useTimedPulse } from '@/app/hooks/useTimedPulse';
@@ -22,13 +21,6 @@ const SECTIONS = [
   { category: 'single-cont', title: 'Single Container', color: 'info' },
   { category: 'test', title: 'Tests', color: 'success' },
 ] as const satisfies readonly { category: Script['category']; [key: string]: string }[];
-
-const ENV_PROBLEMS = {
-  missing: 'HOST_REPO not set in .env',
-  unreadable: "Can't read compose/.env. The orchestrator may be down. Use Refresh to try again.",
-  outdated:
-    'The orchestrator is older than this dashboard. Rebuild both images, and start both containers again.',
-};
 
 export default function ScriptRunner() {
   const { scripts, loading, refreshing, error, refresh } = useScripts();
@@ -49,9 +41,6 @@ export default function ScriptRunner() {
   const { currentJobId, lastJobStatus, eventLogs, sseConnected, sseLastError, reconnectCount } =
     runner;
   const { copiedText, copy } = useCopyFeedback();
-  const { status: hostRepoStatus, recheck: recheckHostRepo } = useHostRepoStatus();
-  const envProblem =
-    hostRepoStatus === 'checking' || hostRepoStatus === 'set' ? null : ENV_PROBLEMS[hostRepoStatus];
 
   const [loadErrorDismissed, setLoadErrorDismissed] = useState(false);
   const [showCustomCommand, setShowCustomCommand] = useState(false);
@@ -93,7 +82,6 @@ export default function ScriptRunner() {
   const handleRefresh = () => {
     setLoadErrorDismissed(false);
     void refresh();
-    recheckHostRepo();
   };
 
   if (loading) return <PageLoading />;
@@ -132,18 +120,11 @@ export default function ScriptRunner() {
             startIcon={<CodeIcon />}
             onClick={showCustomCommand ? closeCustomCommand : () => setShowCustomCommand(true)}
             color="secondary"
-            disabled={envProblem !== null}
           >
             {showCustomCommand ? 'Hide' : 'Custom Command'}
           </Button>
         </Box>
       </Box>
-
-      {envProblem && (
-        <Alert severity="warning" sx={{ mb: 2 }}>
-          Nothing can be executed: {envProblem}
-        </Alert>
-      )}
 
       {error && !loadErrorDismissed && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLoadErrorDismissed(true)}>
@@ -155,7 +136,7 @@ export default function ScriptRunner() {
         <CustomCommand
           ref={customCommandRef}
           starting={startingName === CUSTOM_COMMAND_NAME}
-          blockedReason={envProblem ?? blockedReason}
+          blockedReason={blockedReason}
           onExecute={(command) => run(CUSTOM_COMMAND_NAME, command)}
           onClose={closeCustomCommand}
         />
@@ -213,7 +194,7 @@ export default function ScriptRunner() {
           scripts={scripts.filter((script) => script.category === category)}
           startingName={startingName}
           copiedCommand={copiedText}
-          blockedReason={envProblem ?? blockedReason}
+          blockedReason={blockedReason}
           onCopy={(script) => void copy(script.command)}
           onExecute={(script) => void run(script.name, script.command)}
         />

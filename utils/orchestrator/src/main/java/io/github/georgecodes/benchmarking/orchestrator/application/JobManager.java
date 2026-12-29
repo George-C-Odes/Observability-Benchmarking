@@ -15,7 +15,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -35,13 +34,6 @@ public class JobManager {
   /** MDC key used to propagate request correlation into asynchronous jobs. */
   private static final String REQUEST_ID_MDC_KEY = "requestId";
 
-  /** Compose CLI environment variable that enables Docker-based builds. */
-  static final String COMPOSE_DOCKER_CLI_BUILD_ENV = "COMPOSE_DOCKER_CLI_BUILD";
-
-  /** Environment defaults that enable Docker BuildKit for build jobs. */
-  private static final Map<String, String> DOCKER_ENV_OVERRIDES =
-      Map.of("DOCKER_BUILDKIT", "1", COMPOSE_DOCKER_CLI_BUILD_ENV, "1");
-
   /** Maximum number of lines to buffer per job. */
   private final int maxBufferLines;
 
@@ -60,6 +52,9 @@ public class JobManager {
   /** Command runner port used to execute validated commands. */
   private final CommandRunner commandRunner;
 
+  /** Provides the environment variables for each command. */
+  private final CommandEnvironment commandEnvironment;
+
   /** Job store port used to persist job state and provide SSE event streams. */
   private final JobStore jobStore;
 
@@ -74,6 +69,7 @@ public class JobManager {
    * @param heartbeatScheduler scheduler used to publish heartbeat events
    * @param admissionPolicy policy controlling concurrent submissions
    * @param commandRunner runner used to execute validated commands
+   * @param commandEnvironment provider of the commands' environment variables
    * @param jobStore store used to persist job state and event streams
    * @param eventPublisher publisher used to fan out job events
    */
@@ -84,6 +80,7 @@ public class JobManager {
       HeartbeatScheduler heartbeatScheduler,
       JobAdmissionPolicy admissionPolicy,
       CommandRunner commandRunner,
+      CommandEnvironment commandEnvironment,
       JobStore jobStore,
       JobEventPublisher eventPublisher) {
     this.maxBufferLines = maxBufferLines;
@@ -91,6 +88,7 @@ public class JobManager {
     this.heartbeatScheduler = heartbeatScheduler;
     this.admissionPolicy = admissionPolicy;
     this.commandRunner = commandRunner;
+    this.commandEnvironment = commandEnvironment;
     this.jobStore = jobStore;
     this.eventPublisher = eventPublisher;
     this.executor =
@@ -178,7 +176,7 @@ public class JobManager {
             commandRunner.run(
                 cmd.argv(),
                 cmd.workspace(),
-                DOCKER_ENV_OVERRIDES,
+                commandEnvironment.forCommand(cmd),
                 event -> eventPublisher.publish(jobId, event));
 
         JobStatus terminal = JobTerminalStatus.from(false, result.exitCode());

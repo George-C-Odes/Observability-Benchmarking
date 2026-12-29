@@ -25,14 +25,6 @@ It’s designed for **reproducible, like-for-like performance testing** under a 
    - Storage: 20 GB free space
    - OS: Windows 10/11 (WSL2), macOS, or Linux
 
-### Mandatory local path setting (`HOST_REPO`)
-
-⚠️ This repository is orchestrated via the `compose/` project directory.
-
-In `compose/.env`, you must set `HOST_REPO` to the **absolute path** of the repository root on your machine.
-
-If `HOST_REPO` is incorrect, bind mounts used by the dashboard/orchestrator and benchmark tooling won’t resolve and the environment will start in a broken state.
-
 ### Native-image build time & stability notes
 
 Native-image builds are **CPU intensive** and can take **up to ~10 minutes per service**. A first-time build of the full set of services can take **30+ minutes**.

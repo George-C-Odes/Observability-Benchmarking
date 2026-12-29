@@ -12,8 +12,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 class ApplicationServicesTest {
 
@@ -25,8 +23,7 @@ class ApplicationServicesTest {
     Files.writeString(envFile, "OLD=1\n");
 
     EnvFileService service =
-        new EnvFileService(
-            pathsConfig(tempDir, envFile, tempDir.resolve("benchmark-targets.txt"), null));
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("benchmark-targets.txt")));
 
     EnvFileService.EnvFileContent read = service.readEnvFile();
     assertEquals("OLD=1\n", read.content());
@@ -39,31 +36,11 @@ class ApplicationServicesTest {
     assertEquals("OLD=1\n", Files.readString(envFile.resolveSibling(update.backupFilename())));
   }
 
-  @ParameterizedTest
-  @CsvSource(
-      textBlock =
-          """
-          'A: 1\\nHOST_REPO: C:/repo\\n', true
-          'A: 1\\r\\n  HOST_REPO:/repo\\r\\n', true
-          'HOST_REPO:\\nA: 1\\n', false
-          'HOST_REPO:   \\r\\nA: 1\\r\\n', false
-          '# HOST_REPO: /repo\\n', false
-          'OTHER_HOST_REPO: /repo\\n', false
-          'A: 1\\n', false
-          """)
-  void envFileServiceTellsWhetherHostRepoIsSet(String escaped, boolean expected) throws Exception {
-    Path envFile = tempDir.resolve("compose.env");
-    Files.writeString(envFile, escaped.translateEscapes());
-    EnvFileService service =
-        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt"), null));
-    assertEquals(expected, service.readEnvFile().hostRepoSet());
-  }
-
   @Test
   void envFileServiceRejectsMissingEmptyAndUnreadableFiles() throws Exception {
     Path missing = tempDir.resolve("missing.env");
     EnvFileService service =
-        new EnvFileService(pathsConfig(tempDir, missing, tempDir.resolve("targets.txt"), null));
+        new EnvFileService(pathsConfig(tempDir, missing, tempDir.resolve("targets.txt")));
 
     EnvFileService.EnvFileException missingEx =
         assertThrows(EnvFileService.EnvFileException.class, service::readEnvFile);
@@ -76,7 +53,7 @@ class ApplicationServicesTest {
     Path directory = tempDir.resolve("env-dir");
     Files.createDirectory(directory);
     EnvFileService unreadableService =
-        new EnvFileService(pathsConfig(tempDir, directory, tempDir.resolve("targets.txt"), null));
+        new EnvFileService(pathsConfig(tempDir, directory, tempDir.resolve("targets.txt")));
 
     EnvFileService.EnvFileException ioEx =
         assertThrows(EnvFileService.EnvFileException.class, unreadableService::readEnvFile);
@@ -87,7 +64,7 @@ class ApplicationServicesTest {
   void envFileServiceRefusesToOverwriteChangesMadeSinceTheRead() throws Exception {
     Path envFile = Files.writeString(tempDir.resolve("versioned.env"), "A: 1\n");
     EnvFileService service =
-        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt"), null));
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt")));
     String loaded = service.readEnvFile().version();
 
     String saved = service.updateEnvFile("A: 2\n", loaded).version();
@@ -109,7 +86,7 @@ class ApplicationServicesTest {
     Path targets =
         Files.writeString(tempDir.resolve("versioned.txt"), "# header\nhttp://one.example\n");
     BenchmarkTargetsService service =
-        new BenchmarkTargetsService(pathsConfig(tempDir, tempDir.resolve(".env"), targets, null));
+        new BenchmarkTargetsService(pathsConfig(tempDir, tempDir.resolve(".env"), targets));
     String loaded = service.readTargets().version();
 
     String saved = service.updateTargets(List.of("http://two.example"), loaded).version();
@@ -140,7 +117,7 @@ class ApplicationServicesTest {
 
     BenchmarkTargetsService service =
         new BenchmarkTargetsService(
-            pathsConfig(tempDir, tempDir.resolve("compose.env"), targetsFile, null));
+            pathsConfig(tempDir, tempDir.resolve("compose.env"), targetsFile));
 
     BenchmarkTargetsService.BenchmarkTargetsContent read = service.readTargets();
     assertEquals(List.of("http://one.example", "https://two.example"), read.urls());
@@ -161,8 +138,7 @@ class ApplicationServicesTest {
   void benchmarkTargetsServiceRejectsInvalidMissingAndUnreadableInputs() throws Exception {
     Path missing = tempDir.resolve("missing-targets.txt");
     BenchmarkTargetsService service =
-        new BenchmarkTargetsService(
-            pathsConfig(tempDir, tempDir.resolve("compose.env"), missing, null));
+        new BenchmarkTargetsService(pathsConfig(tempDir, tempDir.resolve("compose.env"), missing));
 
     BenchmarkTargetsService.BenchmarkTargetsException missingEx =
         assertThrows(BenchmarkTargetsService.BenchmarkTargetsException.class, service::readTargets);
@@ -197,7 +173,7 @@ class ApplicationServicesTest {
     Files.createDirectory(directory);
     BenchmarkTargetsService unreadableService =
         new BenchmarkTargetsService(
-            pathsConfig(tempDir, tempDir.resolve("compose.env"), directory, null));
+            pathsConfig(tempDir, tempDir.resolve("compose.env"), directory));
 
     BenchmarkTargetsService.BenchmarkTargetsException ioEx =
         assertThrows(
@@ -252,10 +228,7 @@ class ApplicationServicesTest {
     RunPresetService service =
         new RunPresetService(
             pathsConfig(
-                workspace,
-                workspace.resolve("compose.env"),
-                workspace.resolve("targets.txt"),
-                null));
+                workspace, workspace.resolve("compose.env"), workspace.resolve("targets.txt")));
 
     List<RunPreset> presets = service.listPresets();
 
@@ -280,8 +253,7 @@ class ApplicationServicesTest {
             pathsConfig(
                 tempDir.resolve("no-workspace"),
                 tempDir.resolve("compose.env"),
-                tempDir.resolve("targets.txt"),
-                null));
+                tempDir.resolve("targets.txt")));
 
     assertEquals(List.of(), service.listPresets());
   }
@@ -325,10 +297,7 @@ class ApplicationServicesTest {
     RunPresetService service =
         new RunPresetService(
             pathsConfig(
-                workspace,
-                workspace.resolve("compose.env"),
-                workspace.resolve("targets.txt"),
-                null));
+                workspace, workspace.resolve("compose.env"), workspace.resolve("targets.txt")));
 
     List<RunPreset> presets = service.listPresets();
 
@@ -351,8 +320,7 @@ class ApplicationServicesTest {
         pathsConfig(
             workspace,
             workspace.resolve("compose/.env"),
-            workspace.resolve("config/benchmark-targets.txt"),
-            null);
+            workspace.resolve("config/benchmark-targets.txt"));
     CommandPolicy policy = commandPolicy(paths);
 
     CommandPolicy.ValidatedCommand compose =
@@ -388,30 +356,6 @@ class ApplicationServicesTest {
     assertThrows(IllegalArgumentException.class, () -> policy.validate("docker unknown"));
   }
 
-  @Test
-  void commandPolicyAllowsHostComposePathsWhenConfigured() {
-    Path workspace = tempDir.resolve("workspace-root");
-
-    ProjectPathsConfig paths =
-        pathsConfig(
-            workspace,
-            workspace.resolve("compose/.env"),
-            workspace.resolve("config/benchmark-targets.txt"),
-            "C:/host/compose");
-    CommandPolicy policy = commandPolicy(paths);
-
-    CommandPolicy.ValidatedCommand validated =
-        policy.validate(
-            "docker compose --project-directory C:/host/compose -f C:/host/compose/docker-compose.yml version");
-
-    assertContainsSubsequence(validated.argv(), List.of("--project-directory", "C:/host/compose"));
-    assertContainsSubsequence(
-        validated.argv(), List.of("-f", "C:/host/compose/docker-compose.yml"));
-    assertContainsSubsequence(
-        validated.argv(), List.of("--env-file", workspace.resolve("compose/.env").toString()));
-    assertEquals("version", validated.argv().getLast());
-  }
-
   private static void assertContainsSubsequence(List<String> haystack, List<String> needle) {
     assertFalse(needle.isEmpty());
 
@@ -432,7 +376,7 @@ class ApplicationServicesTest {
   }
 
   private static ProjectPathsConfig pathsConfig(
-      Path workspaceRoot, Path envPath, Path targetsPath, String hostCompose) {
+      Path workspaceRoot, Path envPath, Path targetsPath) {
     ProjectPathsConfig.Workspace workspace =
         new ProjectPathsConfig.Workspace() {
           @Override
@@ -458,8 +402,8 @@ class ApplicationServicesTest {
 
     return new ProjectPathsConfig() {
       @Override
-      public Optional<String> hostCompose() {
-        return Optional.ofNullable(hostCompose);
+      public Optional<String> containerName() {
+        return Optional.empty();
       }
 
       @Override

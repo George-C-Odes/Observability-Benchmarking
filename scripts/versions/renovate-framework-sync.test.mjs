@@ -148,7 +148,7 @@ test('only active version values may change, preserving local settings and comme
   assert.deepEqual(validateVersionChange(env, env), []);
   assert.deepEqual(validateVersionChange(env, env.replace(/^PEKKO_CORE_VERSION:.*$/m, 'PEKKO_CORE_VERSION: 9.0.1')), ['PEKKO_CORE_VERSION']);
   assert.throws(() => validateVersionChange(env, `${updated}\nORCH_API_KEY: another\n`), /only active/);
-  assert.throws(() => validateVersionChange(env, updated.replace('HOST_REPO:', 'OTHER_REPO:')), /only active/);
+  assert.throws(() => validateVersionChange(env, updated.replace('WORKSPACE:', 'OTHER_WORKSPACE:')), /only active/);
   assert.throws(() => validateVersionChange(env, `${env}\nQUARKUS_VERSION: 9.0.1\n`), /one literal/);
   assert.throws(() => validateVersionChange(env, env.replace(/(^QUARKUS_VERSION:)[^\r\n]+/m, '$1 $(echo hacked)')), /one literal/);
   for (const version of ['0.0.1', '9.0.1-RC_1']) {

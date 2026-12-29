@@ -17,7 +17,7 @@ describe('/api/env route', () => {
   });
 
   it('GET passes on what the orchestrator read', async () => {
-    const file = { content: 'HOST_REPO: /repo', version: 'v1', hostRepoSet: true };
+    const file = { content: 'EXPORT_DIR: /repo', version: 'v1' };
     vi.mocked(orch.getEnvFile).mockResolvedValue(file);
     const res = await GET(new NextRequest('http://localhost/api/env'));
     expect(res.status).toBe(200);

@@ -250,14 +250,6 @@ Before you begin, ensure you have the following installed:
 - **Docker**: Version 20.10 or higher
 - **Docker Compose**: Version 2.0 or higher (modern Compose CLI)
 
-#### Required local path setting (`HOST_REPO`)
-
-This repo is orchestrated via the `compose/` project directory.
-
-⚠️ **Important**: in `compose/.env`, you must set `HOST_REPO` to the **absolute path** of the repository root on your machine (for example: `C:\Users\you\dev\Observability-Benchmarking`).
-
-If `HOST_REPO` is not set correctly, bind-mounts used by the dashboard/orchestrator and benchmark tooling won’t resolve and the environment won’t start cleanly.
-
 #### System requirements
 
 - Minimum: 12 GB RAM, 4 CPU cores

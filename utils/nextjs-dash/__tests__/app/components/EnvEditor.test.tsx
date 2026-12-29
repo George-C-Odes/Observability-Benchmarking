@@ -8,16 +8,13 @@ vi.mock(
   '@/lib/clientLogger',
   async () => (await import('@/__tests__/_helpers/componentModuleMocks')).CLIENT_LOGGER_MODULE_MOCK,
 );
-vi.mock('@/app/components/ui/InwardPulse', () => ({
-  InwardPulse: ({ active }: { active: boolean }) => active && <span data-testid="pulse" />,
-}));
 
 import EnvEditor from '@/app/components/EnvEditor';
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
-const SAMPLE_ENV = `# Project root
-HOST_REPO: /home/user/project
+const SAMPLE_ENV = `# Output folder
+EXPORT_DIR: /home/user/results
 # FYI: read-only value
 COMPOSE_PROJECT_NAME: obs-bench
 # Load settings
@@ -90,8 +87,8 @@ describe('EnvEditor', () => {
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText('HOST_REPO')).toBeInTheDocument();
-    expect(screen.getByLabelText('HOST_REPO')).toHaveValue('/home/user/project');
+    expect(screen.getByLabelText('EXPORT_DIR')).toBeInTheDocument();
+    expect(screen.getByLabelText('EXPORT_DIR')).toHaveValue('/home/user/results');
     expect(screen.getByLabelText('COMPOSE_PROJECT_NAME')).toBeInTheDocument();
     expect(screen.getByLabelText('RATE')).toBeInTheDocument();
     expect(screen.getByLabelText('DURATION')).toBeInTheDocument();
@@ -107,8 +104,8 @@ describe('EnvEditor', () => {
 
     // COMPOSE_PROJECT_NAME has "FYI" in its comment → disabled
     expect(screen.getByLabelText('COMPOSE_PROJECT_NAME')).toBeDisabled();
-    // HOST_REPO does not have "FYI" → enabled
-    expect(screen.getByLabelText('HOST_REPO')).not.toBeDisabled();
+    // EXPORT_DIR does not have "FYI" → enabled
+    expect(screen.getByLabelText('EXPORT_DIR')).not.toBeDisabled();
   });
 
   it('shows error message when fetch fails', async () => {
@@ -199,48 +196,12 @@ describe('EnvEditor', () => {
       expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 
-    mockFetchEnv('HOST_REPO: /updated/path\nRATE: 999');
+    mockFetchEnv('EXPORT_DIR: /updated/path\nRATE: 999');
 
     await user.click(screen.getByRole('button', { name: /Reload/i }));
 
-    await waitFor(() => expect(screen.getByLabelText('HOST_REPO')).toHaveValue('/updated/path'));
+    await waitFor(() => expect(screen.getByLabelText('EXPORT_DIR')).toHaveValue('/updated/path'));
     expect(screen.getByLabelText('RATE')).toHaveValue('999');
-  });
-
-  it('shows helper text for empty HOST_REPO', async () => {
-    mockFetchEnv('# Project root\nHOST_REPO: \nRATE: 100');
-    render(<EnvEditor />);
-
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    });
-
-    expect(screen.getByText('HOST_REPO not set in .env')).toBeInTheDocument();
-  });
-
-  it('draws attention to HOST_REPO when it is empty, not when it is filled in', async () => {
-    mockFetchEnv('HOST_REPO:\nRATE: 100');
-    render(<EnvEditor />);
-    const field = await screen.findByLabelText('HOST_REPO');
-    expect(await screen.findByTestId('pulse')).toBeInTheDocument();
-
-    fireEvent.change(field, { target: { value: '/repo' } });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(screen.queryByTestId('pulse')).not.toBeInTheDocument();
-
-    fireEvent.change(field, { target: { value: '' } });
-    expect(await screen.findByTestId('pulse')).toBeInTheDocument();
-  });
-
-  it('does not show helper text when HOST_REPO has a value', async () => {
-    mockFetchEnv();
-    render(<EnvEditor />);
-
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    });
-
-    expect(screen.queryByText('HOST_REPO not set in .env')).not.toBeInTheDocument();
   });
 
   it('parses multi-colon values correctly (e.g. paths with colons)', async () => {
