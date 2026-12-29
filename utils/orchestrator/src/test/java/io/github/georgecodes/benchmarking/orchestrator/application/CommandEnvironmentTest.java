@@ -21,6 +21,9 @@ class CommandEnvironmentTest {
   private static final Map<String, String> BUILD_DEFAULTS =
       Map.of("DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1");
 
+  /** Looks like a mount, so that a test fails if errors are read as output. */
+  private static final String LOOKUP_ERROR = "/workspace/compose\t/from/stderr/compose";
+
   private final List<List<String>> lookups = new ArrayList<>();
 
   @ParameterizedTest
@@ -98,9 +101,11 @@ class CommandEnvironmentTest {
     CommandEnvironment environment = inContainer(1, "/workspace/compose\t/repo/compose");
 
     for (int attempt = 1; attempt <= 2; attempt++) {
-      assertThrows(
-          IllegalStateException.class,
-          () -> environment.forCommand(command("docker", "compose", "up")));
+      var failure =
+          assertThrows(
+              IllegalStateException.class,
+              () -> environment.forCommand(command("docker", "compose", "up")));
+      assertTrue(failure.getMessage().endsWith("docker inspect failed: " + LOOKUP_ERROR));
       assertEquals(attempt, lookups.size());
     }
   }
@@ -118,7 +123,7 @@ class CommandEnvironmentTest {
     return (argv, workspace, variables, sink) -> {
       lookups.add(argv);
       sink.emit(JobEvent.status("EXEC docker inspect"));
-      sink.emit(JobEvent.log("stderr", "/workspace/compose\t/from/stderr/compose"));
+      sink.emit(JobEvent.log("stderr", LOOKUP_ERROR));
       for (String line : lines) {
         sink.emit(JobEvent.log("stdout", line));
       }

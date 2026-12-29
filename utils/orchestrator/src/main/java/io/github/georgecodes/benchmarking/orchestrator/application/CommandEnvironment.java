@@ -35,6 +35,12 @@ public class CommandEnvironment {
   /** Output stream of the lookup that has its result. */
   private static final String STDOUT = "stdout";
 
+  /** Output stream of the lookup that has its errors. */
+  private static final String STDERR = "stderr";
+
+  /** Start of the message when the path is unknown. */
+  private static final String LOOKUP_FAILED = "Can't find the repository's path on the host: ";
+
   /** Prints the target and source of each mount, separated by a tab. */
   private static final String MOUNTS_FORMAT =
       "{{range .Mounts}}{{printf \"%s\\t%s\\n\" .Destination .Source}}{{end}}";
@@ -94,6 +100,7 @@ public class CommandEnvironment {
   private String findHostRepo(String container)
       throws IOException, InterruptedException, ExecutionException, TimeoutException {
     var output = new ConcurrentLinkedQueue<String>();
+    var errors = new ConcurrentLinkedQueue<String>();
     var result =
         commandRunner.run(
             List.of(
@@ -103,18 +110,25 @@ public class CommandEnvironment {
             event -> {
               if (STDOUT.equals(event.stream())) {
                 output.add(event.message());
+              } else if (STDERR.equals(event.stream())) {
+                errors.add(event.message());
               }
             });
+    if (result.exitCode() != 0) {
+      throw new IllegalStateException(
+          LOOKUP_FAILED + "docker inspect failed: " + String.join(" ", errors));
+    }
 
     String prefix = paths.workspace().compose() + "\t";
     return output.stream()
-        .filter(line -> result.exitCode() == 0 && line.startsWith(prefix))
+        .filter(line -> line.startsWith(prefix))
         .map(line -> line.substring(prefix.length()).strip())
         .flatMap(source -> parentOfComposeFolder(source).stream())
         .findFirst()
         .orElseThrow(() ->
             new IllegalStateException(
-                "Can't find the repository's path on the host: container '"
+                LOOKUP_FAILED
+                    + "container '"
                     + container
                     + "' has no usable mount for "
                     + paths.workspace().compose()
