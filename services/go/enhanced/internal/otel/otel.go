@@ -79,19 +79,14 @@ func Setup(ctx context.Context, cfg config.Config, baseLogger *slog.Logger) (*Te
 		return &Telemetry{Enabled: false, Shutdown: func(context.Context) error { return nil }}, nil
 	}
 
-	isURL, endpoint, err := parseEndpoint(cfg.OtelEndpoint)
-	if err != nil {
-		return nil, err
-	}
-
 	// ---- Shared gRPC connection (one conn for traces+metrics+logs) ----
-	target, err := grpcTarget(isURL, endpoint)
+	target, err := grpcTarget(cfg.OtelEndpoint)
 	if err != nil {
 		return nil, err
 	}
 	conn, err := newOTLPConn(target, cfg.OtelInsecure)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create OTLP connection: %w", err)
 	}
 
 	shutdowns := make([]func(context.Context) error, 0, 6)
@@ -235,26 +230,13 @@ func shutdownAll(ctx context.Context, shutdowns []func(context.Context) error) e
 	return errors.Join(errs...)
 }
 
-func parseEndpoint(v string) (isURL bool, endpoint string, err error) {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return false, "", fmt.Errorf("empty OTLP endpoint")
+// grpcTarget returns the gRPC target of an OTLP endpoint, given as host:port or as a URL.
+func grpcTarget(endpoint string) (string, error) {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return "", errors.New("empty OTLP endpoint")
 	}
-	if strings.Contains(v, "://") {
-		u, err := url.Parse(v)
-		if err != nil {
-			return false, "", fmt.Errorf("invalid OTLP endpoint URL %q: %w", v, err)
-		}
-		if u.Host == "" {
-			return false, "", fmt.Errorf("invalid OTLP endpoint URL %q: missing host", v)
-		}
-		return true, v, nil
-	}
-	return false, v, nil
-}
-
-func grpcTarget(isURL bool, endpoint string) (string, error) {
-	if !isURL {
+	if !strings.Contains(endpoint, "://") {
 		return endpoint, nil
 	}
 	u, err := url.Parse(endpoint)

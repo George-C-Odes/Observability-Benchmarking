@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -38,9 +39,18 @@ const (
 )
 
 func main() {
+	if err := run(); err != nil {
+		slog.Error("startup failed", slog.Any("err", err))
+		os.Exit(1)
+	}
+}
+
+// run serves requests until a signal arrives or the server fails. It returns an error only when
+// the service cannot be set up.
+func run() error {
 	cfg, err := config.LoadFromEnv()
 	if err != nil {
-		panic(err)
+		return fmt.Errorf("load configuration: %w", err)
 	}
 
 	bootstrapLogger := logging.NewJSONLogger(boot.ParseLogLevel(cfg.LogLevel)).With(slog.String("service", serviceName))
@@ -54,8 +64,7 @@ func main() {
 	var tel *appotel.Telemetry
 	tel, err = appotel.Setup(ctx, cfg, bootstrapLogger)
 	if err != nil {
-		bootstrapLogger.Error("telemetry setup failed", slog.Any("err", err))
-		os.Exit(1)
+		return fmt.Errorf("set up telemetry: %w", err)
 	}
 
 	logger := bootstrapLogger
@@ -74,8 +83,7 @@ func main() {
 
 	c, err := cache.New(cfg.CacheSize, cfg.CacheImpl)
 	if err != nil {
-		logger.Error("cache init failed", slog.Any("err", err))
-		os.Exit(1)
+		return fmt.Errorf("create cache: %w", err)
 	}
 
 	// Handler uses:
@@ -89,8 +97,7 @@ func main() {
 		SpansEnabled: &cfg.HandlerSpansEnabled,
 	})
 	if err != nil {
-		logger.Error("handler init failed", slog.Any("err", err))
-		os.Exit(1)
+		return fmt.Errorf("create handler: %w", err)
 	}
 
 	// ---------- Fiber: tuned for max throughput on 2 vCPUs ----------
@@ -107,8 +114,7 @@ func main() {
 
 	// ---- HTTP instrumentation ----
 	if err := setupHTTPInstrumentation(app, cfg, logger); err != nil {
-		logger.Error(err.Error(), slog.String("mode", cfg.HTTPTracesMode))
-		os.Exit(1)
+		return fmt.Errorf("set up HTTP instrumentation (mode %q): %w", cfg.HTTPTracesMode, err)
 	}
 
 	// Lightweight liveness/readiness endpoints
@@ -146,6 +152,7 @@ func main() {
 	_ = app.ShutdownWithContext(shutdownCtx)
 	_ = tel.Shutdown(shutdownCtx)
 	_ = c.Close()
+	return nil
 }
 
 func setupHTTPInstrumentation(app *fiber.App, cfg config.Config, logger *slog.Logger) error {

@@ -9,9 +9,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/signal"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"hello/internal/config"
 
@@ -23,31 +26,31 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-// Exercise the real startup and cleanup path without signals or a live collector.
-// Holding the port open makes Listen fail deterministically on Linux and Windows.
-func TestMainReturnsOnBindFailure(t *testing.T) {
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("reserve port: %v", err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	_, port, err := net.SplitHostPort(listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
+// startupEnv configures main to listen on the given port, without telemetry.
+func startupEnv(t *testing.T, port string) {
+	t.Helper()
 	for key, value := range map[string]string{
 		"HOST": "127.0.0.1", "PORT": port,
 		"CACHE_IMPL": "map", "CACHE_SIZE": "2", "LOG_LEVEL": "info",
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "", "OTEL_RESOURCE_ATTRIBUTES": "",
+		"OTEL_LOGS_ENABLED": "false", "OTEL_METRICS_ENABLED": "false",
 		"OTEL_HTTP_ENABLED": "true", "OTEL_HTTP_TRACES_MODE": "minimal",
 		"OTEL_HTTP_SPAN_NAME_MODE": "constant", "OTEL_METRIC_EXPORT_INTERVAL": "15000",
 		"PYROSCOPE_ENABLED": "false", "PYROSCOPE_UPLOAD_INTERVAL": "15s",
 	} {
 		t.Setenv(key, value)
 	}
+}
 
+// captureStartup isolates the global state that main changes. The returned function reads what
+// main wrote to stdout.
+func captureStartup(t *testing.T) func() string {
+	t.Helper()
 	output, err := os.CreateTemp(t.TempDir(), "startup-*.log")
 	if err != nil {
 		t.Fatal(err)
@@ -69,20 +72,154 @@ func TestMainReturnsOnBindFailure(t *testing.T) {
 		signal.Reset(syscall.SIGINT, syscall.SIGTERM)
 		_ = output.Close()
 	})
+	return func() string {
+		logs, err := os.ReadFile(output.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(logs)
+	}
+}
+
+// reservePort returns a port that stays in use, so that Listen fails deterministically on Linux
+// and Windows.
+func reservePort(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve port: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	return strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+}
+
+// Exercise the real startup and cleanup path without signals or a live collector.
+func TestMainReturnsOnBindFailure(t *testing.T) {
+	port := reservePort(t)
+	startupEnv(t, port)
+	logs := captureStartup(t)
 
 	main()
-	if _, err := output.Seek(0, io.SeekStart); err != nil {
-		t.Fatal(err)
+	for _, want := range []string{`"msg":"starting server"`, `"addr":"127.0.0.1:` + port + `"`, `"msg":"server error"`, `"err":`} {
+		if !strings.Contains(logs(), want) {
+			t.Errorf("startup output missing %s: %s", want, logs())
+		}
 	}
-	logs, err := io.ReadAll(output)
+}
+
+func TestRunSendsLogsToStdoutAndTheCollector(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"msg":"starting server"`, `"addr":"` + listener.Addr().String() + `"`, `"msg":"server error"`, `"err":`} {
-		if !strings.Contains(string(logs), want) {
-			t.Errorf("startup output missing %s: %s", want, logs)
+	calls := make(chan string, 100)
+	collector := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
+		method, _ := grpc.MethodFromServerStream(stream)
+		calls <- method
+		// Not retried by the exporter, so that the shutdown stays fast.
+		return status.Error(codes.Unimplemented, "test collector")
+	}))
+	go func() { _ = collector.Serve(listener) }()
+	t.Cleanup(collector.Stop)
+
+	startupEnv(t, reservePort(t))
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", listener.Addr().String())
+	t.Setenv("OTEL_LOGS_ENABLED", "true")
+	logs := captureStartup(t)
+
+	if err := run(); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if !strings.Contains(logs(), `"msg":"starting server"`) {
+		t.Errorf("logs are missing on stdout: %s", logs())
+	}
+	select {
+	case method := <-calls:
+		if method != "/opentelemetry.proto.collector.logs.v1.LogsService/Export" {
+			t.Errorf("collector call = %s, want a log export", method)
+		}
+	default:
+		t.Error("no logs reached the collector")
+	}
+}
+
+func TestRunRejectsInvalidSettings(t *testing.T) {
+	for _, tc := range []struct{ key, value, want string }{
+		{"OTEL_HTTP_TRACES_MODE", "unknown", "load configuration"},
+		{"OTEL_EXPORTER_OTLP_ENDPOINT", "http://", "set up telemetry"},
+		{"CACHE_IMPL", "unknown", "create cache"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			startupEnv(t, "0")
+			t.Setenv(tc.key, tc.value)
+			logs := captureStartup(t)
+			if err := run(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("run error = %v, want %q", err, tc.want)
+			}
+			if strings.Contains(logs(), "starting server") {
+				t.Error("the server was started with invalid settings")
+			}
+		})
+	}
+}
+
+func TestRunStopsGracefullyOnSigterm(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot send SIGTERM to a process")
+	}
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(free.Addr().(*net.TCPAddr).Port)
+	if err := free.Close(); err != nil {
+		t.Fatal(err)
+	}
+	startupEnv(t, port)
+	logs := captureStartup(t)
+	// Until run listens for the signal itself, it would end the test process.
+	guard := make(chan os.Signal, 1)
+	signal.Notify(guard, syscall.SIGTERM)
+
+	self, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	ready := false
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if !ready {
+			base := "http://127.0.0.1:" + port
+			ready = respondsOK(base+"/healthz") && respondsOK(base+"/readyz") && respondsOK(base+"/livez")
+			continue
+		}
+		if err := self.Signal(syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("run: %v", err)
+			}
+			if !strings.Contains(logs(), `"msg":"shutdown signal received"`) {
+				t.Errorf("the signal was not logged: %s", logs())
+			}
+			return
+		case <-time.After(time.Second):
 		}
 	}
+	t.Fatalf("the server did not start and stop in time (ready: %v): %s", ready, logs())
+}
+
+func respondsOK(url string) bool {
+	client := http.Client{Timeout: time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 func TestSetupHTTPInstrumentation(t *testing.T) {
