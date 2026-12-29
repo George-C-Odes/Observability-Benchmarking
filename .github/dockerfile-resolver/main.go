@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -29,8 +30,7 @@ import (
 	"github.com/moby/buildkit/frontend/dockerfile/instructions"
 	"github.com/moby/buildkit/frontend/dockerfile/linter"
 	"github.com/moby/buildkit/frontend/dockerfile/parser"
-	"github.com/moby/buildkit/frontend/dockerui"
-	digest "github.com/opencontainers/go-digest"
+	"github.com/opencontainers/go-digest"
 	ocispecs "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
@@ -38,6 +38,7 @@ const (
 	buildkitModule = "github.com/moby/buildkit"
 	maxInputBytes  = 64 << 20
 	targetStageArg = "TARGETSTAGE"
+	frontend1290   = "1.29.0"
 )
 
 // The docker/dockerfile release whose frontend code each BuildKit release
@@ -48,7 +49,7 @@ const (
 //	git diff --stat v0.35.0 v0.35.2 -- frontend/dockerfile frontend/dockerui
 //
 // Add each BuildKit release, checked the same way, before go.mod moves to it.
-var frontendReleases = map[string]string{"v0.35.0": "1.29.0", "v0.35.1": "1.29.0", "v0.35.2": "1.29.0"}
+var frontendReleases = map[string]string{"v0.35.0": frontend1290, "v0.35.1": frontend1290, "v0.35.2": frontend1290}
 
 // The hosted runners and every image in this repository are linux/amd64.
 var platform = ocispecs.Platform{OS: "linux", Architecture: "amd64"}
@@ -178,7 +179,7 @@ func main() {
 	trustedList := flag.String("trusted-registries", "", "comma-separated registries images may come from; any other fails before a request (default: any)")
 	flag.CommandLine.SetOutput(os.Stderr)
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, `usage: dockerfile-resolver [-offline] [-trusted-registries docker.io,...] < [{"path": "...", "source": "..."}, ...]`)
+		_, _ = fmt.Fprintln(os.Stderr, `usage: dockerfile-resolver [-offline] [-trusted-registries docker.io,...] < [{"path": "...", "source": "..."}, ...]`)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -193,7 +194,7 @@ func main() {
 		err = run(*offline, trusted, os.Stdin, os.Stdout)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "dockerfile-resolver:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "dockerfile-resolver:", err)
 		os.Exit(2)
 	}
 }
@@ -206,7 +207,7 @@ func parseTrusted(list string, given bool) (map[string]struct{}, error) {
 		return nil, nil
 	}
 	trusted := map[string]struct{}{}
-	for _, registry := range strings.Split(list, ",") {
+	for registry := range strings.SplitSeq(list, ",") {
 		if registry = strings.TrimSpace(registry); registry != "" {
 			trusted[registry] = struct{}{}
 		}
@@ -327,34 +328,58 @@ func addSkips(skips map[string]struct{}, options string) error {
 // declaresTargetStage reports an ARG TARGETSTAGE with a default, or an ONBUILD
 // trigger that names TARGETSTAGE. A build argument would override either.
 func declaresTargetStage(metaArgs []instructions.ArgCommand, stages []instructions.Stage) bool {
-	defaults := func(arg *instructions.ArgCommand) bool {
-		for _, kv := range arg.Args {
-			if kv.Key == targetStageArg && kv.Value != nil {
-				return true
-			}
-		}
-		return false
+	if slices.ContainsFunc(metaArgs, defaultsTargetStage) {
+		return true
 	}
-	for i := range metaArgs {
-		if defaults(&metaArgs[i]) {
+	for _, stage := range stages {
+		if slices.ContainsFunc(stage.Commands, commandDeclaresTargetStage) {
 			return true
 		}
 	}
-	for _, stage := range stages {
-		for _, command := range stage.Commands {
-			switch c := command.(type) {
-			case *instructions.ArgCommand:
-				if defaults(c) {
-					return true
-				}
-			case *instructions.OnbuildCommand:
-				if strings.Contains(c.Expression, targetStageArg) {
-					return true
-				}
-			}
-		}
+	return false
+}
+
+func commandDeclaresTargetStage(command instructions.Command) bool {
+	switch c := command.(type) {
+	case *instructions.ArgCommand:
+		return defaultsTargetStage(*c)
+	case *instructions.OnbuildCommand:
+		return strings.Contains(c.Expression, targetStageArg)
 	}
 	return false
+}
+
+func defaultsTargetStage(arg instructions.ArgCommand) bool {
+	return slices.ContainsFunc(arg.Args, func(kv instructions.KeyValuePairOptional) bool {
+		return kv.Key == targetStageArg && kv.Value != nil
+	})
+}
+
+// stageTarget returns the target and build arguments that resolve the stage at
+// index as the final build sees it. Each stage but the last resolves with
+// itself as the target, which sets TARGETSTAGE. The final build sets it to the
+// last stage's name, or "default", and a build argument restores that value
+// exactly unless an ARG TARGETSTAGE default, which a build argument would
+// override, exists.
+func stageTarget(stages []instructions.Stage, index int, targetStageDefault bool) (string, map[string]string, error) {
+	last := len(stages) - 1
+	if index == last {
+		// An empty target is the last stage. AllStages makes the frontend
+		// resolve and check every stage, as docker build --check does.
+		return "", map[string]string{}, nil
+	}
+	name := stages[index].Name
+	if name == "" {
+		return "", nil, fmt.Errorf("stage %d has no name, so it cannot be resolved on its own; add AS <name>", index)
+	}
+	if targetStageDefault {
+		return "", nil, fmt.Errorf("stage %s cannot be resolved as the final build sees it: an ARG TARGETSTAGE default or an ONBUILD trigger naming TARGETSTAGE depends on the target", name)
+	}
+	finalTarget := stages[last].Name
+	if finalTarget == "" {
+		finalTarget = "default"
+	}
+	return name, map[string]string{targetStageArg: finalTarget}, nil
 }
 
 func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResolver, trusted map[string]struct{}) fileReport {
@@ -383,31 +408,14 @@ func resolveFile(ctx context.Context, source []byte, resolver llb.ImageMetaResol
 		file.Error = "no FROM instruction"
 		return file
 	}
-	// Each stage but the last resolves with itself as the target, which sets
-	// TARGETSTAGE. The final build sets it to the last stage's name, or
-	// "default", and a build argument restores that value exactly unless an
-	// ARG TARGETSTAGE default, which a build argument would override, exists.
-	finalTarget := stages[len(stages)-1].Name
-	if finalTarget == "" {
-		finalTarget = "default"
-	}
 	targetStageDefault := declaresTargetStage(metaArgs, stages)
 	results := newCollector(resolver, trusted)
 	for index, stage := range stages {
 		final := index == len(stages)-1
-		if !final && stage.Name == "" {
-			file.Error = fmt.Sprintf("stage %d has no name, so it cannot be resolved on its own; add AS <name>", index)
+		target, buildArgs, err := stageTarget(stages, index, targetStageDefault)
+		if err != nil {
+			file.Error = err.Error()
 			return file
-		}
-		target, buildArgs := stage.Name, map[string]string{targetStageArg: finalTarget}
-		if !final && targetStageDefault {
-			file.Error = "stage " + stage.Name + " cannot be resolved as the final build sees it: an ARG TARGETSTAGE default or an ONBUILD trigger naming TARGETSTAGE depends on the target"
-			return file
-		}
-		if final {
-			// An empty target is the last stage. AllStages makes the frontend
-			// resolve and check every stage, as docker build --check does.
-			target, buildArgs = "", map[string]string{}
 		}
 		user, err := resolveStage(ctx, source, target, buildArgs, final, results)
 		if err != nil {
@@ -478,7 +486,8 @@ func setsUser(stage instructions.Stage) bool {
 func resolveStage(ctx context.Context, source []byte, target string, buildArgs map[string]string, final bool, results *collector) (string, error) {
 	targetPlatform := platform
 	result, err := dockerfile2llb.Dockerfile2LLB(ctx, source, dockerfile2llb.ConvertOpt{
-		Config:         dockerui.Config{BuildArgs: buildArgs, Target: target},
+		BuildArgs:      buildArgs,
+		Target:         target,
 		MetaResolver:   results,
 		TargetPlatform: &targetPlatform,
 		AllStages:      final,

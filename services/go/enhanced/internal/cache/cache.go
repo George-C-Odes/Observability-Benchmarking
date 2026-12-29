@@ -198,7 +198,7 @@ func (c *ristrettoCache) Size() int { return c.size }
 func (c *ristrettoCache) Close() error { c.c.Close(); return nil }
 
 func retrySetRistretto(c *ristretto.Cache[string, string], key, value string, cost int64, ttl time.Duration) {
-	for i := 0; i < 16; i++ {
+	for range 16 {
 		if c.SetWithTTL(key, value, cost, ttl) {
 			return
 		}

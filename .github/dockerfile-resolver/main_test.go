@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/moby/buildkit/client/llb/sourceresolver"
-	digest "github.com/opencontainers/go-digest"
+	"github.com/opencontainers/go-digest"
 )
 
 // fakeResolver answers every lookup with one layerless configuration and

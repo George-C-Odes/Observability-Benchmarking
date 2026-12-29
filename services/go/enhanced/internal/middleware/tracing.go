@@ -148,8 +148,8 @@ func isIgnoredPath(path string, ignore []string) bool {
 	}
 	for _, p := range ignore {
 		// Support exact matches and simple prefix globs like "/health*".
-		if strings.HasSuffix(p, "*") {
-			if strings.HasPrefix(path, strings.TrimSuffix(p, "*")) {
+		if prefix, ok := strings.CutSuffix(p, "*"); ok {
+			if strings.HasPrefix(path, prefix) {
 				return true
 			}
 			continue
