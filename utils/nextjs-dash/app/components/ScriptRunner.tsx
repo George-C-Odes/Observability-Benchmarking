@@ -26,6 +26,8 @@ const SECTIONS = [
 const ENV_PROBLEMS = {
   missing: 'HOST_REPO not set in .env',
   unreadable: "Can't read compose/.env. The orchestrator may be down. Use Refresh to try again.",
+  outdated:
+    'The orchestrator is older than this dashboard. Rebuild both images, and start both containers again.',
 };
 
 export default function ScriptRunner() {
@@ -49,9 +51,7 @@ export default function ScriptRunner() {
   const { copiedText, copy } = useCopyFeedback();
   const { status: hostRepoStatus, recheck: recheckHostRepo } = useHostRepoStatus();
   const envProblem =
-    hostRepoStatus === 'missing' || hostRepoStatus === 'unreadable'
-      ? ENV_PROBLEMS[hostRepoStatus]
-      : null;
+    hostRepoStatus === 'checking' || hostRepoStatus === 'set' ? null : ENV_PROBLEMS[hostRepoStatus];
 
   const [loadErrorDismissed, setLoadErrorDismissed] = useState(false);
   const [showCustomCommand, setShowCustomCommand] = useState(false);

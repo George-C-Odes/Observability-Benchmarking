@@ -106,6 +106,14 @@ Then open:
   - `ORCH_URL` (server-to-server URL)
   - `ORCH_API_KEY`
 
+### Script Runner says that the orchestrator is older than the dashboard
+
+The two images belong together. Rebuild and start both, from the repository root:
+
+```bash
+docker compose --project-directory compose up nextjs-dash orchestrator --build -d
+```
+
 ### SSE streams stop early
 
 Some environments terminate long-lived HTTP connections.
@@ -370,11 +378,14 @@ docker buildx build --load -t {{NEXTJS_DASH_IMAGE}} -f utils/nextjs-dash/Dockerf
 
 ### Option 3: Run the container:
 
+The orchestrator must be running through Docker Compose. The container joins its network, because the orchestrator's port is published only on the loopback interface of the host. Stop the dashboard of Docker Compose first, which uses the same port.
+
 macOS/Linux (bash):
 
 ```bash
 docker run -p 127.0.0.1:3001:3001 \
-  -e ORCH_URL=http://host.docker.internal:3002 \
+  --network observability-benchmarking_default \
+  -e ORCH_URL=http://orchestrator:3002 \
   -e ORCH_API_KEY=change-me \
   {{NEXTJS_DASH_IMAGE}}
 ```
@@ -383,7 +394,8 @@ Windows (PowerShell):
 
 ```powershell
 docker run -p 127.0.0.1:3001:3001 `
-  -e ORCH_URL=http://host.docker.internal:3002 `
+  --network observability-benchmarking_default `
+  -e ORCH_URL=http://orchestrator:3002 `
   -e ORCH_API_KEY=change-me `
   {{NEXTJS_DASH_IMAGE}}
 ```
