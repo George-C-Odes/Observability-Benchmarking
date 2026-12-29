@@ -105,6 +105,51 @@ test('only env-driven downstream versions are disabled; existing safeguards rema
   assert.equal(config.vulnerabilityAlerts.minimumReleaseAge, '0 days');
 });
 
+test('Renovate looks up every Maven package in the mirror instead of Maven Central', () => {
+  const rules = config.packageRules.filter(({ registryUrls }) => registryUrls);
+  assert.equal(rules.length, 1);
+  const { description, ...rule } = rules[0];
+  assert.ok(description);
+  // Any further matcher would leave some packages on the rate-limited registry.
+  assert.deepEqual(rule, {
+    matchDatasources: ['maven'],
+    registryUrls: ['https://maven-central.storage-download.googleapis.com/maven2'],
+  });
+});
+
+test('Renovate skips digest pins only for image tags assembled from build arguments', () => {
+  const rules = config.packageRules.filter(({ matchUpdateTypes, enabled }) => enabled === false && matchUpdateTypes?.includes('pinDigest'));
+  assert.equal(rules.length, 1);
+  const [{ matchManagers, matchFileNames, matchPackageNames, matchUpdateTypes }] = rules;
+  assert.deepEqual(matchManagers, ['dockerfile']);
+  assert.deepEqual(matchUpdateTypes, ['pinDigest'], 'Digest refreshes must stay enabled');
+  const listing = childProcess.spawnSync('git', ['ls-files', '--', '*Dockerfile'], { cwd: resolveRepoPath('.'), encoding: 'utf8' });
+  assert.equal(listing.status, 0);
+  const assembled = new Set();
+  for (const file of listing.stdout.split('\n').filter(Boolean)) {
+    const content = readFileSync(resolveRepoPath(file), 'utf8');
+    for (const [, image, tag] of content.matchAll(/^(?:FROM\s+(?:--\S+\s+)*|ARG\s+IMAGE_\w+=)([\w./-]+):(\S+)/gm)) {
+      const skipped = matchPackageNames.includes(image) && matchFileNames.some((pattern) => path.posix.matchesGlob(file, pattern));
+      assert.equal(skipped, tag.includes('$'), `${file}: ${image}:${tag}`);
+      if (skipped) assembled.add(image);
+    }
+  }
+  assert.deepEqual([...assembled].toSorted((a, b) => a.localeCompare(b)), matchPackageNames.toSorted((a, b) => a.localeCompare(b)));
+});
+
+test('CPython minor releases need approval without hiding patch releases', () => {
+  const rules = config.packageRules.filter(({ matchPackageNames }) => matchPackageNames?.includes('python/cpython'));
+  const approval = rules.filter(({ dependencyDashboardApproval }) => dependencyDashboardApproval !== undefined);
+  assert.equal(approval.length, 1);
+  assert.equal(approval[0].dependencyDashboardApproval, true);
+  assert.deepEqual(approval[0].matchUpdateTypes, ['minor']);
+  const separate = rules.filter(({ separateMinorPatch }) => separateMinorPatch !== undefined);
+  assert.equal(separate.length, 1);
+  assert.equal(separate[0].separateMinorPatch, true);
+  // Renovate splits updates during lookup, before any update type exists to match.
+  assert.equal(separate[0].matchUpdateTypes, undefined);
+});
+
 test('release-age gates preserve registry policies and scope GitHub tags to CPython', () => {
   const ageRules = config.packageRules.filter(({ minimumReleaseAge }) => minimumReleaseAge !== undefined);
   const registry = ageRules.find(({ matchDatasources }) => matchDatasources?.includes('npm'));

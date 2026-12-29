@@ -465,6 +465,11 @@
       "ignoreUnstable": true
     },
     {
+      "description": "Look up Maven packages in Google's Maven Central mirror: Maven Central rate-limits the IPs that Mend-hosted Renovate shares (HTTP 429). Remove this rule once Mend routes these lookups through its own proxy (renovatebot/renovate discussion 48599).",
+      "matchDatasources": ["maven"],
+      "registryUrls": ["https://maven-central.storage-download.googleapis.com/maven2"]
+    },
+    {
       "description": "Quarkus publishes four-part hotfixes such as 4.0.2.1 without moving Maven Central's latest tag past 4.0.2, so Renovate would skip them.",
       "matchDatasources": ["maven"],
       "matchPackageNames": ["io.quarkus.platform:quarkus-bom"],
@@ -529,6 +534,14 @@
       "matchFileNames": ["services/go/**/Dockerfile", "services/python/django/**/Dockerfile"],
       "matchPackageNames": ["golang", "python"],
       "matchUpdateTypes": ["major", "minor", "patch", "pin"],
+      "enabled": false
+    },
+    {
+      "description": "These builder tags are assembled from several ARGs, so Renovate cannot write a digest into them and the whole pin PR fails. Literal image references stay digest-pinned.",
+      "matchManagers": ["dockerfile"],
+      "matchFileNames": ["services/java/**/Dockerfile", "services/go/**/Dockerfile", "services/python/django/**/Dockerfile"],
+      "matchPackageNames": ["maven", "container-registry-frankfurt.oracle.com/graalvm/native-image", "golang", "python"],
+      "matchUpdateTypes": ["pinDigest"],
       "enabled": false
     },
     {
@@ -599,6 +612,19 @@
       "matchUpdateTypes": [
         "major"
       ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Offer CPython patch releases separately, so a minor release waiting for approval does not hide them.",
+      "matchDatasources": ["github-tags"],
+      "matchPackageNames": ["python/cpython"],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "CPython minor releases can break compatibility like other projects' majors, so they need the same opt-in.",
+      "matchDatasources": ["github-tags"],
+      "matchPackageNames": ["python/cpython"],
+      "matchUpdateTypes": ["minor"],
       "dependencyDashboardApproval": true
     },
     {
