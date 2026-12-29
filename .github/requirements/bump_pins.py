@@ -1,7 +1,7 @@
 """Move the exact pins in the hand-edited Python CI inputs to their newest aged release.
 
 pip-compile --upgrade never loosens an == pin, so without this step pip, pip-tools and
-the build, coverage and Qodana tools stay at whatever release was first pinned. The
+the build, coverage, Qodana and Windows-only tools stay at whatever release was first pinned. The
 python-ci.ps1 Upgrade action runs it in the Linux compiler container before it
 regenerates the locks. Django, Gunicorn and Ruff follow compose/.env and are not here.
 """
@@ -17,7 +17,7 @@ import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-INPUTS = ("pip.in", "lock-compiler.in", "build.in", "coverage.in", "qodana.in")
+INPUTS = ("pip.in", "lock-compiler.in", "build.in", "coverage.in", "qodana.in", "windows.in")
 
 # A pin at the start of a line, with the hash continuation lines that follow it (pip.in keeps
 # its own wheel hash because the bootstrap installs from it before pip.txt can be trusted).

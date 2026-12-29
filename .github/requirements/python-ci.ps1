@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Install', 'InstallDjango', 'Upgrade', 'UpgradeDjango')]
+    [ValidateSet('Install', 'InstallDjango', 'LintDjangoCode', 'LintDjangoFormat', 'Upgrade', 'UpgradeDjango')]
     [string]$Action,
     # Upgrade only: the newest release of each exact pin must be this old, like Renovate's PyPI minimumReleaseAge.
     [ValidateRange(0, 365)]
@@ -29,21 +29,30 @@ function Get-PythonVersion {
     return $match.Matches[0].Groups[1].Value
 }
 
+# The active virtualenv, otherwise the repository .venv that the shared run configurations use. Never a global
+# interpreter: that pollutes it, and Scoop's linked Scripts folder makes pip's own upgrade fail.
+function Get-HostPython {
+    $venv = Join-Path $PWD.Path ($IsWindows ? '.venv/Scripts/python.exe' : '.venv/bin/python')
+    foreach ($candidate in 'python', $venv) {
+        if (-not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
+        # On Linux a .venv that lost its pyvenv.cfg still starts, but as the global interpreter.
+        & $candidate -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)' 2>$null
+        if ($LASTEXITCODE -eq 0) { return $candidate }
+    }
+    throw 'No active virtualenv and no usable .venv in the repository. Create it with: python -m venv --clear .venv'
+}
+
 function Assert-HostPython {
     param([string]$Version)
 
     $minor = ($Version -split '\.')[0..1] -join '.'
-    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required.')"
-    Invoke-CheckedCommand python @('-c', $check)
-    & python -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)'
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warning 'python is not running in a virtualenv; packages will be installed into this interpreter globally.'
-    }
+    $check = "import sys; print(sys.executable, sys.version); sys.exit(0 if '%d.%d' % sys.version_info[:2] == '$minor' else 'Python $minor is required. Deactivate any active virtualenv first, then recreate this one with that Python: python -m venv --clear ' + chr(34) + sys.prefix + chr(34))"
+    Invoke-CheckedCommand $hostPython @('-c', $check)
 }
 
 function Install-HashedPip {
     Write-Host 'Installing the hash-verified pip pinned in pip.in...'
-    Invoke-CheckedCommand python @(
+    Invoke-CheckedCommand $hostPython @(
         '-m', 'pip', 'install', '--upgrade', '--require-hashes', '--only-binary=:all:', '--no-deps',
         '--constraint', '.github/requirements/pip.in', '--requirement', '.github/requirements/pip.txt'
     )
@@ -53,20 +62,23 @@ Push-Location (Join-Path $PSScriptRoot '../..')
 try {
     $pythonVersion = Get-PythonVersion
     if ($Action -eq 'Install') {
+        $hostPython = Get-HostPython
         Assert-HostPython $pythonVersion
         Install-HashedPip
-        Invoke-CheckedCommand python @(
+        $windowsOnly = $IsWindows ? @('--requirement', '.github/requirements/windows.in') : @()
+        Invoke-CheckedCommand $hostPython (@(
             '-m', 'pip', 'install', '--require-hashes', '--only-binary=:all:',
             '--constraint', '.github/requirements/lock-compiler.in', '--requirement', '.github/requirements/lock-compiler.txt'
-        )
-        Invoke-CheckedCommand python @(
+        ) + $windowsOnly)
+        Invoke-CheckedCommand $hostPython @(
             '-m', 'pip', 'install', '--require-hashes', '--only-binary=:all:',
             '--constraint', '.github/requirements/python-ci.txt',
             '--requirement', '.github/requirements/build.in', '--requirement', '.github/requirements/coverage.in',
             '--requirement', '.github/requirements/qodana.in'
         )
-        Invoke-CheckedCommand python @('-m', 'pip', 'check')
+        Invoke-CheckedCommand $hostPython @('-m', 'pip', 'check')
     } elseif ($Action -eq 'InstallDjango') {
+        $hostPython = Get-HostPython
         Assert-HostPython $pythonVersion
         Install-HashedPip
         # Exact pins from both runtime locks, without Pyroscope (no Windows wheels). Not hash-checked: host
@@ -76,14 +88,19 @@ try {
         try {
             Get-Content "$root/WSGI/requirements.txt", "$root/ASGI/requirements.txt" |
                 Where-Object { $_ -notmatch 'pyroscope' } | Set-Content $requirements.FullName
-            Invoke-CheckedCommand python @(
+            Invoke-CheckedCommand $hostPython @(
                 '-m', 'pip', 'install', '--editable', "$root/common", '--requirement', $requirements.FullName,
                 '--requirement', "$root/WSGI/requirements-dev.txt", '--requirement', "$root/ASGI/requirements-dev.txt"
             )
         } finally {
             Remove-Item $requirements.FullName -Force -ErrorAction SilentlyContinue
         }
-        Invoke-CheckedCommand python @('-m', 'pip', 'check')
+        Invoke-CheckedCommand $hostPython @('-m', 'pip', 'check')
+    } elseif ($Action -like 'LintDjango*') {
+        $hostPython = Get-HostPython
+        $ruff = $Action -eq 'LintDjangoCode' ? @('check') : @('format', '--check')
+        $sources = 'common', 'WSGI', 'ASGI' | ForEach-Object { "services/python/django/gunicorn/$_" }
+        Invoke-CheckedCommand $hostPython (@('-m', 'ruff') + $ruff + $sources)
     } else {
         # Bash code is a single Docker argument; only the required trees are mounted.
         $bootstrap = @'
@@ -102,7 +119,7 @@ install_compiler() {
 '@
         if ($Action -eq 'Upgrade') {
             # pip-compile --upgrade keeps == pins, so first move the exact pins in pip.in, lock-compiler.in, build.in,
-            # coverage.in and qodana.in to their newest aged release. Then refresh the compiler lock, reinstall the
+            # coverage.in, qodana.in and windows.in to their newest aged release. Then refresh the compiler lock, reinstall the
             # moved installer and compiler, and regenerate the inventories with them.
             # The first install uses the lock alone, so rerunning Upgrade recovers from an interrupted run.
             $containerCommand = $bootstrap + @"

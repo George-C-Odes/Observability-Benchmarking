@@ -67,7 +67,7 @@ Edit the sibling `README.template.md` files when changing this guide or the ASGI
 
 ### Prerequisites
 
-1. **Python 3.13+** installed and on `PATH`.
+1. **Python** of the `PYTHON_VERSION` minor in `compose/.env`, installed and on `PATH`. The install script rejects any other minor.
 2. **IntelliJ IDEA** with the **Python** plugin (bundled in PyCharm, or install *Python Community Edition* plugin in IntelliJ Ultimate/Community).
 
 ### Create and populate the project virtualenv
@@ -82,17 +82,23 @@ pwsh -NoProfile -File .github/requirements/python-ci.ps1 -Action InstallDjango
 ```
 
 The **`[install] Django G`** run configuration runs the same action. It checks that the interpreter matches the
-`PYTHON_VERSION` minor in `compose/.env` (warning outside a virtualenv) and installs hash-verified pip, the exact
+`PYTHON_VERSION` minor in `compose/.env` and installs hash-verified pip, the exact
 pins from both runtime locks, the editable common package, and the Ruff pin used by the `[lint] Django G`
-configurations, then runs `pip check`. `pyroscope-io` is filtered out because it has no Windows wheels and only
+configurations, then runs `pip check`. The install and lint configurations use the active virtualenv, or else `.venv`,
+so they need no activation. `pyroscope-io` is filtered out because it has no Windows wheels and only
 builds on Linux; the app handles its absence gracefully.
+
+When `PYTHON_VERSION` moves to a new minor, run `deactivate` if the virtualenv is active and close whatever else uses it.
+Check that `python --version` shows the new minor, recreate the virtualenv with `python -m venv --clear .venv`, then
+install again. With the old virtualenv still active, `python` would recreate it on the old version.
 
 ### Configure the Python interpreter in IntelliJ
 
 1. **File → Project Structure → Modules** (or **Settings → Project → Python Interpreter**).
 2. Select the `services-python` module (or the project).
 3. Set the interpreter to the existing virtualenv at `<repo-root>/.venv/Scripts/python.exe`.
-4. Apply — this resolves the *"No Python Interpreter configured for module"* warning.
+4. Name it like the `SDK_NAME` in `.run/Django Platform.run.xml`, which the shared run configurations use.
+5. Apply — this resolves the *"No Python Interpreter configured for module"* warning.
 
 ### Run configurations
 

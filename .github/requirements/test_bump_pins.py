@@ -66,7 +66,11 @@ class BumpPinsTests(TestCase):
 
         def resolver(names: list[str], min_age_days: int) -> dict[str, tuple[str, str]]:
             calls.append((names, min_age_days))
-            return {"pip": ("26.3.1", _NEW), "pip-tools": ("7.7.0", _NEW)}
+            return {
+                "pip": ("26.3.1", _NEW),
+                "pip-tools": ("7.7.0", _NEW),
+                "colorama": ("0.4.6", _NEW),
+            }
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -75,15 +79,24 @@ class BumpPinsTests(TestCase):
             (root / "pip.in").write_bytes(f"pip==26.3 \\\n    --hash=sha256:{_OLD}\n".encode())
             (root / "lock-compiler.in").write_bytes(b"pip-tools==7.6.2\n")
             (root / "build.in").write_bytes(b"wheel==0.48.0\n")
+            (root / "windows.in").write_bytes(
+                f"colorama==0.4.5 \\\n    --hash=sha256:{_OLD}\n".encode()
+            )
 
             report = bump(root, 2, resolver, _numeric_newer)
 
-            self.assertEqual(calls, [(["pip", "pip-tools", "wheel"], 2)])
+            self.assertEqual(calls, [(["colorama", "pip", "pip-tools", "wheel"], 2)])
             self.assertEqual(
-                report, ["pip.in: pip 26.3 -> 26.3.1", "lock-compiler.in: pip-tools 7.6.2 -> 7.7.0"]
+                report,
+                [
+                    "pip.in: pip 26.3 -> 26.3.1",
+                    "lock-compiler.in: pip-tools 7.6.2 -> 7.7.0",
+                    "windows.in: colorama 0.4.5 -> 0.4.6",
+                ],
             )
             self.assertEqual((root / "lock-compiler.in").read_bytes(), b"pip-tools==7.7.0\n")
             self.assertEqual((root / "build.in").read_bytes(), b"wheel==0.48.0\n")
+            self.assertIn(f"--hash=sha256:{_NEW}", (root / "windows.in").read_text("utf-8"))
 
     def test_pip_gets_a_fixed_argv_and_the_age_only_through_its_environment(self) -> None:
         item = {

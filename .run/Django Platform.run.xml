@@ -9,7 +9,7 @@
       <env name="HELLO_VARIANT" value="platform" />
     </envs>
     <option name="SDK_HOME" value="$PROJECT_DIR$/.venv/Scripts/python.exe" />
-    <option name="SDK_NAME" value="Python 3.13 (Observability-Benchmarking)" />
+    <option name="SDK_NAME" value="Python 3.15 (Observability-Benchmarking)" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/services/python/django/gunicorn/WSGI" />
     <option name="IS_MODULE_SDK" value="true" />
     <option name="ADD_CONTENT_ROOTS" value="true" />

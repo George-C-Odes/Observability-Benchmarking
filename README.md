@@ -17,7 +17,7 @@
 [![Vert.x](https://img.shields.io/badge/Vert.x-5.2.5-782A90.svg)](https://vertx.io/)
 [![Pekko](https://img.shields.io/badge/Pekko%20HTTP-1.4.2-DB2777.svg)](https://pekko.apache.org/)
 [![Go](https://img.shields.io/badge/Go-1.27.5-38BDF8.svg)](https://golang.org/)
-[![Python](https://img.shields.io/badge/Python-3.13.18-2F5D8C.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.15.3-2F5D8C.svg)](https://www.python.org/)
 [![Django](https://img.shields.io/badge/Django-6.1.4-8B2C3D.svg)](https://www.djangoproject.com/)
 [![pages-build-deployment](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages/pages-build-deployment)
 [![Deploy GitHub Pages](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages.yml)
@@ -80,7 +80,7 @@ Perfect for developers, architects, and DevOps engineers looking to make data-dr
 | **Execution**     | Runtime            | Java (Eclipse Temurin)     | 25         | Primary JVM runtime for backend services under benchmark             |
 | **Execution**     | Runtime            | GraalVM                    | 25.0.5.0.3 | Native image compilation for startup and memory footprint benchmarks |
 | **Execution**     | Runtime            | Go                         | 1.27.5     | High-performance baseline services for comparison                    |
-| **Execution**     | Runtime            | Python (CPython)           | 3.13.18    | Interpreted runtime for Django benchmark services                    |
+| **Execution**     | Runtime            | Python (CPython)           | 3.15.3     | Interpreted runtime for Django benchmark services                    |
 | **Execution**     | Server             | Gunicorn                   | 27.0.1     | Production WSGI/ASGI process manager for Django benchmark services   |
 | **Execution**     | Runtime            | Node.js                    | 26.15.1    | Frontend tooling and SSR runtime                                     |
 | **Backend**       | Framework          | Spring Boot                | 4.2.1      | Enterprise Java baseline framework                                   |
@@ -218,7 +218,7 @@ The JVM target is Java 25; its patch is determined by the pinned builder image (
 - Fiber framework integration
 - Full observability setup
 
-#### Python (3.13.18)
+#### Python (3.15.3)
 - **Django**: 6.1.4
   - Platform (WSGI — Gunicorn gthread workers)
   - Reactive (ASGI — Gunicorn + UvicornWorker)
@@ -469,7 +469,7 @@ The numbers below are a curated summary of a representative run.
 - Dropwizard 5.x runs on Jetty 12 + Jersey 3; thread mode (platform or virtual) is selected at startup via `THREAD_MODE` env var. No reactive HTTP model.
 - Vert.x 5.x is a fully reactive, event-loop–based framework (Netty); only the reactive endpoint is benchmarked — platform and virtual thread modes are N/A by design.
 - Pekko 1.4.2 is a fully reactive HTTP toolkit running on the Pekko actor system's ForkJoin dispatcher; only the reactive endpoint is benchmarked — platform and virtual thread modes are N/A by design. The module uses direct Pekko HTTP.
-- Django 6.1.4 runs on CPython 3.13.18 behind Gunicorn. The platform module uses `gthread` (threaded WSGI) workers; the reactive module uses `UvicornWorker` (ASGI). Python's GIL limits true parallelism; throughput is significantly lower than JVM and Go implementations — included for cross-language comparison.
+- Django 6.1.4 runs on CPython 3.15.3 behind Gunicorn. The platform module uses `gthread` (threaded WSGI) workers; the reactive module uses `UvicornWorker` (ASGI). Python's GIL limits true parallelism; throughput is significantly lower than JVM and Go implementations — included for cross-language comparison.
 - Reactive means true non-blocking HTTP pipelines (event loop and backpressure), not "blocking code wrapped in reactive types."
 - Native builds use GraalVM Native Image with framework-recommended settings.
 - All tests:
@@ -511,7 +511,7 @@ The numbers below are a curated summary of a representative run.
 - **Vert.x**: 5.2.5
 - **Pekko HTTP**: 1.4.2 (Pekko Core 1.7.1)
 - **Go**: 1.27.5 (Fiber v3.8.0)
-- **Python**: 3.13.18 (CPython)
+- **Python**: 3.15.3 (CPython)
 - **Django**: 6.1.4 (Gunicorn 27.0.1)
 - **Garbage Collector**: G1GC (all Java implementations)
 
@@ -902,7 +902,7 @@ PYROSCOPE_AGENT_ENABLED=false  # Enable/disable Java profiling agent
 - OpenTelemetry SDK instrumentation (traces, metrics, logs) via `opentelemetry-instrumentation-django`
 - Pyroscope profiling via `pyroscope-io` Python SDK
 - `cachetools.TTLCache` (with optional plain `dict` adapter for hot-path syscall elimination)
-- Python 3.13+ on CPython
+- CPython, at the `PYTHON_VERSION` in `compose/.env`
 
 ### Recommendations for Production
 
@@ -948,6 +948,13 @@ The documentation includes portfolio-oriented content highlighting the skills de
 **Workaround**: Use Alloy version < 1.11.0 or disable eBPF profiling (other profiling methods still work).
 
 **Tracking**: [grafana/alloy#4921](https://github.com/grafana/alloy/issues/4921)
+
+### No eBPF Profiles for Python 3.15
+**Issue**: The Django services have no `ebpf/python/...` profiles in Pyroscope when they run on Python 3.15.
+
+**Cause**: The eBPF profiler in Alloy 1.10.2 doesn't support Python 3.15 and logs `unsupported python version`. Alloy 1.23.0 supports it, but its profiler doesn't start on WSL2 (see above).
+
+**Workaround**: Set `PROFILING_AGENT: true` in `compose/.env` and recreate the containers. Django then sends `agent/django-platform` and `agent/django-reactive` profiles through its Python SDK. The setting also enables the Pyroscope agent in the JVM services that support it, which adds overhead, so don't compare those benchmark results with runs that had it off.
 
 ### Profile-to-Span Correlation Reliability
 **Issue**: Grafana's profile-to-span correlation is experimental, doesn't always work and only supported via Java agent.
