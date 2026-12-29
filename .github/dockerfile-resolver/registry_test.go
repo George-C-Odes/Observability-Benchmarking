@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/moby/buildkit/client/llb/sourceresolver"
-	digest "github.com/opencontainers/go-digest"
+	"github.com/opencontainers/go-digest"
 	ocispecs "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
@@ -111,7 +111,7 @@ func (r *registry) serveToken(w http.ResponseWriter, req *http.Request) {
 		}
 		token = "authenticated"
 	}
-	fmt.Fprintf(w, `{"token":%q,"access_token":%q}`, token, token)
+	_, _ = fmt.Fprintf(w, `{"token":%q,"access_token":%q}`, token, token)
 }
 
 func (r *registry) serveImage(w http.ResponseWriter, req *http.Request) {
