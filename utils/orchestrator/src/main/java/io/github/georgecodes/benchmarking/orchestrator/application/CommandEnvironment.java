@@ -25,9 +25,12 @@ public class CommandEnvironment {
   /** Variable that the Compose files use for the repository's path on the host. */
   static final String HOST_REPO_ENV = "HOST_REPO";
 
+  /** Compose CLI environment variable that enables Docker-based builds. */
+  static final String COMPOSE_DOCKER_CLI_BUILD_ENV = "COMPOSE_DOCKER_CLI_BUILD";
+
   /** Environment defaults that enable Docker BuildKit for build jobs. */
   private static final Map<String, String> BUILD_DEFAULTS =
-      Map.of("DOCKER_BUILDKIT", "1", "COMPOSE_DOCKER_CLI_BUILD", "1");
+      Map.of("DOCKER_BUILDKIT", "1", COMPOSE_DOCKER_CLI_BUILD_ENV, "1");
 
   /** Output stream of the lookup that has its result. */
   private static final String STDOUT = "stdout";
@@ -42,8 +45,11 @@ public class CommandEnvironment {
   /** Runs the lookup. */
   private final CommandRunner commandRunner;
 
-  /** The repository's path on the host, once known. It can't change while the container lives. */
-  private volatile String hostRepo;
+  /**
+   * The repository's path on the host, once known. It can't change while the container lives. Only
+   * the job thread uses it.
+   */
+  private String hostRepo;
 
   /**
    * Creates the provider.

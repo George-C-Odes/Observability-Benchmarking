@@ -107,7 +107,9 @@ class JobManagerUnitTest {
 
     assertEquals(List.of("docker", "ps"), seenArgv.get());
     assertEquals("C:/workspace", seenWorkspace.get());
-    assertEquals(Map.of("DOCKER_BUILDKIT", "1", "COMPOSE_DOCKER_CLI_BUILD", "1"), seenEnv.get());
+    assertEquals(
+        Map.of("DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+        seenEnv.get());
     assertTrue(
         events.stream()
             .anyMatch(e ->
@@ -143,7 +145,9 @@ class JobManagerUnitTest {
               assertEquals(List.of("docker", "ps"), argv);
               assertEquals("C:/workspace", workspace);
               assertEquals(
-                  Map.of("DOCKER_BUILDKIT", "1", "COMPOSE_DOCKER_CLI_BUILD", "1"), envOverrides);
+                  Map.of(
+                      "DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+                  envOverrides);
               assertNotNull(sink);
               throw new IllegalStateException("boom");
             },
@@ -212,7 +216,9 @@ class JobManagerUnitTest {
               assertEquals(List.of("docker", "ps"), argv);
               assertEquals("C:/workspace", workspace);
               assertEquals(
-                  Map.of("DOCKER_BUILDKIT", "1", "COMPOSE_DOCKER_CLI_BUILD", "1"), envOverrides);
+                  Map.of(
+                      "DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+                  envOverrides);
               assertNotNull(sink);
               commandRunnerInvoked.set(true);
               return new CommandRunner.ExecutionResult(0, Instant.parse("2026-01-01T00:00:02Z"));
@@ -285,7 +291,9 @@ class JobManagerUnitTest {
               assertEquals(List.of("docker", "ps"), argv);
               assertEquals("C:/workspace", workspace);
               assertEquals(
-                  Map.of("DOCKER_BUILDKIT", "1", "COMPOSE_DOCKER_CLI_BUILD", "1"), envOverrides);
+                  Map.of(
+                      "DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+                  envOverrides);
               assertNotNull(sink);
               commandRunnerInvoked.set(true);
               return new CommandRunner.ExecutionResult(0, Instant.parse("2026-01-01T00:00:02Z"));
@@ -383,7 +391,8 @@ class JobManagerUnitTest {
           assertEquals(List.of("docker", "ps"), argv);
           assertEquals("C:/workspace", workspace);
           assertEquals(
-              Map.of("DOCKER_BUILDKIT", "1", "COMPOSE_DOCKER_CLI_BUILD", "1"), envOverrides);
+              Map.of("DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1"),
+              envOverrides);
           assertNotNull(sink);
           commandRunnerInvoked.set(true);
           return new CommandRunner.ExecutionResult(0, Instant.parse("2026-01-01T00:00:02Z"));
@@ -402,17 +411,7 @@ class JobManagerUnitTest {
           executed.add(argv);
           return new CommandRunner.ExecutionResult(1, Instant.EPOCH);
         };
-    JobManager manager =
-        new JobManager(
-            10,
-            1,
-            (intervalMs, task) -> () -> {},
-            () -> () -> {},
-            runner,
-            new CommandEnvironment(
-                new TestProjectPaths("/workspace", Optional.of("orchestrator")), runner),
-            store,
-            new JobStoreEventPublisher(store));
+    JobManager manager = inContainerWithoutMounts(runner, store);
 
     UUID jobId =
         manager.submit(
@@ -435,6 +434,19 @@ class JobManagerUnitTest {
     assertEquals("FAILED", manager.status(jobId).status());
     assertEquals(1, executed.size());
     assertEquals("inspect", executed.getFirst().get(1));
+  }
+
+  private static JobManager inContainerWithoutMounts(CommandRunner runner, InMemoryJobStore store) {
+    return new JobManager(
+        10,
+        1,
+        (intervalMs, task) -> () -> {},
+        () -> () -> {},
+        runner,
+        new CommandEnvironment(
+            new TestProjectPaths("/workspace", Optional.of("orchestrator")), runner),
+        store,
+        new JobStoreEventPublisher(store));
   }
 
   private static CommandEnvironment environment() {

@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class CommandEnvironmentTest {
 
   private static final Map<String, String> BUILD_DEFAULTS =
-      Map.of("DOCKER_BUILDKIT", "1", "COMPOSE_DOCKER_CLI_BUILD", "1");
+      Map.of("DOCKER_BUILDKIT", "1", CommandEnvironment.COMPOSE_DOCKER_CLI_BUILD_ENV, "1");
 
   private final List<List<String>> lookups = new ArrayList<>();
 
@@ -37,7 +37,7 @@ class CommandEnvironmentTest {
 
     Map<String, String> variables = environment.forCommand(command("docker", "compose", "ps"));
 
-    assertEquals(expected, variables.get("HOST_REPO"));
+    assertEquals(expected, variables.get(CommandEnvironment.HOST_REPO_ENV));
     assertEquals("1", variables.get("DOCKER_BUILDKIT"));
     List<String> lookup = lookups.getFirst();
     assertEquals(List.of("docker", "inspect"), lookup.subList(0, 2));
