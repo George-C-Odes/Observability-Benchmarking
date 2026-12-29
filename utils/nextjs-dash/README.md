@@ -177,7 +177,7 @@ Some environments terminate long-lived HTTP connections.
 - **TypeScript**: v7.1.2
 - **Vitest / coverage-v8**: v5.1.2
 - **Oxlint**: v1.99.0
-- **Oxfmt**: v0.84.0
+- **Oxfmt**: v0.85.0
 - **Node.js**: v26.15.1
 
 ## Configuration

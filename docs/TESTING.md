@@ -576,7 +576,7 @@ TypeScript: 7.1.2
 Vitest: 5.1.2
 @vitest/coverage-v8: 5.1.2
 Oxlint: 1.99.0
-Oxfmt: 0.84.0
+Oxfmt: 0.85.0
 ```
 
 #### Test Structure
