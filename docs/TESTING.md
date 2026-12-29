@@ -883,7 +883,7 @@ Integration Test Suite
 Testing Framework Versions:
 - Spring Boot: 4.2.1
 - Quarkus: 4.0.2.1
-- Micronaut: 5.3.2
+- Micronaut: 5.3.3
 - Helidon: 4.5.8
 - Spark: 3.0.5
 - Javalin: 7.3.0
