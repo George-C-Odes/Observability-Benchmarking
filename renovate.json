@@ -289,11 +289,17 @@
       "enabled": false
     },
     {
-      "description": "Wrapper jar updates must refresh the SHA-256 pin that mvnw and the Snyk workflow verify.",
+      "description": "Hosted Renovate cannot regenerate only-script wrappers: mvnw needs javac, and Renovate's Java install exposes only java. The workflow policy test rejects a wrapper PR until mvnw is regenerated.",
       "matchManagers": ["maven-wrapper"],
       "matchFileNames": ["services/java/**/.mvn/wrapper/maven-wrapper.properties"],
       "matchPackageNames": ["org.apache.maven.wrapper:maven-wrapper"],
-      "prBodyNotes": ["Set `wrapperSha256Sum` in every `maven-wrapper.properties` to the new maven-wrapper jar's SHA-256 (cross-check it against Maven Central's published `.sha1`), and keep each file ending with a newline. mvnw rejects a stale pin, and the Snyk Open Source job fails until it matches."]
+      "prBodyNotes": ["This PR changes only the version label, and Renovate reports an artifact update problem. With the JDK from `compose/.env`, run `sh mvnw org.apache.maven.plugins:maven-wrapper-plugin:<new version>:wrapper -Dtype=only-script` in every native Java module and commit `mvnw` and `maven-wrapper.properties` (not `mvnw.cmd`)."]
+    },
+    {
+      "description": "mvnw is regenerated with its maven-wrapper.properties. As a separate package file, Renovate would relabel its version comment without changing the script.",
+      "matchManagers": ["maven-wrapper"],
+      "matchFileNames": ["services/java/**/mvnw"],
+      "enabled": false
     },
     {
       "description": "Maven builder tags follow compose/.env; retain digest refreshes.",

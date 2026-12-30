@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -414,10 +413,10 @@ test('cloud agent environments share one read-only, lockfile-only setup script',
   const sessionStart = readFileSync(join(root, 'scripts/agent-env/session-start.sh'), 'utf8');
   assert.match(sessionStart, /bash "\$root\/scripts\/agent-env\/setup\.sh" > "\$log" 2>&1/, 'Install logs stay out of the session context');
   // Without a cached setup-script run, the hook installs the toolchains itself, as root only and quietly.
-  assert.match(sessionStart, /if \[\[ ! -f "\$env_file" && "\$\(id -u\)" == 0 \]\]; then\n/);
+  assert.match(sessionStart, /if \[\[ ! -f "\$env_file" && "\$\(id -u\)" == 0 ]]; then\n/);
   assert.match(sessionStart, /bash "\$root\/scripts\/agent-env\/cloud-toolchains\.sh" > "\$toolchain_log" 2>&1\n/);
   // A `go` that is not the Go toolchain (Codex images ship a board game) is reported as missing.
-  assert.match(script, /go env GOVERSION 2>\/dev\/null <\/dev\/null \| sed -n 's\/\^go\\\(\[0-9\]\[\^ \]\*\\\)\$\/\\1\/p'/);
+  assert.match(script, /go env GOVERSION 2>\/dev\/null <\/dev\/null \| sed -n 's\/\^go\\\(\[0-9]\[\^ ]\*\\\)\$\/\\1\/p'/);
   // An image's older golangci-lint is reported against the CI lock, not silently used.
   assert.match(script, /golangci-lint-lock\.json/);
 });
@@ -856,7 +855,7 @@ test('every job that runs the scripts/ci tests installs their pinned dependencie
   // or through a glob over scripts/ci, fails with ERR_MODULE_NOT_FOUND without the install.
   const install = 'npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund';
   const runsCiTests = (run) => /\bnode --test\b/.test(run)
-    && /scripts\/(?:ci\/(?:workflow-policy|\*)\.test\.mjs|\{[^}\s]*\bci\b[^}\s]*\}\/\*\.test\.mjs)/.test(run);
+    && /scripts\/(?:ci\/(?:workflow-policy|\*)\.test\.mjs|\{[^}\s]*\bci\b[^}\s]*}\/\*\.test\.mjs)/.test(run);
   let callers = 0;
   for (const file of readdirSync(join(root, '.github/workflows'))) {
     for (const [id, job] of Object.entries(parseYaml(workflow(basename(file, '.yml'))).jobs)) {
@@ -875,7 +874,7 @@ test('every job that runs the Dockerfile policy test sets up Go from the resolve
   // dockerfile-policy.test.mjs builds .github/dockerfile-resolver, so a job that runs it,
   // by name or through a glob over scripts/ci, needs that module's Go version first.
   const runsPolicy = (run) => /\bnode --test\b/.test(run)
-    && /scripts\/(?:ci\/(?:dockerfile-policy|\*)\.test\.mjs|\{[^}\s]*\bci\b[^}\s]*\}\/\*\.test\.mjs)/.test(run);
+    && /scripts\/(?:ci\/(?:dockerfile-policy|\*)\.test\.mjs|\{[^}\s]*\bci\b[^}\s]*}\/\*\.test\.mjs)/.test(run);
   const setsUpGo = (step) => step.uses === './.github/actions/setup-go'
     && step.with?.['go-version-file'] === '.github/dockerfile-resolver/go.mod'
     && step.with?.['cache-dependency-path'] === '.github/dockerfile-resolver/go.sum';
@@ -953,30 +952,45 @@ test('every npm config enforces the Renovate release age with a capable npm', ()
   }
 });
 
-test('Snyk installs one verified Maven wrapper jar that every wrapper pins', () => {
-  const listing = spawnSync('git', ['ls-files', 'services/java/**/.mvn/wrapper/maven-wrapper.properties'], { cwd: root, encoding: 'utf8' });
+test('Every Maven wrapper is one self-contained script at its declared version', () => {
+  const listing = spawnSync('git', ['ls-files', 'services/java/**/.mvn/wrapper/*', 'services/java/**/mvnw'], { cwd: root, encoding: 'utf8' });
   assert.equal(listing.status, 0);
-  const files = listing.stdout.split('\n').filter(Boolean);
+  const tracked = listing.stdout.split('\n').filter(Boolean);
+  const files = tracked.filter((file) => file.endsWith('/maven-wrapper.properties'));
   assert.ok(files.length > 0);
-  const pins = files.map((file) => {
+  assert.equal(tracked.filter((file) => file.endsWith('/mvnw')).length, files.length, 'Every mvnw needs its own properties');
+  const wrappers = files.map((file) => {
     const text = readFileSync(join(root, file), 'utf8');
     // mvnw reads properties with `read`, which skips a final line without a newline.
     assert.ok(text.endsWith('\n'), `${file} must end with a newline`);
     const entries = text.split(/\r?\n/).filter((line) => !line.startsWith('#') && line.includes('=')).map((line) => line.split('='));
-    const [version, url, sha256] = ['wrapperVersion', 'wrapperUrl', 'wrapperSha256Sum'].map((key) => {
+    // A wrapperUrl or wrapper checksum has no effect without a jar, so it would only suggest a check that never runs.
+    assert.deepEqual(entries.map(([name]) => name).filter((name) => /^wrapper(?!Version$)/.test(name)), [], file);
+    const [version, type] = ['wrapperVersion', 'distributionType'].map((key) => {
       const values = entries.filter(([name]) => name === key).map(([, value]) => value);
       assert.equal(values.length, 1, `${file} must declare ${key} once`);
       return values[0];
     });
-    assert.equal(url, `https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/${version}/maven-wrapper-${version}.jar`, file);
-    assert.match(sha256, /^[a-f0-9]{64}$/, file);
-    return `${url} ${sha256}`;
+    assert.equal(type, 'only-script', file);
+    const script = readFileSync(join(root, file.replace('.mvn/wrapper/maven-wrapper.properties', 'mvnw')), 'utf8');
+    assert.ok(script.includes(`\n# Apache Maven Wrapper startup batch script, version ${version}\n`), `${file} must match the version in mvnw`);
+    // Renovate can bump the version comment without regenerating the script; the installer call holds the real version.
+    assert.ok(script.includes(`"$installerUrl" "$(native_path "$MAVEN_HOME")" "$MVN_CMD" "${version}" `), `${file}: regenerate mvnw for ${version}`);
+    return script;
   });
-  assert.equal(new Set(pins).size, 1, 'Every Maven wrapper must pin the same jar');
-  const snyk = workflow('snyk-security');
-  const steps = ['id: maven_wrapper', 'uses: ./.github/actions/download-verified', 'name: Install Maven wrapper jar', 'node scripts/scanners/snyk-scan.mjs test'];
-  assertInOrder(snyk, steps, 'The wrapper jar must be read, downloaded and installed before Snyk resolves dependencies');
-  assert.match(snyk, /sha256: \$\{\{ steps\.maven_wrapper\.outputs\.sha256 }}/);
+  assert.equal(new Set(wrappers).size, 1, 'Every module must use the same mvnw');
+});
+
+test('Renovate proposes Maven wrapper updates only through the wrapper properties', () => {
+  const { packageRules } = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));
+  const rules = packageRules.filter(({ matchManagers }) => matchManagers?.includes('maven-wrapper'));
+  const proposed = rules.filter(({ matchPackageNames }) => matchPackageNames?.includes('org.apache.maven.wrapper:maven-wrapper'));
+  assert.equal(proposed.length, 1);
+  assert.notEqual(proposed[0].enabled, false);
+  assert.match(proposed[0].prBodyNotes.join('\n'), /`sh mvnw org\.apache\.maven\.plugins:maven-wrapper-plugin:<new version>:wrapper -Dtype=only-script/);
+  // As a package file of its own, mvnw would get a new version comment above its old code.
+  const scripts = rules.filter(({ matchFileNames }) => matchFileNames?.includes('services/java/**/mvnw'));
+  assert.deepEqual(scripts.map(({ enabled, matchPackageNames }) => ({ enabled, matchPackageNames })), [{ enabled: false, matchPackageNames: undefined }]);
 });
 
 test('Renovate verifies the main revision before executing repository code', () => {
