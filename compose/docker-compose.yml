@@ -1530,12 +1530,12 @@ services:
 
   pekko-jvm:
     profiles: ["${DOCKER_PROF_PEKKO_JVM:-skip}"]
-    image: pekko-jvm:1.4.2-java25
+    image: pekko-jvm:1.5.0-java25
     build:
       context: ../services/java
       dockerfile: pekko/jvm/Dockerfile
       args:
-        BUILDKIT_BUILD_NAME: pekko-jvm:1.4.2-java25
+        BUILDKIT_BUILD_NAME: pekko-jvm:1.5.0-java25
         PEKKO_VERSION: ${PEKKO_VERSION}
         PEKKO_CORE_VERSION: ${PEKKO_CORE_VERSION}
     container_name: pekko-jvm

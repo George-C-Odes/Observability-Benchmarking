@@ -1,7 +1,7 @@
 <!-- Generated from services/java/pekko/jvm/README.template.md. Do not edit services/java/pekko/jvm/README.md directly. -->
 
 # Pekko JVM Service
-A fully reactive, high-throughput REST service implemented with **Pekko HTTP 1.4.2** and **Pekko Core 1.7.1** on **Java 25**.
+A fully reactive, high-throughput REST service implemented with **Pekko HTTP 1.5.0** and **Pekko Core 1.7.1** on **Java 25**.
 This module provides a `/hello/reactive` endpoint for benchmarking Pekko HTTP's
 non-blocking I/O model. All request handling runs on the Pekko default dispatcher — no blocking,
 no virtual threads, no thread-per-request overhead.
@@ -36,7 +36,7 @@ After changing either pin, run `node scripts/versions/sync-framework-versions.mj
 to refresh literal Maven/Docker defaults, IDE build arguments, and documentation. Compose passes both pins as build arguments.
 Review HTTP/Core compatibility when changing release lines; the synchronizer does not resolve compatible pairs.
 ## Docker
-**Image**: `pekko-jvm:1.4.2-java25`
+**Image**: `pekko-jvm:1.5.0-java25`
 
 | Stage   | Image                                                        |
 |---------|--------------------------------------------------------------|

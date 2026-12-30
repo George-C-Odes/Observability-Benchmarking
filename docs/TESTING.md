@@ -889,7 +889,7 @@ Testing Framework Versions:
 - Javalin: 7.3.0
 - Dropwizard: 5.0.3
 - Vert.x: 5.2.5
-- Pekko: 1.4.2
+- Pekko: 1.5.0
 - Go: 1.27.5
 - Django: 6.1.4
 
