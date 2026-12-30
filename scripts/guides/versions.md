@@ -140,7 +140,7 @@ checks use it, templates read `{{PMD_VERSION}}` from it, and `.github/pmd-lock.j
 lock at runtime and fails unless it matches the POM's single active (uncommented) `<pmd.version>`, so PMD upgrades never edit a workflow file and the sync token
 needs no workflow permission. The relay accepts only a change to that one property with a stable `X.Y.Z` value; other
 POM edits (including `maven-pmd-plugin`) and malformed versions are rejected before any network request. It then reads
-the archive digest from GitHub's release metadata for PMD's own `pmd-dist-<version>-bin.zip` asset (an anonymous,
+the archive digest from GitHub's release metadata for PMD's own `pmd-dist-<version>-bin.zip` asset (a
 redirect-rejecting request to the fixed `pmd/pmd` release tag; no PR content selects the URL or digest), and commits
 the refreshed lock and every registered template that uses the placeholder (currently the root README and
 [the linting and code quality guide](../../docs/LINTING_AND_CODE_QUALITY.md)).
@@ -191,7 +191,8 @@ Regression tests: `node --test scripts/versions/sync-web-guidance-version.test.m
    Git API blobs, not executable code; symlinks, file-mode changes, and truncated trees are rejected.
    Upstream release lookups (PMD, release tools, CodeQL) send the job's read-only `GITHUB_TOKEN` to `api.github.com`
    only, because hosted runners share GitHub's anonymous per-IP rate limit. The same helpers stay anonymous when run
-   locally. Adding a label that selects no route, such as `claude-review`, does not run the sync again.
+   locally. Adding a label runs the sync only if the label ends in `-version` or is `python-lock`, so labels such as
+   `claude-review` do not run it again.
 3. The workflow synchronizes and checks all output, including hash projections, then adds the generated files
    to the same PR through the Git API. It never checks out the PR, executes its scripts, or force-updates a ref.
    Concurrent head changes fail safely; existing unrelated edits to generated files are not overwritten.

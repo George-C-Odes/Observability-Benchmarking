@@ -9,7 +9,8 @@ on:
 
 permissions: {}
 
-# Adding a label that selects no route (such as claude-review) skips every job.
+# Adding a label that neither ends in -version nor is python-lock (such as
+# claude-review) skips every job.
 # Such a run gets its own group: in the PR's group, it would cancel a pending
 # synchronization and then skip.
 concurrency:
