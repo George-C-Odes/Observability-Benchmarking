@@ -9,8 +9,15 @@ on:
 
 permissions: {}
 
+# Adding a label that selects no route (such as claude-review) skips every job.
+# Such a run gets its own group: in the PR's group, it would cancel a pending
+# synchronization and then skip.
 concurrency:
-  group: framework-sync-${{ github.event.pull_request.number }}
+  group: >-
+    framework-sync-${{ github.event.pull_request.number }}${{
+    github.event.action == 'labeled' &&
+    !(endsWith(github.event.label.name, '-version') || github.event.label.name == 'python-lock') &&
+    format('-unrelated-label-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -19,6 +26,9 @@ jobs:
       github.event.pull_request.user.login == 'renovate[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'renovate/') &&
+      (github.event.action != 'labeled' ||
+       endsWith(github.event.label.name, '-version') ||
+       github.event.label.name == 'python-lock') &&
       (contains(github.event.pull_request.labels.*.name, 'framework-version') ||
        contains(github.event.pull_request.labels.*.name, 'nextjs-version') ||
        contains(github.event.pull_request.labels.*.name, 'action-docs-version') ||
@@ -202,6 +212,9 @@ jobs:
       github.event.pull_request.user.login == 'renovate[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'renovate/') &&
+      (github.event.action != 'labeled' ||
+       endsWith(github.event.label.name, '-version') ||
+       github.event.label.name == 'python-lock') &&
       contains(github.event.pull_request.labels.*.name, 'apm-version')
     runs-on: ubuntu-26.04
     timeout-minutes: 30

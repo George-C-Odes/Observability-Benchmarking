@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { resolveReleaseAsset } from './github-release-asset.mjs';
+import { resolveReleaseAsset, resolveReleaseLock } from './github-release-asset.mjs';
 
 test('unknown tool selectors cannot choose a repository or make a request', async () => {
   for (const tool of [undefined, '', '__proto__', 'toString', '../qodana', 'https://evil.example/', 'JetBrains/qodana-cli']) {
@@ -74,6 +74,23 @@ test('persistent transient failures stop after three attempts; permanent failure
     let calls = 0;
     await assert.rejects(resolveReleaseAsset('qodana', '2026.2.4', async () => { calls += 1; return { ok: false, status }; }, { wait: async () => {}, warn: () => {} }), new RegExp(`HTTP ${status}`));
     assert.equal(calls, status === 504 ? 3 : 1);
+  }
+});
+
+test('lock lookups send a token only when one is supplied', async () => {
+  for (const { version, repository, name, script } of profiles) {
+    for (const token of [undefined, 'synthetic-test-token']) {
+      const calls = [];
+      await resolveReleaseLock(script.replace(/(?:-cli)?-asset\.mjs$/, ''), version, async (...args) => {
+        calls.push(args);
+        return { ok: true, json: async () => ({ tag_name: `v${version}`, assets: [{ name, id: 123, digest: `sha256:${'a'.repeat(64)}` }] }) };
+      }, { token });
+      assert.equal(calls.length, 1);
+      const [url, options] = calls[0];
+      assert.equal(url, `https://api.github.com/repos/${repository}/releases/tags/v${version}`);
+      assert.equal(options.redirect, 'error');
+      assert.deepEqual(options.headers, { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) });
+    }
   }
 });
 

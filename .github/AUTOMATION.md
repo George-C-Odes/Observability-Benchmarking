@@ -179,7 +179,7 @@ Renovate bumps only the pin file (regex managers on the `github-releases`
 datasource) and labels the PR `release-tool-version`. Framework Version Sync's
 `release-tools` route then runs trusted base code: it accepts a PR that changes only
 the pin file (plus the generated locks on a repeat run), validates each changed
-version, and anonymously reads that release's metadata. Asset IDs and the
+version, and reads that release's metadata from the GitHub API. Asset IDs and the
 GitHub-published SHA-256 digest come from that metadata, never from the PR, and
 supplied URLs are ignored. It commits the regenerated locks with the scoped sync token
 and refuses to overwrite a PR edit to a lock. A lock whose pin did not change must

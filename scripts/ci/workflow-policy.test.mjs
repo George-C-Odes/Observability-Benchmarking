@@ -9,6 +9,7 @@ import { modules } from '../coverage/java-modules.mjs';
 import { catalog, collectionPlan } from '../pages/github-reports.mjs';
 import { collectImages } from '../scanners/trivy-images.mjs';
 import { assertInOrder, temporaryDirectory } from '../test-helpers.mjs';
+import { syncRoutes } from '../versions/renovate-framework-sync.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const workflow = (name) => readFileSync(join(root, '.github/workflows', `${name}.yml`), 'utf8').replaceAll('\r\n', '\n');
@@ -1014,6 +1015,30 @@ test('Renovate verifies the main revision before executing repository code', () 
     assert.match(job, /BASE_SHA: \$\{\{ github.event.pull_request.base.sha }}/);
     assert.match(job, /git rev-parse HEAD\)" != "\$BASE_SHA"[\s\S]*?exit 1[\s\S]*?uses: \.\/\.github\/actions\/setup-node/);
   }
+});
+
+test('labels that select no Renovate route neither run a sync job nor cancel a pending one', () => {
+  const { concurrency, jobs } = parseYaml(workflow('renovate_framework_sync'));
+  const flat = (text) => text.replaceAll(/\s+/g, ' ');
+  const relayLabel = "endsWith(github.event.label.name, '-version') || github.event.label.name == 'python-lock'";
+  for (const name of ['synchronize', 'generate-apm']) {
+    // Other events must still run, and the filter must not loosen the author and branch checks.
+    assert.ok(flat(jobs[name].if).startsWith("github.event.pull_request.user.login == 'renovate[bot]' && "
+      + 'github.event.pull_request.head.repo.full_name == github.repository && '
+      + "startsWith(github.event.pull_request.head.ref, 'renovate/') && "
+      + `(github.event.action != 'labeled' || ${relayLabel}) && `), name);
+  }
+  assert.equal(jobs['publish-apm'].needs, 'generate-apm');
+  // A skipped run in the PR's group would cancel that PR's pending synchronization.
+  assert.deepEqual({ ...concurrency, group: flat(concurrency.group) }, {
+    group: 'framework-sync-${{ github.event.pull_request.number }}${{ '
+      + `github.event.action == 'labeled' && !(${relayLabel}) && format('-unrelated-label-{0}', github.run_id) || '' }}`,
+    'cancel-in-progress': false,
+  });
+  // The conditions above match labels by name, so every route label must fit them.
+  const matches = (label) => label.endsWith('-version') || label === 'python-lock';
+  for (const label of [...syncRoutes.map(([name]) => name), 'apm-version']) assert.ok(matches(label), label);
+  for (const label of ['claude-review', 'codex-security']) assert.ok(!matches(label), label);
 });
 
 test('Renovate runs the full APM upgrade apart from the lockfile publication token', () => {

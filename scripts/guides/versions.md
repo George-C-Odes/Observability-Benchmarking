@@ -189,6 +189,9 @@ Regression tests: `node --test scripts/versions/sync-web-guidance-version.test.m
    It accepts only open `renovate[bot]` PRs from this repository under `renovate/`, validates that the env changed
    only active framework values, and rejects changes outside the generated-file inventory. Branch files are
    Git API blobs, not executable code; symlinks, file-mode changes, and truncated trees are rejected.
+   Upstream release lookups (PMD, release tools, CodeQL) send the job's read-only `GITHUB_TOKEN` to `api.github.com`
+   only, because hosted runners share GitHub's anonymous per-IP rate limit. The same helpers stay anonymous when run
+   locally. Adding a label that selects no route, such as `claude-review`, does not run the sync again.
 3. The workflow synchronizes and checks all output, including hash projections, then adds the generated files
    to the same PR through the Git API. It never checks out the PR, executes its scripts, or force-updates a ref.
    Concurrent head changes fail safely; existing unrelated edits to generated files are not overwritten.

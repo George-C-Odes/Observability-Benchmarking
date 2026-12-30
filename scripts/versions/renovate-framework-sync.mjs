@@ -340,17 +340,17 @@ async function prepareVersionInputs(baseTree, headTree, route, token) {
 
 // The relay regenerates the lock for a new pin, so Renovate PRs need no manual
 // refresh. An unchanged pin keeps the base lock, so no lock edit rides along.
-async function codeqlLockUpdates(baseTree, headTree, newPin) {
+async function codeqlLockUpdates(baseTree, headTree, newPin, token) {
   if (!newPin) {
     if (baseTree.entries.get(codeqlLock)?.sha !== headTree.entries.get(codeqlLock)?.sha) {
       throw new Error('A CodeQL bundle lock change requires a new CodeQL action SHA');
     }
     return [];
   }
-  // Only the validated wrapper SHA selects anonymous requests to the upstream action;
+  // Only the validated wrapper SHA selects requests to the upstream action;
   // the PR's lock is never read. Publication refuses to overwrite a PR edit that
   // differs from this result, and accepts one that matches it byte for byte.
-  return [{ file: codeqlLock, content: formatCodeqlBundleLock(await createCodeqlBundleLock(newPin)) }];
+  return [{ file: codeqlLock, content: formatCodeqlBundleLock(await createCodeqlBundleLock(newPin, fetch, { token })) }];
 }
 
 async function prepareActionGuide(baseTree, headTree, token) {
@@ -368,7 +368,7 @@ async function prepareActionGuide(baseTree, headTree, token) {
       if (proposedPin !== codeqlActionSha(base)) newPin = proposedPin;
     }
   }
-  const locks = await codeqlLockUpdates(baseTree, headTree, newPin);
+  const locks = await codeqlLockUpdates(baseTree, headTree, newPin, token);
   if (!changed.length) return { changed };
 
   const variables = imageTemplateVariables(parseColonEnv(readTrusted(envFile)));
@@ -440,10 +440,10 @@ async function preparePmd(baseTree, headTree, token) {
   const head = await readBlob(headTree, pmdPom, token);
   if (!validatePmdChange(base, head)) return { changed: [] };
 
-  // Only the validated X.Y.Z version selects the anonymous upstream release lookup;
+  // Only the validated X.Y.Z version selects the upstream release lookup;
   // the digest comes from GitHub's metadata for PMD's own asset, never from the PR.
   const version = readPmdVersion(head);
-  const lock = formatPmdLock(version, await resolvePmdDigest(version));
+  const lock = formatPmdLock(version, await resolvePmdDigest(version, fetch, { token }));
   const variables = imageTemplateVariables(parseColonEnv(readTrusted(envFile)));
   // The proposed POM stays in memory and is read only by the Markdown renderer.
   const readSource = (file) => (file === pmdPom ? head : readTrusted(file));
@@ -468,10 +468,10 @@ async function prepareReleaseTools(baseTree, headTree, token) {
     }
   }
   if (!tools.length) return { changed: [] };
-  // Only each validated version selects the anonymous upstream release lookup; the
+  // Only each validated version selects the upstream release lookup; the
   // asset ID and digest come from GitHub's metadata for the tool's own asset.
   const generated = await Array.fromAsync(tools, async (tool) => ({
-    file: releaseLockPaths[tool], content: formatReleaseLock(tool, await resolveReleaseLock(tool, head[tool])),
+    file: releaseLockPaths[tool], content: formatReleaseLock(tool, await resolveReleaseLock(tool, head[tool], fetch, { token })),
   }));
   const files = selectGeneratedUpdates(generated, baseTree.entries, headTree.entries);
   return { changed: files.length ? tools : [], files };

@@ -19,23 +19,27 @@ function requireActionSha(actionSha) {
 }
 
 // Requests stay within the pinned action's defaults and its exact bundle release.
-async function fetchBundleMetadata(actionSha, fetchImpl, { wait = sleep, warn = console.error } = {}) {
+// An optional token goes only to api.github.com, never to raw.githubusercontent.com.
+async function fetchBundleMetadata(actionSha, fetchImpl, { wait = sleep, warn = console.error, token } = {}) {
   requireActionSha(actionSha);
-  async function json(url, operation, accept = 'application/json') {
+  const authorization = token ? { Authorization: `Bearer ${token}` } : {};
+  async function json(url, operation, headers) {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         // S8476 review: defaults.bundleVersion -> release-tag URL -> this fetch.
         // All callers fix HTTPS origins and github/codeql-action resource paths;
         // the action SHA is 40 hex digits, and the response-derived tag must equal
         // codeql-bundle-v plus a numeric X.Y.Z version, then is component-encoded.
-        // Redirects are rejected and no credentials are sent. Boundary coverage:
+        // Redirects are rejected. Boundary coverage:
         // codeql-bundle.test.mjs rejects malicious inputs before further requests.
         // User-approved 2026-11-08: NOSONAR suppresses all findings on this line.
         // Re-reviewed 2026-11-08: retries retain the exact URL; the defaults fallback
         // fixes contents/src/defaults.json and uses the same validated SHA as ref.
+        // Changed 2026-12-30: the Renovate relay's read-only job token is sent to the
+        // two api.github.com URLs; the raw URL and every other caller stay anonymous.
         // Re-review/remove if callers, scope, validation, encoding or redirects change.
         const response = await fetchImpl(url, { // NOSONAR - reviewed S8476 false positive; rationale and line-wide scope above.
-          method: 'GET', headers: { Accept: accept },
+          method: 'GET', headers,
           redirect: 'error', signal: AbortSignal.timeout(20_000),
         });
         if (!response.ok) {
@@ -53,15 +57,15 @@ async function fetchBundleMetadata(actionSha, fetchImpl, { wait = sleep, warn = 
   }
   let defaults;
   try {
-    defaults = await json(`https://raw.githubusercontent.com/github/codeql-action/${actionSha}/src/defaults.json`, 'CodeQL defaults (raw)');
+    defaults = await json(`https://raw.githubusercontent.com/github/codeql-action/${actionSha}/src/defaults.json`, 'CodeQL defaults (raw)', { Accept: 'application/json' });
   } catch (error) {
     if (!transient(error)) throw error;
     warn('CodeQL defaults raw endpoint unavailable; trying the same pinned file through the contents API.');
     const query = new URLSearchParams({ ref: actionSha });
-    defaults = await json(`https://api.github.com/repos/github/codeql-action/contents/src/defaults.json?${query}`, 'CodeQL defaults (contents API)', 'application/vnd.github.raw+json');
+    defaults = await json(`https://api.github.com/repos/github/codeql-action/contents/src/defaults.json?${query}`, 'CodeQL defaults (contents API)', { Accept: 'application/vnd.github.raw+json', ...authorization });
   }
   const tag = bundleTag(defaults);
-  const release = await json(`https://api.github.com/repos/github/codeql-action/releases/tags/${encodeURIComponent(tag)}`, 'CodeQL bundle release');
+  const release = await json(`https://api.github.com/repos/github/codeql-action/releases/tags/${encodeURIComponent(tag)}`, 'CodeQL bundle release', { Accept: 'application/json', ...authorization });
   return { defaults, release };
 }
 
@@ -100,8 +104,8 @@ export async function resolveCodeqlBundle(actionSha, language, fetchImpl = fetch
   };
 }
 
-export async function createCodeqlBundleLock(actionSha, fetchImpl = fetch) {
-  const { defaults, release } = await fetchBundleMetadata(actionSha, fetchImpl);
+export async function createCodeqlBundleLock(actionSha, fetchImpl = fetch, options = {}) {
+  const { defaults, release } = await fetchBundleMetadata(actionSha, fetchImpl, options);
   const tag = bundleTag(defaults);
   const assets = Array.from(languages.values(), (language) => bundleAsset(release, tag, language));
   return { actionSha, defaults: { cliVersion: defaults.cliVersion, bundleVersion: tag }, release: { tag_name: tag, assets } };
