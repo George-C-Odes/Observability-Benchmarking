@@ -250,9 +250,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
   -f services/java/pekko/jvm/Dockerfile `
-  -t pekko-jvm:1.4.2-java25 `
-  --build-arg PEKKO_VERSION=1.4.2 `
-  --build-arg BUILDKIT_BUILD_NAME=pekko-jvm:1.4.2-java25 `
+  -t pekko-jvm:1.5.0-java25 `
+  --build-arg PEKKO_VERSION=1.5.0 `
+  --build-arg BUILDKIT_BUILD_NAME=pekko-jvm:1.5.0-java25 `
   --load `
   services/java
 ```

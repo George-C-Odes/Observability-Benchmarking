@@ -68,7 +68,7 @@ The Observability Benchmarking project is designed as a modular, cloud-native sy
   - Virtual threads
 - Vert.x 5.2.5 (JVM)
   - Reactive (event-loop)
-- Pekko 1.4.2 (JVM)
+- Pekko 1.5.0 (JVM)
   - Reactive (Pekko dispatcher)
 - Go 1.27.5
   - Fiber framework (v3.8.0)
