@@ -981,6 +981,13 @@ test('Every Maven wrapper is one self-contained script at its declared version',
   assert.equal(new Set(wrappers).size, 1, 'Every module must use the same mvnw');
 });
 
+test('Java image builds never copy a leftover Maven wrapper jar', () => {
+  // Docker applies the last matching rule, so no re-include may follow this one.
+  const rules = readFileSync(join(root, 'services/java/.dockerignore'), 'utf8').split(/\r?\n/)
+    .map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  assert.equal(rules.at(-1), '**/.mvn/wrapper/maven-wrapper.jar');
+});
+
 test('Renovate proposes Maven wrapper updates only through the wrapper properties', () => {
   const { packageRules } = JSON.parse(readFileSync(join(root, 'renovate.json'), 'utf8'));
   const rules = packageRules.filter(({ matchManagers }) => matchManagers?.includes('maven-wrapper'));

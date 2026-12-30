@@ -127,3 +127,7 @@
 !pekko/jvm/src/
 !pekko/jvm/src/**
 !pekko/jvm/pom.xml
+
+# Must stay last: the .mvn/ re-includes above would otherwise copy a leftover,
+# gitignored jar from an older wrapper, which the only-script mvnw cannot run.
+**/.mvn/wrapper/maven-wrapper.jar

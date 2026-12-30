@@ -39,7 +39,8 @@ The Maven Wrapper implementation version remains independently managed. The nati
 wrapper type, which has no wrapper jar or jar checksum to keep aligned. Renovate proposes new wrapper versions but
 cannot regenerate `mvnw`, because its Java install has no `javac` on `PATH`; the workflow policy test fails until you run
 `sh mvnw org.apache.maven.plugins:maven-wrapper-plugin:<new version>:wrapper -Dtype=only-script` in every native module.
-Commit `mvnw` and `maven-wrapper.properties`, not the generated `mvnw.cmd`. Builder digests are preserved
+Commit `mvnw` and `maven-wrapper.properties`, not the generated `mvnw.cmd`. If a local `mvnw` run fails
+with a missing `DistributionInstaller` class, delete the leftover `.mvn/wrapper/maven-wrapper.jar` in that module. Builder digests are preserved
 when the Maven tag is unchanged; refresh the digest after changing the release before benchmarking.
 
 ## Image tags and Node upgrades
