@@ -156,8 +156,7 @@ Remove that rule from `renovate.json` once Mend's own proxy is live
 ([announcement](https://github.com/renovatebot/renovate/discussions/48599)).
 CPython minor releases, like majors, wait for approval on the Dependency Dashboard.
 
-Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) and the
-Maven wrapper jar that Snyk Open Source installs into each native Java module download
+Pinned release archives (CodeQL bundle, golangci-lint, Qodana CLI, PMD) download
 through one composite, `.github/actions/download-verified`. It accepts only HTTPS
 URLs and a regular-file destination under `RUNNER_TEMP`. Before creating any
 directory it rejects a symbolic link at any path component between `RUNNER_TEMP`
