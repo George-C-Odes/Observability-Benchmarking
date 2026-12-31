@@ -111,6 +111,7 @@ flags:
     paths:
       - .github/requirements/bump_pins.py
       - scripts/
+      - integration-tests/parity.py
       - integration-tests/results.py
       - services/python/django/gunicorn/sync_build_locks.py
       - utils/nextjs-dash/scripts/coverage-gate.mjs

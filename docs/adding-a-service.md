@@ -106,7 +106,17 @@ Update documentation as follows:
 - `docs/tools-technologies.md`: add a section under Application Frameworks.
 - `docs/benchmarking.md`: include it in the “at-a-glance results” table once you have numbers.
 
-### 7) Capture results in `results/`
+### 7) Check parity with the other services
+
+Add the service to `integration-tests/services.txt`, start it with the observability stack, and compare it with the shared contract:
+
+```bash
+bash integration-tests/run-integration-tests.sh --services your-service --groups parity
+```
+
+Repeat this after every framework upgrade that touches telemetry. The [parity contract](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/integration-tests/README.md#parity-contract) explains the checks and how to record a difference that cannot be removed.
+
+### 8) Capture results in `results/`
 
 For every published run, create a run folder under `results/benchmarks/…`.
 

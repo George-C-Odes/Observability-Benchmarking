@@ -15,6 +15,7 @@ The parity contract (endpoint, telemetry, `service.name`, Compose resources, wrk
 2. Diff the change against the sibling item by item on the contract: route and response, cache and sleep/log semantics, each telemetry signal, `service.name`, and every Compose setting.
 3. When a service is added, renamed, or removed, also check the wiring in "Adding a target" below.
 4. Run the changed module's Validate section from its instruction file.
+5. After adding a service, or upgrading a framework in a way that touches telemetry, run the `parity` group of `integration-tests/run-integration-tests.sh` against the running stack. It measures each service against `integration-tests/parity.json`. Without a stack, report the group as skipped.
 
 ## Adding a target
 
