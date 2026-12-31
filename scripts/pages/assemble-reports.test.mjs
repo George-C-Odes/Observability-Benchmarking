@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assembleReports } from './assemble-reports.mjs';
 import { catalog, collectionDirectory, collectionPlan, resolveReport } from './github-reports.mjs';
 import { temporaryDirectory } from '../test-helpers.mjs';
@@ -20,7 +20,6 @@ test('assembly preserves every catalog URL, nested HTML and failed-run provenanc
       const downloads = Object.fromEntries(producer.reports.map(({ artifact }) => [artifact, 'success']));
       const artifact_created_at = {
         'quality-report-go': scope === 'live' ? '2026-11-20T08:12:34Z' : '2026-11-20T09:42:59Z',
-        'quality-report-go-simple': '2026-11-20T10:13:55.912Z',
         'quality-report-codeql': '<script>invalid timestamp</script>',
       };
       writeFileSync(join(directory, 'source.json'), JSON.stringify({ producer: producer.producer, report: producer.report, scope, run_id: '123', head_sha: 'a'.repeat(40), conclusion: 'failure', status: 'resolved', downloads, artifact_created_at }));
@@ -39,7 +38,6 @@ test('assembly preserves every catalog URL, nested HTML and failed-run provenanc
     const goTime = scopePath === 'quality' ? '08:12:34' : '09:42:59';
     const row = (path) => html.split('<tr>').find((row) => row.includes(`href="./${path}/"`));
     assert.ok(row('go').includes(`<time datetime="2026-11-20T${goTime}Z">2026-11-20 ${goTime} UTC</time>`));
-    assert.ok(row('go-simple').includes('<time datetime="2026-11-20T10:13:55Z">2026-11-20 10:13:55 UTC</time>'));
     assert.ok(row('codeql').includes('<td>\u2014</td>'));
     assert.ok(!html.includes('invalid timestamp'));
     for (const producer of catalog) for (const report of producer.reports) {
@@ -68,26 +66,38 @@ test('the main and staging indexes link to each other and report pages link to t
   }
 });
 
-test('one Go artifact can be published when the other download fails', (t) => {
-  const root = temporaryDirectory(t, 'pages-go-downloads-');
+test('one artifact of a two-report producer can be published when the other download fails', async (t) => {
+  const root = temporaryDirectory(t, 'pages-two-downloads-');
+  // No catalog producer currently has two reports, but pages.yml and finishReport support it.
+  // Run the real helpers against their own catalog so that this path stays covered.
+  const helpers = join(root, 'helpers');
+  mkdirSync(helpers);
+  for (const file of ['github-reports.mjs', 'assemble-reports.mjs', 'report-helpers.mjs']) {
+    copyFileSync(new URL(`./${file}`, import.meta.url), join(helpers, file));
+  }
+  writeFileSync(join(helpers, 'report-catalog.json'), JSON.stringify([{ id: 'pair', workflow: 'pair.yml', name: 'Pair', reports: [
+    { artifact: 'report-first', path: 'first', title: 'First report' },
+    { artifact: 'report-second', path: 'second', title: 'Second report' },
+  ] }]));
+  const { assembleReports: assemblePair } = await import(pathToFileURL(join(helpers, 'assemble-reports.mjs')).href);
   const directory = join(root, '.collected-live');
-  mkdirSync(join(directory, 'quality-report-go-simple'), { recursive: true });
-  writeFileSync(join(directory, 'source.json'), JSON.stringify({ producer: 'go', scope: 'live', run_id: '123', head_sha: 'a'.repeat(40), conclusion: 'failure', status: 'resolved' }));
-  writeFileSync(join(directory, 'quality-report-go-simple/index.html'), '<h1>Go simple report</h1>');
-  const script = fileURLToPath(new URL('./github-reports.mjs', import.meta.url));
+  mkdirSync(join(directory, 'report-second'), { recursive: true });
+  writeFileSync(join(directory, 'source.json'), JSON.stringify({ producer: 'pair', scope: 'live', run_id: '123', head_sha: 'a'.repeat(40), conclusion: 'failure', status: 'resolved' }));
+  writeFileSync(join(directory, 'report-second/index.html'), '<h1>Second report</h1>');
+  const script = join(helpers, 'github-reports.mjs');
   const finish = spawnSync(process.execPath, [script, 'finish'], {
     cwd: root, encoding: 'utf8', env: { ...process.env, REPORT_SCOPE: 'live', DOWNLOAD_OUTCOME: 'failure', SECOND_DOWNLOAD_OUTCOME: 'success' },
   });
   assert.equal(finish.status, 0, finish.stderr);
   const collections = join(root, 'collections');
   mkdirSync(collections);
-  renameSync(directory, join(collections, 'collection-live-go'));
+  renameSync(directory, join(collections, 'collection-live-pair'));
   const site = join(root, 'site');
-  assembleReports(site, collections, 'example/benchmark');
+  assemblePair(site, collections, 'example/benchmark');
   const index = readFileSync(join(site, 'quality/index.html'), 'utf8');
-  assert.match(index, /Go enhanced<\/td><td>download failed<\/td><td>failure<\/td><td>123/);
-  assert.match(index, /Go simple<\/a><\/td><td>available<\/td><td>failure<\/td><td>123/);
-  assert.equal(readFileSync(join(site, 'quality/go-simple/index.html'), 'utf8'), '<h1>Go simple report</h1>');
+  assert.match(index, /First report<\/td><td>download failed<\/td><td>failure<\/td><td>123/);
+  assert.match(index, /Second report<\/a><\/td><td>available<\/td><td>failure<\/td><td>123/);
+  assert.equal(readFileSync(join(site, 'quality/second/index.html'), 'utf8'), '<h1>Second report</h1>');
 });
 
 test('missing collections and failed downloads cannot appear available', (t) => {

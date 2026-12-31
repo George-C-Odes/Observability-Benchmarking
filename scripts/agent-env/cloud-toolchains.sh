@@ -73,7 +73,7 @@ else
 fi
 
 # Go: the go.mod toolchain line makes the preinstalled go fetch the pinned release from proxy.golang.org.
-(cd services/go/simple && go version) || failed+=("Go toolchain from services/go/simple/go.mod")
+(cd services/go/fiber && go version) || failed+=("Go toolchain from services/go/fiber/go.mod")
 
 # Linters, from the same verified pins CI uses.
 if RUNNER_TEMP="$tools" GITHUB_PATH=/dev/null bash scripts/ci/install-workflow-tools.sh; then

@@ -59,9 +59,9 @@ yarn-error.log*
 /utils/nextjs-dash/lint-status.json
 /utils/nextjs-dash/typecheck-status.json
 
-# Go Enhanced CI quality report artifacts
-/services/go/enhanced/quality-report/
-/services/go/enhanced/golangci-lint-report.json
+# Go Fiber CI quality report artifacts
+/services/go/fiber/quality-report/
+/services/go/fiber/golangci-lint-report.json
 
 # Docker / containers / local compose overrides
 .env.local

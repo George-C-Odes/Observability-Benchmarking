@@ -1,10 +1,8 @@
 name: Go Quality
 
-# Scope: both Go modules.
-#   services/go/enhanced — full quality pipeline (golangci-lint, vet, test,
-#     build, govulncheck, hosted HTML report).
-#   services/go/simple — full quality pipeline (golangci-lint, vet, test,
-#     build, govulncheck, hosted HTML report).
+# Scope: the Go service module, services/go/fiber.
+#   golangci-lint, vet, build, govulncheck and a hosted HTML report.
+#   Go Coverage owns the race-enabled tests.
 
 on:
   merge_group:
@@ -63,14 +61,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - module_dir: services/go/enhanced
-            check_name: Enhanced — lint, vet & test
-            report_title: Go Enhanced Service
+          - module_dir: services/go/fiber
+            check_name: Fiber — lint, vet & build
+            report_title: Go Fiber Service
             artifact_name: quality-report-go
-          - module_dir: services/go/simple
-            check_name: Simple — lint, vet, test & build
-            report_title: Go Simple Service
-            artifact_name: quality-report-go-simple
     defaults:
       run:
         working-directory: ${{ matrix.module_dir }}

@@ -251,7 +251,7 @@ node --test scripts/versions/sync-dockerfile-versions.test.mjs
 
 In IntelliJ, run **[gen] Sync Dockerfile Versions**, or **[doc] Render Updates** to synchronize POMs, Go modules, Dockerfiles, documentation, and build image configurations together.
 
-The script updates the Java framework `ARG ..._VERSION=...` defaults, `GO_VERSION` in both Go Dockerfiles, and `PYTHON_VERSION` in both Django Dockerfiles. Literal defaults keep direct Docker builds usable; Compose and IntelliJ can still override them with build arguments. Django and Gunicorn are pinned in Python requirements, rather than a Dockerfile ARG.
+The script updates the Java framework `ARG ..._VERSION=...` defaults, `GO_VERSION` in the Go Dockerfile, and `PYTHON_VERSION` in both Django Dockerfiles. Literal defaults keep direct Docker builds usable; Compose and IntelliJ can still override them with build arguments. Django and Gunicorn are pinned in Python requirements, rather than a Dockerfile ARG.
 
 Pekko has two independent build pins: `PEKKO_VERSION` for HTTP and `PEKKO_CORE_VERSION` for Core actor/stream/SLF4J modules. Both defaults are updated together in its single Dockerfile and passed through to Maven.
 

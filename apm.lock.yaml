@@ -107,7 +107,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:4c8566b8babf05af2935d7b9ef5d7bb8cd8b070da0705518d8ed87ef0aa81c7a
+  content_hash: sha256:387654fc74b8c282b0ad19a8c5f5419c2a5747a068f504eb06dc7496fe64cecb
 - kind: project-relative
   target: antigravity
   value: .agents/rules/java-services.md
@@ -512,7 +512,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:9c392b59fdf7fbf21442bf75a70a263e323d5efcf5963980aa2614e829ab3f2a
+  content_hash: sha256:1aa774a1c7f3b82e096942541a392b435e57aa74aa549cf86307793ac8d0f45d
 - kind: project-relative
   target: claude
   value: .claude/rules/java-services.md
@@ -908,7 +908,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:0a6f3cfe93ea8a1376ea8cc6a0059cbeff806696af80f05dc030249558796b81
+  content_hash: sha256:f1596d8e73c9836dced30875975e7218592392a65c79ef4762a26cec7c1b3e53
 - kind: project-relative
   target: copilot
   value: .github/instructions/java-services.instructions.md
@@ -1052,7 +1052,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:747c83bd0b20ffb433a6e252e2e607c5dab70695c6fc1fa00eb20c98b8b0a6f0
+  content_hash: sha256:6618deadcfe2d66d365a3222adf8a214aa109c4c521d907e13081b7e7dd0c211
 - kind: project-relative
   target: cursor
   value: .cursor/rules/java-services.mdc
@@ -1205,7 +1205,7 @@ local_deployed_file_hashes:
   .agents/rules/dashboard-ui.md: sha256:c5b6c5198e395a3aedf2ead397de148b6ffe0b40f395458a8575d8b3b12e610d
   .agents/rules/django-services.md: sha256:91604a6310c161092ae858907e101037a72076cad1c0dfd3335ed24be1d89302
   .agents/rules/docs-site.md: sha256:80cdd244f075ab2b0ee8aceb16a518e2ea4ee2d9473837f6ed802515768ae509
-  .agents/rules/go-services.md: sha256:4c8566b8babf05af2935d7b9ef5d7bb8cd8b070da0705518d8ed87ef0aa81c7a
+  .agents/rules/go-services.md: sha256:387654fc74b8c282b0ad19a8c5f5419c2a5747a068f504eb06dc7496fe64cecb
   .agents/rules/java-services.md: sha256:d7916a99ee591070e7da38872941adb5fde810556ec733e31cbb99be0f1764bf
   .agents/rules/nextjs-dash.md: sha256:6b3b9114572774caff703b8c33c20c200343fe65242fdcd71395d3b108c35e61
   .agents/rules/orchestrator.md: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
@@ -1236,7 +1236,7 @@ local_deployed_file_hashes:
   .claude/rules/dashboard-ui.md: sha256:499dfa0e68ae4be8caa75e30affa5d4eaad3f9b215bcfdd49f4e47b461175b5e
   .claude/rules/django-services.md: sha256:c217df11133793b23f797a6b478ffe625028b799c7f9faa4a91e854b31108af0
   .claude/rules/docs-site.md: sha256:ae0a1c32cf01b908d15f2b6adc05fb26b9778748ae56a7a9cf219b610c00a086
-  .claude/rules/go-services.md: sha256:9c392b59fdf7fbf21442bf75a70a263e323d5efcf5963980aa2614e829ab3f2a
+  .claude/rules/go-services.md: sha256:1aa774a1c7f3b82e096942541a392b435e57aa74aa549cf86307793ac8d0f45d
   .claude/rules/java-services.md: sha256:707cda9d7ab72c40f845d000a7630801734e5c171cee8c83f6278801c4ced57b
   .claude/rules/nextjs-dash.md: sha256:c66bafc45a7c6dfa9de7d5055d91322424cb03aec0a643d0dc84201f3ded5ebe
   .claude/rules/orchestrator.md: sha256:1626ff07874fb2891b2926a9664a56276c536e739b3b9bcedb71f340caebdfb2
@@ -1268,7 +1268,7 @@ local_deployed_file_hashes:
   .cursor/rules/dashboard-ui.mdc: sha256:682ee2f3ecf41b2c78cd928d2836dfacf02f3e6c133f1c07b2cf50b43e5f01e5
   .cursor/rules/django-services.mdc: sha256:eabb7fe7ee6b9ba6816207d61535a26d7b5aaeb3ea4abcf1d68f064250598318
   .cursor/rules/docs-site.mdc: sha256:226118ac7823fd826ad239c41f6267bfa5a11b676042967054c7120f7469ef0b
-  .cursor/rules/go-services.mdc: sha256:747c83bd0b20ffb433a6e252e2e607c5dab70695c6fc1fa00eb20c98b8b0a6f0
+  .cursor/rules/go-services.mdc: sha256:6618deadcfe2d66d365a3222adf8a214aa109c4c521d907e13081b7e7dd0c211
   .cursor/rules/java-services.mdc: sha256:3a710e48872d032babb8c9ce4cbf0aa2f2e54de817e446f95d3e4491eea1d06c
   .cursor/rules/nextjs-dash.mdc: sha256:bc1a5cd5acf0897b952fabd1baa8b1bfb0eaf23971525179173adad72d900f10
   .cursor/rules/orchestrator.mdc: sha256:0c53dc70c8d01ab60e85323b399e0f2f5b5c83e44033772182dc4f03ee0d5f56
@@ -1280,7 +1280,7 @@ local_deployed_file_hashes:
   .github/instructions/dashboard-ui.instructions.md: sha256:bb4805067daa2a836d5330c65e8cef9c76b1cfa9cf5843feb19965b23b50ace6
   .github/instructions/django-services.instructions.md: sha256:b2aec9668476a4c4237accbf4f1786431f8f735d39a7d1238d7f12e91a5ff309
   .github/instructions/docs-site.instructions.md: sha256:a3ed19545defb38d48aacf2b9f00ccbd45c7a2bddd61cc625412f0ee82d74a71
-  .github/instructions/go-services.instructions.md: sha256:0a6f3cfe93ea8a1376ea8cc6a0059cbeff806696af80f05dc030249558796b81
+  .github/instructions/go-services.instructions.md: sha256:f1596d8e73c9836dced30875975e7218592392a65c79ef4762a26cec7c1b3e53
   .github/instructions/java-services.instructions.md: sha256:a9590aa8a90088be085c7bfe0801f19404f506e86231c1b79fd54b09d331a4a8
   .github/instructions/nextjs-dash.instructions.md: sha256:d4e9d754fb5c596334c3f5bccb26324f784415cbe46646c308303a51077a240e
   .github/instructions/orchestrator.instructions.md: sha256:ea7431cd84442985477461622b7b20cb560fc2f73698f84161a585d0249433ff

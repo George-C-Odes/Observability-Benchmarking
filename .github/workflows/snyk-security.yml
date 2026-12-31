@@ -130,7 +130,7 @@ jobs:
         if: env.SNYK_ENABLED == 'true'
         uses: ./.github/actions/setup-go
         with:
-          go-version-file: services/go/enhanced/go.mod
+          go-version-file: services/go/fiber/go.mod
           cache-dependency-path: |
             services/go/**/go.sum
             .github/go-tools/go.sum

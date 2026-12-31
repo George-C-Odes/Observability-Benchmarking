@@ -453,7 +453,6 @@
         "vertx-jvm",
         "pekko-jvm",
         "go",
-        "go-simple",
         "django-platform",
         "django-reactive",
         "nextjs-dash",

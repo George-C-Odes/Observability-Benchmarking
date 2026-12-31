@@ -922,7 +922,7 @@ test('Renovate tidies every tracked Go module after updates', () => {
   const listing = spawnSync('git', ['ls-files', '--', '*go.mod'], { cwd: root, encoding: 'utf8' });
   assert.equal(listing.status, 0);
   const goModules = listing.stdout.split('\n').filter((file) => basename(file) === 'go.mod');
-  assert.ok(goModules.length >= 4, 'Expected the Go services, CI tools and Dockerfile resolver modules');
+  assert.ok(goModules.length >= 3, 'Expected the Go service, CI tools and Dockerfile resolver modules');
   for (const file of goModules) {
     assert.ok(tidies.some(({ matchFileNames }) => matchFileNames?.some((pattern) => posix.matchesGlob(file, pattern))),
       `${file} needs a Renovate gomod rule with postUpdateOptions ["gomodTidy"]`);

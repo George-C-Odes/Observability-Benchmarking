@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	otelpyroscope "github.com/grafana/otel-profiling-go"
 	"github.com/grafana/pyroscope-go"
 
@@ -69,6 +70,8 @@ func Setup(ctx context.Context, cfg config.Config, baseLogger *slog.Logger) (*Te
 			semconv.ServiceNameKey.String(serviceName),
 			semconv.ServiceVersionKey.String(buildinfo.Version),
 			attribute.String("service.instance.id", strings.TrimSpace(os.Getenv("HOSTNAME"))),
+			attribute.String("webengine.name", "Fiber"),
+			attribute.String("webengine.version", fiber.Version),
 		),
 	)
 	if err != nil {

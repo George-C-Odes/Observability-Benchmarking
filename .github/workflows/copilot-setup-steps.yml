@@ -68,10 +68,8 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
-          go-version-file: services/go/simple/go.mod
-          cache-dependency-path: |
-            services/go/simple/go.sum
-            services/go/enhanced/go.sum
+          go-version-file: services/go/fiber/go.mod
+          cache-dependency-path: services/go/fiber/go.sum
 
       - name: Set up Python
         uses: ./.github/actions/setup-python

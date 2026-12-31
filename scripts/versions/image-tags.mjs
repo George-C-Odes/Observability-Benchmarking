@@ -14,7 +14,7 @@ export const imageDefinitions = [
     ['VERTX_VERSION', ['vertx-jvm']],
     ['PEKKO_VERSION', ['pekko-jvm']],
   ].flatMap(([key, names]) => names.map((name) => ({ name, key, runtime: 'java' }))),
-  ...['go', 'go-simple'].map((name) => ({ name, key: 'GO_VERSION' })),
+  { name: 'go', key: 'GO_VERSION' },
   ...['django-platform', 'django-reactive'].map((name) => ({ name, key: 'DJANGO_VERSION', runtime: 'python' })),
   { name: 'nextjs-dash', key: 'NEXTJS_VERSION', runtime: 'node' },
 ];

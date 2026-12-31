@@ -97,16 +97,9 @@
         "branches": 90
       }
     },
-    "go-enhanced": {
+    "go-fiber": {
       "format": "go",
-      "path": "services/go/enhanced",
-      "thresholds": {
-        "statements": 90
-      }
-    },
-    "go-simple": {
-      "format": "go",
-      "path": "services/go/simple",
+      "path": "services/go/fiber",
       "thresholds": {
         "statements": 90
       }

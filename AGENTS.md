@@ -18,7 +18,7 @@ Each fact has one owner, named in the router. Path-specific instructions load au
 | Area                                  | Start with                                                                           | Conventions and validation                                                   |
 |---------------------------------------|--------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
 | Java benchmark services               | `services/java/<framework>/.../README.md`, `pom.xml`                                 | `.apm/instructions/java-services.instructions.md` + benchmark parity         |
-| Go services                           | `services/go/<simple\|enhanced>/README.md`                                           | `.apm/instructions/go-services.instructions.md` + benchmark parity           |
+| Go services                           | `services/go/fiber/README.md`                                                        | `.apm/instructions/go-services.instructions.md` + benchmark parity           |
 | Django services                       | `services/python/django/README.md`                                                   | `.apm/instructions/django-services.instructions.md` + benchmark parity       |
 | Compose, telemetry, wrk2              | `compose/docker-compose.yml`, `compose/.env`                                         | Benchmark parity: `.apm/instructions/benchmark-services.instructions.md`     |
 | Dockerfiles                           | The sibling Dockerfile                                                               | `.apm/instructions/containers.instructions.md`                               |

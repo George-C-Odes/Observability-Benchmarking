@@ -16,7 +16,7 @@ export const dockerfileVersions = [
   { key: 'VERTX_VERSION', modules: ['java/vertx/jvm'] },
   { key: 'PEKKO_VERSION', modules: ['java/pekko/jvm'] },
   { key: 'PEKKO_CORE_VERSION', modules: ['java/pekko/jvm'] },
-  { key: 'GO_VERSION', modules: ['go/enhanced', 'go/simple'] },
+  { key: 'GO_VERSION', modules: ['go/fiber'] },
   { key: 'PYTHON_VERSION', modules: ['python/django/gunicorn/ASGI', 'python/django/gunicorn/WSGI'] },
 ];
 

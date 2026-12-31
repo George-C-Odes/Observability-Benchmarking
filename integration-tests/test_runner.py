@@ -555,7 +555,7 @@ if poll_until 1 false; then exit 9; fi
         self.shell("""
 SERVICE_FILTER=go,quarkus-jvm GROUP_FILTER=logs
 service_selected go
-if service_selected go-simple; then exit 9; fi
+if service_selected not-a-service; then exit 9; fi
 if group_selected telemetry; then exit 9; fi
 """)
         self.shell("main --groups invalid", expected=2)

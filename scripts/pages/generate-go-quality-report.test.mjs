@@ -77,10 +77,10 @@ test('generates quality-report/index.html from the module working directory', (t
   const cwd = temporaryDirectory(t, 'go-quality-report-');
   writeFileSync(join(cwd, 'golangci-lint-report.json'), JSON.stringify({ Issues: [issue()] }));
   t.mock.method(console, 'log', () => {});
-  const result = generateGoQualityReport(cwd, { REPORT_TITLE: 'Go Simple Service' });
+  const result = generateGoQualityReport(cwd, { REPORT_TITLE: 'Custom Go Service' });
   assert.equal(result.outFile, join(cwd, 'quality-report', 'index.html'));
   assert.equal(result.totalIssues, 1);
-  assert.match(readFileSync(result.outFile, 'utf8'), /Go Simple Service — Quality Report/);
+  assert.match(readFileSync(result.outFile, 'utf8'), /Custom Go Service — Quality Report/);
 
   writeFileSync(join(cwd, 'golangci-lint-report.json'), '{');
   const warn = t.mock.method(console, 'warn', () => {});

@@ -1595,7 +1595,7 @@ services:
     profiles: ["${DOCKER_PROF_GO:-skip}"]
     image: go:1.27.5
     build:
-      context: ../services/go/enhanced
+      context: ../services/go/fiber
       dockerfile: Dockerfile
       args:
         BUILDKIT_BUILD_NAME: go:1.27.5
@@ -1613,7 +1613,7 @@ services:
       CACHE_IMPL: "theine"                            # "slice", "map", "ristretto", "theine", "otter"
 
       OTEL_SERVICE_NAME: "go"
-      OTEL_RESOURCE_ATTRIBUTES: "cache.impl=theine,env=dev,runtime=native,webengine.name=Go,webengine.version=${GO_VERSION}"
+      OTEL_RESOURCE_ATTRIBUTES: "cache.impl=theine,env=dev,runtime=native"  # webengine.* (Fiber) is set by the service
       OTEL_EXPORTER_OTLP_ENDPOINT: "alloy:4317"
       OTEL_EXPORTER_OTLP_INSECURE: true
       OTEL_LOGS_ENABLED: true
@@ -1639,28 +1639,6 @@ services:
       PYROSCOPE_PROFILE_TYPES: "cpu,alloc,inuse,goroutines,mutex,block"
       PYROSCOPE_UPLOAD_INTERVAL: 20s
       PYROSCOPE_LOG_LEVEL: "warn"
-    <<: *common_properties
-
-  go-simple:
-    profiles: ["${DOCKER_PROF_GO_SIMPLE:-skip}"]
-    image: go-simple:1.27.5
-    build:
-      context: ../services/go/simple
-      dockerfile: Dockerfile
-      args:
-        BUILDKIT_BUILD_NAME: go-simple:1.27.5
-        GO_VERSION: ${GO_VERSION}
-    container_name: go-simple
-    ports:
-      - "9081:8080"
-    environment:
-      TZ: *default_timezone
-      GOMAXPROCS: *default_cpu_limit
-      #      GOMEMLIMIT: "${HEAP_MAX}iB"
-      OTEL_EXPORTER_OTLP_ENDPOINT: "alloy:4317"
-      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "go-simple"
-      OTEL_RESOURCE_ATTRIBUTES: "env=dev,runtime=native,webengine.name=Go,webengine.version=${GO_VERSION}"
     <<: *common_properties
 
   django-platform:

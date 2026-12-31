@@ -18,7 +18,7 @@ test('every service Dockerfile changes only its managed default and is repeatabl
       count += 1;
     }
   }
-  assert.equal(count, 20);
+  assert.equal(count, 19);
 });
 
 test('comments, CRLF, stage redeclarations, image references and tooling versions are preserved', () => {
@@ -63,8 +63,8 @@ test('check mode detects drift without writes and generation uses each env key',
   assert.throws(() => syncDockerfileVersions({ ...options, check: true }), /Dockerfile versions are out of date/);
   for (const [file, original] of options.originals) assert.equal(readFileSync(file, 'utf8'), original);
   const results = syncDockerfileVersions(options);
-  assert.equal(results.length, 19);
-  assert.equal(new Set(results.map(({ filePath }) => filePath)).size, 19);
+  assert.equal(results.length, 18);
+  assert.equal(new Set(results.map(({ filePath }) => filePath)).size, 18);
   assert.ok(results.every(({ changed }) => changed));
   const expected = new Map(options.originals);
   for (const [index, { key, modules }] of dockerfileVersions.entries()) {

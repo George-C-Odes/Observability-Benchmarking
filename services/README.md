@@ -259,12 +259,12 @@ docker buildx build `
 **go**
 ```powershell
 docker buildx build `
-    -f services/go/enhanced/Dockerfile `
+    -f services/go/fiber/Dockerfile `
     -t go:1.27.5 `
     --build-arg GO_VERSION=1.27.5 `
     --build-arg BUILDKIT_BUILD_NAME=go:1.27.5 `
     --load `
-    services/go/enhanced
+    services/go/fiber
 ```
 **django-platform**
 ```powershell

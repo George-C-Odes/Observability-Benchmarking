@@ -36,17 +36,16 @@ test('artifact timestamps come from exact report names in the selected run', asy
     calls.push({ url, options });
     if (url.includes('/workflows/')) return { ok: true, json: async () => ({ workflow_runs: [run(), run({ id: 456, run_number: 4 })] }) };
     const page = new URL(url).searchParams.get('page');
-    const enhanced = { name: 'quality-report-go', expired: false, created_at: '2026-11-20T08:12:34Z' };
-    const archives = page === '1' ? [enhanced, ...Array.from({ length: 99 }, () => ({ name: 'unrelated', expired: false }))] : [
-      { name: 'quality-report-go-simple', expired: false, created_at: '2026-11-20T08:13:55Z' },
-      { name: 'quality-report-go-simple', expired: true, created_at: '2026-11-19T08:13:55Z' },
+    const archives = page === '1' ? Array.from({ length: 100 }, () => ({ name: 'unrelated', expired: false })) : [
+      { name: 'quality-report-go-extra', expired: false, created_at: '2026-11-20T08:12:34Z' },
+      { name: 'quality-report-go', expired: false, created_at: '2026-11-20T08:13:55Z' },
+      { name: 'quality-report-go', expired: true, created_at: '2026-11-19T08:13:55Z' },
     ];
     return { ok: true, json: async () => ({ artifacts: archives }) };
   } });
   assert.equal(result.run_id, '456');
   assert.deepEqual(result.artifact_created_at, {
-    'quality-report-go': '2026-11-20T08:12:34Z',
-    'quality-report-go-simple': '2026-11-20T08:13:55Z',
+    'quality-report-go': '2026-11-20T08:13:55Z',
   });
   assert.equal(calls.length, 3);
   for (const [index, { url, options }] of calls.slice(1).entries()) {

@@ -5,10 +5,10 @@ dashboard's `package.json` `packageManager` field. Both npm installation and `np
 scripts. Its steps stop on failure. Workflow path filters include the dashboard setup and its nested Node action.
 
 Go Quality uses one matrix pipeline with independent legs (`fail-fast: false`). Matrix entries retain the
-existing check display names, module caches, report titles, and `quality-report-go` / `quality-report-go-simple`
-artifact names; Pages still downloads those exact names.
+existing check display names, module caches, report titles, and the `quality-report-go`
+artifact name; Pages downloads that exact name.
 
-`coverage-thresholds.json` defines independent hard thresholds for all 18 application modules.
+`coverage-thresholds.json` defines independent hard thresholds for all 17 application modules.
 Java (including the orchestrator), the dashboard, and Python require 90% lines and 90% branches.
 Go requires 90% statements; native Go coverage does not measure branches or lines.
 `coverage_gate.py <module> [<module> ...]` enforces this policy in each module job without

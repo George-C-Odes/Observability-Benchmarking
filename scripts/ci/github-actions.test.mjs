@@ -176,8 +176,7 @@ test('Go quality matrix preserves independent checks and Pages artifact contract
   assert.match(source, /path: \$\{\{ matrix.module_dir }}\/quality-report\//);
   const entries = [...source.matchAll(/- module_dir: ([^\n]+)\n +check_name: ([^\n]+)\n +report_title: ([^\n]+)\n +artifact_name: ([^\n]+)/g)];
   assert.deepEqual(entries.map((entry) => entry.slice(1)), [
-    ['services/go/enhanced', 'Enhanced — lint, vet & test', 'Go Enhanced Service', 'quality-report-go'],
-    ['services/go/simple', 'Simple — lint, vet, test & build', 'Go Simple Service', 'quality-report-go-simple'],
+    ['services/go/fiber', 'Fiber — lint, vet & build', 'Go Fiber Service', 'quality-report-go'],
   ]);
   const catalog = readFileSync(new URL('../pages/report-catalog.json', import.meta.url), 'utf8');
   for (const entry of entries) assert.ok(catalog.includes(entry[4]));
@@ -308,13 +307,11 @@ test('local build entry points enforce coverage and Docker retains its gate depe
   assert.equal(dashboard.scripts['build:compile'], 'next build');
   assert.match(dashboard.scripts['test:coverage'], /test:coverage:node && npm run test:coverage:dom && npm run test:coverage:check/);
   assert.equal(dashboard.scripts['test:coverage:check'], 'node scripts/coverage-gate.mjs');
-  for (const module of ['enhanced', 'simple']) {
-    const make = read(`services/go/${module}/Makefile`);
-    assert.match(make, /build: coverage\n\tgo build/);
-    assert.match(make, /go build -o bin\/server \.\/cmd\/server/);
-    assert.match(read(`services/go/${module}/.gitignore`), /^bin\/$/m);
-    assert.ok(make.includes(`coverage_gate.py go-${module}`));
-  }
+  const goMake = read('services/go/fiber/Makefile');
+  assert.match(goMake, /build: coverage\n\tgo build/);
+  assert.match(goMake, /go build -o bin\/server \.\/cmd\/server/);
+  assert.match(read('services/go/fiber/.gitignore'), /^bin\/$/m);
+  assert.ok(goMake.includes('coverage_gate.py go-fiber'));
   assert.match(readYaml(join(githubDir, 'workflows/go_quality.yml')), /run: go build \.\/\.\.\./);
   for (const [directory, module] of [['WSGI', 'django-platform'], ['ASGI', 'django-reactive'], ['common', 'django-common']]) {
     const make = read(`services/python/django/gunicorn/${directory}/Makefile`);
