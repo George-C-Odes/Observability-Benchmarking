@@ -59,15 +59,14 @@ fi
 # Inside a module, Go switches to the go.mod toolchain (GOTOOLCHAIN=auto), fetching it from
 # proxy.golang.org when the installed release is older. Accept only a real Go version: some images put
 # an unrelated `go` (a board game) on PATH, whose error text would otherwise count as a version.
-go_actual="$(cd services/go/simple && go env GOVERSION 2>/dev/null </dev/null | sed -n 's/^go\([0-9][^ ]*\)$/\1/p' || true)"
+go_actual="$(cd services/go/enhanced && go env GOVERSION 2>/dev/null </dev/null | sed -n 's/^go\([0-9][^ ]*\)$/\1/p' || true)"
 if toolchain "Go" "$go_version" "$go_actual" "Go checks"; then
-  for module in services/go/simple services/go/enhanced; do
-    if (cd "$module" && go mod download); then
-      ready+=("Go modules: $module")
-    else
-      failed+=("go mod download in $module")
-    fi
-  done
+  module=services/go/enhanced
+  if (cd "$module" && go mod download); then
+    ready+=("Go modules: $module")
+  else
+    failed+=("go mod download in $module")
+  fi
 fi
 # Images may ship an older golangci-lint, built with a Go release older than go.mod's.
 lint_pin="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' .github/golangci-lint-lock.json)"

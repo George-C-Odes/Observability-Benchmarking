@@ -50,7 +50,7 @@ test('all modules stage separate reports and bytecode and prepare one same-revis
   assert.match(config, /^sonar\.javascript\.lcov\.reportPaths=.*\/node\/lcov\.info,.*\/dom\/lcov\.info,\.sonar\/ci-tooling\.lcov\.info$/m);
   assert.match(config, /^sonar\.python\.coverage\.reportPaths=.*\/WSGI\/coverage\.xml,.*\/ASGI\/coverage\.xml,\.sonar\/ci-tooling\.cobertura\.xml$/m);
   assert.equal(readFileSync(path.join(workspace, '.sonar/analysis.properties'), 'utf8'), `${config}\n`);
-  assert.match(readFileSync(path.join(workspace, '.sonar/inputs/services/go/simple/coverage.out'), 'utf8'), /services\/go\/simple\/cmd\/server\/main.go:/);
+  assert.match(readFileSync(path.join(workspace, '.sonar/inputs/services/go/enhanced/coverage.out'), 'utf8'), /services\/go\/enhanced\/cmd\/server\/main.go:/);
   assert.match(readFileSync(path.join(workspace, '.sonar/inputs/utils/nextjs-dash/coverage/node/lcov.info'), 'utf8'), /SF:utils\/nextjs-dash\/app\/page.tsx/);
 });
 
@@ -62,8 +62,8 @@ test('incomplete, empty, missing-bytecode and stale-revision collections cannot 
     if (kind === 'missing report') rmSync(path.join(workspace, `.sonar/inputs/${first}/target/site/jacoco/jacoco.xml`));
     if (kind === 'empty report') put(workspace, `.sonar/inputs/${first}/target/site/jacoco/jacoco.xml`, '');
     if (kind === 'missing bytecode') rmSync(path.join(workspace, `.sonar/inputs/${first}/target/classes/Main.class`));
-    if (kind === 'stale revision') put(workspace, '.sonar/inputs/revisions/go-simple.json', JSON.stringify({ name: 'go-simple', revision: 'b'.repeat(40) }));
-    if (kind === 'missing module') rmSync(path.join(workspace, '.sonar/inputs/revisions/go-simple.json'));
+    if (kind === 'stale revision') put(workspace, '.sonar/inputs/revisions/go-enhanced.json', JSON.stringify({ name: 'go-enhanced', revision: 'b'.repeat(40) }));
+    if (kind === 'missing module') rmSync(path.join(workspace, '.sonar/inputs/revisions/go-enhanced.json'));
     if (kind === 'missing JavaScript tooling coverage') rmSync(path.join(workspace, '.sonar/ci-tooling.lcov.info'));
     if (kind === 'missing Python tooling coverage') rmSync(path.join(workspace, '.sonar/ci-tooling.cobertura.xml'));
     assert.throws(() => prepare(workspace, sha), undefined, kind);
@@ -73,8 +73,8 @@ test('incomplete, empty, missing-bytecode and stale-revision collections cannot 
 
 test('unknown modules, invalid revisions and unsafe paths fail before output', (t) => {
   const workspace = fixture(t);
-  for (const name of ['../go-simple', 'django-common', 'go-simple\n', '/tmp/module']) assert.throws(() => stage(workspace, name, sha), /Unknown/);
-  for (const invalid of ['', `${sha}\n`, '../main']) assert.throws(() => stage(workspace, 'go-simple', invalid), /revision/);
+  for (const name of ['../go-enhanced', 'django-common', 'go-enhanced\n', '/tmp/module']) assert.throws(() => stage(workspace, name, sha), /Unknown/);
+  for (const invalid of ['', `${sha}\n`, '../main']) assert.throws(() => stage(workspace, 'go-enhanced', invalid), /revision/);
   for (const relative of ['../outside', '/tmp/outside', 'C:/outside', 'nested/../../outside', 'nested\\outside', 'nested/line\nbreak']) assert.throws(() => workspacePath(workspace, relative), /Invalid/);
   assert.equal(existsSync(path.join(workspace, '.sonar')), false);
 });
@@ -84,39 +84,39 @@ test('the CLI selects a fixed inventory output and rejects path-shaped module ar
   for (const file of ['sonar-coverage.mjs', 'coverage-thresholds.json']) {
     put(workspace, `scripts/coverage/${file}`, readFileSync(new URL(`./${file}`, import.meta.url)));
   }
-  put(workspace, 'services/go/simple/go.mod', 'module hello\n');
-  put(workspace, 'services/go/simple/coverage.out', 'mode: atomic\nhello/main.go:1.1,2.1 1 1\n');
+  put(workspace, 'services/go/enhanced/go.mod', 'module hello\n');
+  put(workspace, 'services/go/enhanced/coverage.out', 'mode: atomic\nhello/main.go:1.1,2.1 1 1\n');
   const run = (name) => spawnSync(process.execPath, ['scripts/coverage/sonar-coverage.mjs', 'stage', name], {
     cwd: workspace, env: { ...process.env, GITHUB_SHA: sha }, encoding: 'utf8', timeout: 10_000,
   });
-  for (const name of ['../go-simple', 'go-simple/../../outside', 'go-simple\n', path.join(workspace, 'outside')]) {
+  for (const name of ['../go-enhanced', 'go-enhanced/../../outside', 'go-enhanced\n', path.join(workspace, 'outside')]) {
     const result = run(name);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Unknown coverage module/);
     assert.equal(existsSync(path.join(workspace, '.sonar')), false);
   }
-  const result = run('go-simple');
+  const result = run('go-enhanced');
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(workspace, '.sonar/inputs/revisions/go-simple.json'), 'utf8')),
-    { name: 'go-simple', revision: sha });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(workspace, '.sonar/inputs/revisions/go-enhanced.json'), 'utf8')),
+    { name: 'go-enhanced', revision: sha });
 });
 
 test('source and destination junctions cannot read or write outside the workspace', (t) => {
-  for (const relative of ['.sonar', 'services/go/simple', '.sonar/inputs/revisions']) {
+  for (const relative of ['.sonar', 'services/go/enhanced', '.sonar/inputs/revisions']) {
     const workspace = fixture(t);
     const outside = fixture(t);
-    put(workspace, 'services/go/simple/go.mod', 'module hello\n');
-    put(workspace, 'services/go/simple/coverage.out', 'mode: atomic\nhello/main.go:1.1,2.1 1 1\n');
+    put(workspace, 'services/go/enhanced/go.mod', 'module hello\n');
+    put(workspace, 'services/go/enhanced/coverage.out', 'mode: atomic\nhello/main.go:1.1,2.1 1 1\n');
     put(outside, 'sentinel', 'unchanged');
     const location = path.join(workspace, relative);
     if (existsSync(location)) rmSync(location, { recursive: true });
     mkdirSync(path.dirname(location), { recursive: true });
     symlinkSync(outside, location, process.platform === 'win32' ? 'junction' : 'dir');
-    assert.throws(() => stage(workspace, 'go-simple', sha), /Redirected/);
+    assert.throws(() => stage(workspace, 'go-enhanced', sha), /Redirected/);
     assert.equal(readFileSync(path.join(outside, 'sentinel'), 'utf8'), 'unchanged');
     assert.equal(existsSync(path.join(outside, 'inputs')), false);
-    assert.equal(existsSync(path.join(outside, 'go-simple.json')), false);
-    assert.equal(existsSync(path.join(workspace, '.sonar/inputs/services/go/simple/coverage.out')), false);
+    assert.equal(existsSync(path.join(outside, 'go-enhanced.json')), false);
+    assert.equal(existsSync(path.join(workspace, '.sonar/inputs/services/go/enhanced/coverage.out')), false);
   }
 });
 
@@ -127,7 +127,7 @@ test('Go and LCOV source paths retain their repository scope', (t) => {
     assert.equal(normalizeLcov(`SF:${source}\n`, workspace, directory), `SF:${directory}/app/page.tsx\n`);
   }
   for (const source of ['../../outside.ts', '/outside.ts', `${directory}/../outside.ts`]) assert.throws(() => normalizeLcov(`SF:${source}`, workspace, directory));
-  for (const content of ['invalid', 'mode: atomic\nother/main.go:1.1,2.1 1 1', 'mode: atomic\nhello/../outside.go:1.1,2.1 1 1']) assert.throws(() => normalizeGo(content, 'hello', 'services/go/simple'));
+  for (const content of ['invalid', 'mode: atomic\nother/main.go:1.1,2.1 1 1', 'mode: atomic\nhello/../outside.go:1.1,2.1 1 1']) assert.throws(() => normalizeGo(content, 'hello', 'services/go/enhanced'));
 });
 
 test('coordinator owns all triggers, passes only Codecov to tests and reserves Sonar token for scan', () => {

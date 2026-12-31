@@ -1640,28 +1640,6 @@ services:
       PYROSCOPE_LOG_LEVEL: "warn"
     <<: *common_properties
 
-  go-simple:
-    profiles: ["${DOCKER_PROF_GO_SIMPLE:-skip}"]
-    image: go-simple:1.27.5
-    build:
-      context: ../services/go/simple
-      dockerfile: Dockerfile
-      args:
-        BUILDKIT_BUILD_NAME: go-simple:1.27.5
-        GO_VERSION: ${GO_VERSION}
-    container_name: go-simple
-    ports:
-      - "9081:8080"
-    environment:
-      TZ: *default_timezone
-      GOMAXPROCS: *default_cpu_limit
-      #      GOMEMLIMIT: "${HEAP_MAX}iB"
-      OTEL_EXPORTER_OTLP_ENDPOINT: "alloy:4317"
-      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
-      OTEL_SERVICE_NAME: "go-simple"
-      OTEL_RESOURCE_ATTRIBUTES: "env=dev,runtime=native,webengine.name=Go,webengine.version=${GO_VERSION}"
-    <<: *common_properties
-
   django-platform:
     profiles: ["${DOCKER_PROF_DJANGO_PLATFORM:-skip}"]
     image: django-platform:6.1.4-python3.13

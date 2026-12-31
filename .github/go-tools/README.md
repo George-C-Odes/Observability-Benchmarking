@@ -5,7 +5,7 @@ scanner dependencies to either benchmark service. Renovate keeps its `go.mod`
 and `go.sum` current and Dependabot keeps security updates. Renovate runs
 `go mod tidy` after each update: the module has no Go source, so `go get` alone
 leaves out the module checksums the build needs.
-Both Go quality jobs include the checksum lock in their cache keys.
+The Go quality job includes the checksum lock in its cache key.
 
 The Go language version follows `GO_VERSION` in `compose/.env`. Run
 `node scripts/versions/sync-go-mod-versions.mjs` (or IntelliJ **[doc] Render Updates**)

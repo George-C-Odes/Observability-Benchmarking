@@ -34,7 +34,6 @@ reviews:
     - '!integration-tests/README.md'
     - '!services/README.md'
     - '!services/go/enhanced/README.md'
-    - '!services/go/simple/README.md'
     - '!services/java/dropwizard/jvm/README.md'
     - '!services/java/helidon/README.md'
     - '!services/java/javalin/jvm/README.md'

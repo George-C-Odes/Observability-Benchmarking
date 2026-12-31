@@ -299,7 +299,7 @@ class CoverageGateTests(unittest.TestCase):
 
     def test_repository_policy_has_90_percent_for_all_modules(self):
         modules = gate.load_modules(gate.CONFIG)
-        self.assertEqual(len(modules), 18)
+        self.assertEqual(len(modules), 17)
         for name, module in modules.items():
             self.assertTrue(module["thresholds"], name)
             self.assertEqual(set(module["thresholds"].values()), {90}, name)

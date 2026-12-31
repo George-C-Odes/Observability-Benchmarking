@@ -219,7 +219,7 @@ cannot be reused for the analyzer's different Python environment.
 
 ## Pages publication
 
-`scripts/pages/report-catalog.json` maps five producers to seven stable report
+`scripts/pages/report-catalog.json` maps five producers to six stable report
 URLs. All producers accept success and failure in live and staging. The workflow
 selects one trusted main commit for every job; branch artifacts are data and are
 never executed by the publisher. Fork sources are excluded. Report collection

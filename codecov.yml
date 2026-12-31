@@ -97,9 +97,6 @@ flags:
   go-enhanced:
     paths: [services/go/enhanced/]
     carryforward: true
-  go-simple:
-    paths: [services/go/simple/]
-    carryforward: true
 
   # ── Python services (uploaded by django_python_coverage.yml) ────────
   python-django-platform:

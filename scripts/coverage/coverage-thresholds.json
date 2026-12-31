@@ -104,13 +104,6 @@
         "statements": 90
       }
     },
-    "go-simple": {
-      "format": "go",
-      "path": "services/go/simple",
-      "thresholds": {
-        "statements": 90
-      }
-    },
     "django-platform": {
       "format": "python",
       "path": "services/python/django/gunicorn/WSGI",

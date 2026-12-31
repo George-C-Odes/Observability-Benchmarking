@@ -241,7 +241,7 @@ jobs:
         if: matrix.language == 'go'
         shell: bash
         run: |
-          for mod_dir in services/go/enhanced services/go/simple; do
+          for mod_dir in services/go/enhanced; do
             echo "::group::Building $mod_dir"
             pushd "$mod_dir" > /dev/null
             go build ./...

@@ -38,7 +38,7 @@ test('every IDE image matches its Compose service and shared build name', () => 
     if (buildName) assert.ok(compose.includes(`BUILDKIT_BUILD_NAME: ${buildName}\n`), file);
     count += 1;
   }
-  assert.equal(count, 28);
+  assert.equal(count, 27);
   const manifest = JSON.parse(readFileSync(resolveRepoPath('scripts/readmes/render-readmes.manifest.json'), 'utf8'));
   for (const file of manifest.defaultTemplatePaths) {
     const template = readFileSync(resolveRepoPath(file), 'utf8');

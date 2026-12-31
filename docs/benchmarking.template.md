@@ -73,10 +73,8 @@ The table below is a curated summary (RPS rounded to the closest thousand) for C
   - no TLS
   - identical load profiles
   - inside the same docker network
-- go vs go-simple
-  - You may notice a higher-RPS Go variant in the repo (`go-simple`) with results around ~60k RPS.
-  - That implementation is intentionally kept out of the “like-for-like” headline comparison because it does **not** run with an observability setup equivalent to the Java services.
-  - The newer Go implementation targets a more apples-to-apples comparison (OpenTelemetry + the same pipeline), so it’s the one summarized here.
+- Go without tracing
+  - The same Go service reached about 36k RPS with full telemetry and about 65k without traces (short local runs, 2 CPUs). Numbers without equivalent instrumentation are therefore not listed.
 
 ## Benchmarking Philosophy
 

@@ -17,14 +17,14 @@ afterEach(() => vi.restoreAllMocks());
 describe('service health model', () => {
   it('groups services in catalogue order, and still shows unknown ones', () => {
     const service = (name: string) => ({ name, status: 'up' as const });
-    const names = ['wrk2', 'vertx-jvm', 'go-simple', 'loki', 'go', 'grafana'];
+    const names = ['wrk2', 'vertx-jvm', 'not-a-service', 'loki', 'go', 'grafana'];
     const groups = groupServices(names.map(service));
     expect(groups.map((g) => [g.title, ...g.services.map((s) => s.name)])).toEqual([
       ['Observability Stack', 'grafana', 'loki'],
       ['Vert.x Services', 'vertx-jvm'],
       ['Go Services', 'go'],
       ['Utils', 'wrk2'],
-      ['Other', 'go-simple'],
+      ['Other', 'not-a-service'],
     ]);
   });
 

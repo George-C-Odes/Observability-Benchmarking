@@ -77,17 +77,6 @@ updates:
     commit-message:
       prefix: "deps(go-enhanced)"
 
-  # Go / Simple service
-  - package-ecosystem: gomod
-    directory: /services/go/simple
-    open-pull-requests-limit: 0 # Security updates use a separate limit.
-    cooldown:
-      default-days: 7
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "deps(go-simple)"
-
   # Go CI tools (scanner and its transitive build dependencies)
   - package-ecosystem: gomod
     directory: /.github/go-tools

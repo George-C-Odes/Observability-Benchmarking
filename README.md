@@ -479,10 +479,8 @@ The numbers below are a curated summary of a representative run.
   - no TLS
   - identical load profiles
   - inside the same docker network
-- go vs. go-simple
-  - You may notice a higher-RPS Go variant in the repo (`go-simple`) with results around ~60k RPS.
-  - That implementation is intentionally kept out of the “like-for-like” headline comparison because it does **not** run with an observability setup equivalent to the Java services.
-  - The newer Go implementation targets a more apples-to-apples comparison (OpenTelemetry + the same pipeline), so it’s the one summarized here.
+- Go without tracing
+  - The same Go service reached about 36k RPS with full telemetry and about 65k without traces (short local runs, 2 CPUs). Numbers without equivalent instrumentation are therefore not listed.
 
 ### Test Environment
 
@@ -780,7 +778,7 @@ Observability-Benchmarking/
 │   │   │   └── jvm/             # JVM build (reactive)
 │   │   └── pekko/               # Pekko HTTP services
 │   │       └── jvm/             # JVM build (reactive)
-│   ├── go/                  # Go services
+│   ├── go/                  # Go service
 │   └── python/              # Python services
 │       └── django/              # Django services
 │           └── gunicorn/        # Gunicorn-based builds

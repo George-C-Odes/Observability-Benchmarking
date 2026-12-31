@@ -314,13 +314,12 @@ OpenTelemetry: Latest stable
 ```
 services/go/enhanced/internal/handlers/hello_test.go
 services/go/enhanced/internal/cache/cache_test.go
-services/go/simple/cmd/server/main_test.go
+services/go/enhanced/cmd/server/main_test.go
 ```
 
 #### Running Go Tests
 
 ```bash
-# Enhanced module
 cd services/go/enhanced
 
 # Download dependencies (first time only)
@@ -344,40 +343,15 @@ go tool cover -func=coverage.out
 go tool cover -html=coverage.out -o coverage.html
 
 # Run a focused handler test
-# (the enhanced service exercises the /hello/virtual endpoint)
+# (the service exposes the /hello/virtual endpoint)
 go test ./... -run TestVirtual_Defaults -v
 ```
 
-```bash
-# Simple module
-cd services/go/simple
-
-go mod download
-golangci-lint run
-go vet ./...
-go test ./... -race -count=1
-go build ./cmd/server
-go install golang.org/x/vuln/cmd/govulncheck@latest
-govulncheck ./...
-go test ./... -race -count=1 -coverprofile=coverage.out -covermode=atomic
-go tool cover -func=coverage.out
-go tool cover -html=coverage.out -o coverage.html
-```
-
-**Test Coverage (Enhanced)**:
+**Test Coverage**:
 - ✅ HTTP endpoint (`/hello/virtual`)
 - ✅ Query parameters (`sleep`, `log`) including bad-parameter validation (400)
 - ✅ Cache implementations and basic hit/miss behavior
 - ✅ OpenTelemetry wiring (uses noop providers in unit tests for determinism)
-- ✅ Fiber framework integration
-
-**Test Coverage (Simple)**:
-- ✅ HTTP endpoint (`/hello/virtual`)
-- ✅ Cache initialization and lookup
-- ✅ 404 path when the cache is empty
-- ✅ `PORT` resolution and boot logging
-- ✅ `runWithContext` success path plus boot failure paths
-- ✅ OTel meter and tracer provider initialization
 - ✅ Fiber framework integration
 
 **Example Test Output**:
@@ -404,11 +378,6 @@ ok      hello/internal/handlers  1.0s
 
 ```bash
 cd services/go/enhanced
-make lint
-make test
-make coverage
-
-cd ../simple
 make lint
 make test
 make coverage
@@ -700,7 +669,7 @@ Before running integration tests:
 3. **Port Availability**
    Ensure these ports are free:
    - 8080-8101: Java Service ports
-   - 9080-9081: Go Service ports
+   - 9080: Go Service port
    - 9090-9091: Django (Python) Service ports
    - 3000: Grafana
    - 3001: NextJS Dash
@@ -1416,8 +1385,8 @@ runs on every PR and push to `main` that touches `services/java/**` or
 
 #### Hard per-module gates
 
-`scripts/coverage/coverage-thresholds.json` is the single coverage policy for the 18 application
-modules: 11 JVM services, the Java orchestrator, two Go services, two Django runtimes,
+`scripts/coverage/coverage-thresholds.json` is the single coverage policy for the 17 application
+modules: 11 JVM services, the Java orchestrator, the Go service, two Django runtimes,
 the shared Django package, and the Next.js dashboard. Every module declares its own
 thresholds. Java, Python, and the dashboard require **90% lines and 90% branches**;
 Go requires **90% statements**, because native Go coverage does not measure branches
@@ -1606,14 +1575,14 @@ The repository-level `codecov.yml` (at the repo root) defines:
 - **Flags** — one per module, named `java-{matrix.name}` (e.g.
   `java-spring-tomcat`, `java-orchestrator`) for Java,
   `nextjs-dash-{env}` (e.g. `nextjs-dash-node`, `nextjs-dash-dom`) for the
-  Next.js dashboard, and `go-{module}` (e.g. `go-enhanced`, `go-simple`)
+  Next.js dashboard, and `go-{module}` (e.g. `go-enhanced`)
   for Go, plus `python-{module}` (`python-django-platform`,
   `python-django-reactive`) for Django. Each flag maps to the module's source path so Codecov
   can attribute coverage lines correctly.
 - **Components** — language-level groups that aggregate flags:
   - `java_services` — all 12 Java/Maven modules
   - `nextjs_dashboard` — Next.js dashboard (node + DOM coverage)
-  - `go_services` — Go modules (`go-enhanced` and `go-simple` flags)
+  - `go_services` — the Go module (`go-enhanced` flag)
   - `python_services` — Python modules (`python-django-platform` and
     `python-django-reactive`)
 - **Ignored paths** — native-image modules, docs, config, scripts, and other
@@ -1652,8 +1621,7 @@ Each matrix leg in the **Go Coverage** workflow first rewrites `coverage.out`
 to `coverage-codecov.out` before uploading to Codecov. Go coverage profiles use
 the module name as their path prefix (for example `hello/cmd/server/main.go`),
 but Codecov needs repository-relative paths such as
-`services/go/simple/cmd/server/main.go` or
-`services/go/enhanced/internal/handlers/hello.go`. The rewrite step keeps the
+`services/go/enhanced/cmd/server/main.go`. The rewrite step keeps the
 artifact upload in native Go format while making the Codecov upload line up with
 the monorepo source tree:
 
@@ -1703,14 +1671,13 @@ Codecov outage does not fail the overall Django coverage job.
 
 ### Go — native `go test` coverage
 
-Both Go modules (`services/go/enhanced` and `services/go/simple`) use Go's
+The Go module (`services/go/enhanced`) uses Go's
 built-in coverage tooling. No external library is required — `go test
 -coverprofile` and `go tool cover` handle everything.
 
 #### Running locally
 
 ```bash
-# Enhanced module
 cd services/go/enhanced
 go test ./... -race -coverprofile=coverage.out -covermode=atomic
 
@@ -1718,12 +1685,6 @@ go test ./... -race -coverprofile=coverage.out -covermode=atomic
 go tool cover -func=coverage.out
 
 # HTML report → open in browser
-go tool cover -html=coverage.out -o coverage.html
-
-# Simple module
-cd services/go/simple
-go test ./... -race -coverprofile=coverage.out -covermode=atomic
-go tool cover -func=coverage.out
 go tool cover -html=coverage.out -o coverage.html
 ```
 
@@ -1733,23 +1694,22 @@ The **Go Coverage** GitHub Actions workflow
 (`.github/workflows/go_coverage.yml`) runs on every PR and push to `main`
 that touches `services/go/**`. It:
 
-- Runs tests with coverage for each module in a matrix (two parallel jobs:
-  `go-enhanced` and `go-simple`).
+- Runs tests with coverage for each module in a matrix (currently one job:
+  `go-enhanced`).
 - Parses the Go coverage profile and writes a coverage table to the
   **GitHub Step Summary** (statements covered/missed/total/%, per-file
   breakdown, and function-level detail).
 - Generates an HTML coverage report via `go tool cover -html`.
 - Uploads `coverage.out` and `coverage.html` as artifacts named
-  `coverage-go-enhanced` and `coverage-go-simple` (retained for 30 days).
+  `coverage-go-enhanced` (retained for 30 days).
 - Rewrites the profile to `coverage-codecov.out` for Codecov path mapping, then
-  uploads coverage with flags `go-enhanced` and `go-simple`.
+  uploads coverage with the flag `go-enhanced`.
 
 #### Module-specific notes
 
-| Module        | Test files | Notes                                                                        |
-|---------------|------------|------------------------------------------------------------------------------|
-| `go/enhanced` | 2          | Tests for cache and handler packages; uses noop OTel providers               |
-| `go/simple`   | 1          | Tests in `cmd/server`; covers route, bootstrap, env parsing, and error paths |
+| Module        | Test files | Notes                                                          |
+|---------------|------------|----------------------------------------------------------------|
+| `go/enhanced` | 2          | Tests for cache and handler packages; uses noop OTel providers |
 
 Each Go matrix job enforces its own **90% statement** minimum from
 `scripts/coverage/coverage-thresholds.json`. Branch coverage is unsupported by the native tool

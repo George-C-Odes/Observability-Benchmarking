@@ -437,7 +437,7 @@ mvn package -Pnative
 
 **Headline benchmark (17/02/2026)**: ~24,000 RPS (observability-aligned implementation)
 
-**Fairness note**: An additional `go-simple` variant can reach ~60,000 RPS, but it is excluded from headline comparisons because it does not use an equivalent observability setup to the Java services.
+**Fairness note**: The same service reached about 36,000 RPS with full telemetry and about 65,000 without traces in short local runs. Only results with telemetry equivalent to the other services are listed.
 
 ### Django {{DJANGO_VERSION}}
 
