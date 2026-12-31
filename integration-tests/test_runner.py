@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -342,6 +343,19 @@ class ParityPayloadTests(unittest.TestCase):
         self.evaluate("spans", self.search(extra=[SAMPLED]))
         self.evaluate("spans", self.search(count=197))
 
+    def test_tolerance_includes_its_limit(self):
+        for actual, expected, tolerance, accepted in [
+            (196 / 200, 1.0, 0.02, True),
+            (204 / 200, 1.0, 0.02, True),
+            (4 / 200, 0.0, 0.02, True),
+            (195 / 200, 1.0, 0.02, False),
+            (205 / 200, 1.0, 0.02, False),
+            (5 / 200, 0.0, 0.02, False),
+            (1.0 + 1e-12, 1.0, 0.0, False),
+        ]:
+            with self.subTest(actual=actual, tolerance=tolerance):
+                self.assertEqual(PARITY.same(actual, expected, tolerance), accepted)
+
     def test_ten_percent_sampling_fails(self):
         self.assert_fails(
             "spans", self.search(count=20), r"go: server spans per request: 0\.10, expected 1\.00"
@@ -430,6 +444,29 @@ class ParityPayloadTests(unittest.TestCase):
         payload = self.names("jvm_memory_used_bytes", "http_server_requests_seconds_count")
         with mock.patch.dict(os.environ, {"METRIC_MM_HTTP": "true", "METRIC_OTEL_RUNTIME": "true"}):
             self.evaluate("metrics", payload)
+
+    def test_known_metric_differences_follow_the_switches(self):
+        document = PARITY.load_contract()
+        clean = {"missing metrics": [], "unexpected metrics": []}
+        entries = [d for d in document["deviations"] if d["check"] == "metrics"]
+        known = {s: {**clean, **d["actual"]} for d in entries for s in d["services"]}
+        self.assertIn("pekko-jvm", known)
+        switches = {"METRIC_MM_JVM": "jvm_", "METRIC_OTEL_RUNTIME": "jvm_", "METRIC_MM_HTTP": "http_"}
+        for switch, drop in switches.items():
+            with mock.patch.dict(os.environ, {switch: "true"}):
+                for service, values in known.items():
+                    rest = [n for n in values["unexpected metrics"] if drop not in n]
+                    with self.subTest(switch=switch, service=service):
+                        actual = {**values, "unexpected metrics": rest}
+                        PARITY.compare(document, "metrics", service, actual)
+        # With the switches off, or with another difference left, a stale entry still fails.
+        with self.assertRaisesRegex(ValueError, "no longer occurs"):
+            PARITY.compare(document, "metrics", "pekko-jvm", clean)
+        with (
+            mock.patch.dict(os.environ, {"METRIC_MM_HTTP": "true"}),
+            self.assertRaisesRegex(ValueError, "no longer occurs"),
+        ):
+            PARITY.compare(document, "metrics", "django-platform", clean)
 
     def test_metrics_of_a_stopped_container_do_not_count(self):
         payload = self.names()
@@ -536,6 +573,27 @@ class ParityPayloadTests(unittest.TestCase):
         ]:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 self.compare_container(payload)
+
+    def test_unset_variables_use_the_compose_defaults(self):
+        keys = ("CORES_LIMIT", "MEM_LIMIT", "CORES_PRIMARY", "ULIMIT", "METRIC_MM_JVM")
+        defaults = zip(keys, ("3", "1G", "", "9", "true"), strict=True)
+        text = "\n".join(f"  a: &a ${{{key}:-{value}}}" for key, value in defaults)
+        environment = {key: value for key, value in os.environ.items() if key not in keys}
+        services = {"go": {"image": "go:1"}}
+        with (
+            mock.patch.dict(os.environ, environment, clear=True),
+            mock.patch.object(PARITY, "compose_variables", return_value={}),
+            mock.patch.object(PARITY, "compose_text", return_value=text),
+            mock.patch.object(PARITY, "compose_services", return_value=services),
+        ):
+            expected = PARITY.expected_container("go")
+            self.assertTrue(PARITY.switched_on("METRIC_MM_JVM"))
+            with self.assertRaisesRegex(ValueError, "UNKNOWN is not set"):
+                PARITY.compose_variable("UNKNOWN")
+        self.assertEqual(
+            [expected[name] for name in ("cpus", "memory", "cpuset", "open files")],
+            [3.0, 1024**3, "", 9],
+        )
 
     def test_compose_settings_match_for_every_service(self):
         document = PARITY.load_contract()
@@ -1252,6 +1310,37 @@ main --services go --groups deployment
         self.assertEqual(
             {test["status"] for name, test in tests.items() if name != "load"}, {"skipped"}
         )
+
+    def test_termination_stops_a_running_parity_load(self):
+        # Neither the report nor the services should wait for the rest of the load.
+        started = time.monotonic()
+        result = self.shell(
+            parity_mock()
+            + """
+# An executable, because Bash treats signals to functions differently.
+mkdir -p "$TEMP_DIR/bin" "$OUTPUT_DIR"
+cat > "$TEMP_DIR/bin/curl" <<'SCRIPT'
+#!/bin/bash
+if [[ $* == *'#[1-'* ]]; then
+    trap 'printf "{\\"request\\": \\"stopped\\"}" > "$OUTPUT_DIR/request.json"; exit 143' TERM
+    sleep 0.5; kill -TERM "$RUNNER"
+    for _ in {1..200}; do sleep 0.1; done
+fi
+while (($# > 0)); do if [[ $1 == --output ]]; then printf OK > "$2"; fi; shift; done
+printf 200
+SCRIPT
+chmod +x "$TEMP_DIR/bin/curl"
+# PATH needs the Unix form of a Windows path. The URL keeps a real curl away from real services.
+export PATH="$(cd "$TEMP_DIR/bin" && pwd):$PATH" OUTPUT_DIR RUNNER=$$ GO_URL=http://127.0.0.1:1
+docker_capture() { parity_docker "$@"; }
+main --services go --groups parity
+""",
+            expected=143,
+            real_records=True,
+        )
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertIn({"request": "stopped"}, result.reports)
+        self.assertIn(143, [report.get("exit_code") for report in result.reports])
 
     def test_parity_load_covers_every_endpoint_without_trace_context(self):
         self.shell(

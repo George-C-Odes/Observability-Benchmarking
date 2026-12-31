@@ -114,7 +114,7 @@ Add the service to `integration-tests/services.txt`, start it with the observabi
 bash integration-tests/run-integration-tests.sh --services your-service --groups parity
 ```
 
-Repeat this after every framework upgrade that touches telemetry. The [parity contract](../integration-tests/README.md#parity-contract) explains the checks and how to record a difference that cannot be removed.
+Repeat this after every framework upgrade that touches telemetry. The [parity contract](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/integration-tests/README.md#parity-contract) explains the checks and how to record a difference that cannot be removed.
 
 ### 8) Capture results in `results/`
 

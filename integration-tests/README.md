@@ -259,7 +259,7 @@ The runner warms up every endpoint, waits 25 seconds, and sends `PARITY_REQUESTS
 
 Spans are counted in Tempo rather than in Alloy's span metrics, which are exported once a minute.
 
-A known difference is an entry in `deviations` with the affected services, the check, the measured values, the reason, and the plan item that removes it. It accepts exactly those values. An entry whose difference no longer occurs fails the check, so fixing a service includes deleting its entry. Do not add an entry only to make a failing check pass: first decide whether the difference is acceptable.
+A known difference is an entry in `deviations` with the affected services, the check, the measured values, the reason, and the plan item that removes it. It accepts only those values, within the tolerance of the check. Metrics that a Compose switch turns on, such as `METRIC_MM_JVM`, are not judged. An entry whose difference no longer occurs fails the check, so fixing a service includes deleting its entry. Do not add an entry only to make a failing check pass: first decide whether the difference is acceptable.
 
 ## wrk2 smoke test
 

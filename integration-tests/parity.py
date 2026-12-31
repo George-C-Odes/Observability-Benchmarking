@@ -28,32 +28,42 @@ def service_ids():
     return [line.split("|")[0] for line in lines if line and not line.startswith("#")]
 
 
+def validate_deviation(deviation, contract, services):
+    """Raise ValueError if an entry is incomplete or names something that does not exist."""
+    check, affected = deviation.get("check"), deviation.get("services") or []
+    actual = deviation.get("actual")
+    if not affected or set(affected) - set(services):
+        raise ValueError("unknown service")
+    if check not in contract:
+        raise ValueError("unknown check")
+    for field in ("reason", "item"):
+        if not str(deviation.get(field, "")).strip():
+            raise ValueError("missing " + field)
+    if not isinstance(actual, dict) or not actual:
+        raise ValueError("missing actual values")
+    wrong = set(actual) - set(contract[check]["expected"])
+    if wrong:
+        raise ValueError("unknown values: " + ", ".join(sorted(wrong)))
+
+
 def validate_contract(document, services):
     """Reject anything that would silently disable a check."""
-    unknown = set(document["contract"]) ^ set(CHECKS)
+    contract = document["contract"]
+    unknown = set(contract) ^ set(CHECKS)
     if unknown:
         raise ValueError("parity.json: unknown or missing checks: " + ", ".join(sorted(unknown)))
     seen = set()
     for deviation in document["deviations"]:
-        check, affected = deviation.get("check"), deviation.get("services") or []
-        name = f"parity.json: deviation {'/'.join(map(str, affected)) or '(no service)'}: {check}"
-        if not affected or set(affected) - set(services):
-            raise ValueError(name + ": unknown service")
-        if check not in CHECKS:
-            raise ValueError(name + ": unknown check")
-        keys = [(service, check) for service in affected]
-        if len(set(keys)) < len(keys) or seen & set(keys):
-            raise ValueError(name + ": listed twice")
+        try:
+            validate_deviation(deviation, contract, services)
+            keys = [(service, deviation["check"]) for service in deviation["services"]]
+            if len(set(keys)) < len(keys) or seen & set(keys):
+                raise ValueError("listed twice")
+        except ValueError as error:
+            affected = "/".join(map(str, deviation.get("services") or ["(no service)"]))
+            name = f"parity.json: deviation {affected}: {deviation.get('check')}"
+            raise ValueError(f"{name}: {error}") from error
         seen.update(keys)
-        for field in ("reason", "item"):
-            if not str(deviation.get(field, "")).strip():
-                raise ValueError(name + ": missing " + field)
-        actual = deviation.get("actual")
-        if not isinstance(actual, dict) or not actual:
-            raise ValueError(name + ": missing actual values")
-        wrong = set(actual) - set(document["contract"][check]["expected"])
-        if wrong:
-            raise ValueError(name + ": unknown values: " + ", ".join(sorted(wrong)))
     return document
 
 
@@ -65,7 +75,27 @@ def same(actual, expected, tolerance):
     numbers = (int, float)
     if isinstance(expected, bool) or not isinstance(expected, numbers) or not isinstance(actual, numbers):
         return actual == expected
-    return abs(actual - expected) <= tolerance
+    # The margin keeps the limit itself inside: 196/200 differs from 1 by slightly more than 0.02.
+    return abs(actual - expected) <= (tolerance + 1e-9 if tolerance else 0)
+
+
+def find_deviation(document, check, service):
+    """Return the deviation to judge, or None."""
+    contract = document["contract"][check]
+    for deviation in document["deviations"]:
+        if deviation["check"] == check and service in deviation["services"]:
+            break
+    else:
+        return None
+    if check != "metrics":
+        return deviation
+    # A metric that is switched on is not measured as unexpected, so do not expect it here either.
+    actual = dict(deviation["actual"])
+    if "unexpected metrics" in actual:
+        actual["unexpected metrics"] = judged_metrics(contract, actual["unexpected metrics"])
+    if all(contract["expected"][name] == value for name, value in actual.items()):
+        return None
+    return {**deviation, "actual": actual}
 
 
 def compare(document, check, service, actual, expected=None):
@@ -73,9 +103,7 @@ def compare(document, check, service, actual, expected=None):
     contract = document["contract"][check]
     expected = contract["expected"] if expected is None else expected
     tolerance = contract.get("tolerance", 0)
-    deviation = next(
-        (d for d in document["deviations"] if d["check"] == check and service in d["services"]), None
-    )
+    deviation = find_deviation(document, check, service)
     accepted = {**expected, **(deviation["actual"] if deviation else {})}
     problems = [
         f"{service}: {name}: {show(actual[name])}, expected {show(wanted)}"
@@ -217,25 +245,32 @@ def fresh_series(payload, load):
             yield series["metric"], samples
 
 
+def judged_metrics(contract, unexpected):
+    """Leave out the metrics that the Compose switches ask for."""
+    allow_http = any(switched_on(key) for key in contract["http_switches"])
+    allow_jvm = any(switched_on(key) for key in contract["jvm_switches"])
+    return sorted(
+        name
+        for name in unexpected
+        if not (allow_jvm if name.startswith("jvm_") else allow_http)
+    )
+
+
 def check_metrics(contract, load, payload):
     names = {metric["__name__"] for metric, _ in fresh_series(payload, load)}
     if not names:
         raise ValueError("no fresh metrics in Mimir yet")
-    unexpected = set()
-    if not any(switched_on(key) for key in contract["http_switches"]):
-        unexpected |= {
-            SERIES_SUFFIX.sub("", name)
-            for name in names
-            if "http_server" in name and not name.startswith(contract["http_duration"])
-        }
-    if any(name.startswith("jvm_") for name in names) and not any(
-        switched_on(key) for key in contract["jvm_switches"]
-    ):
+    unexpected = {
+        SERIES_SUFFIX.sub("", name)
+        for name in names
+        if "http_server" in name and not name.startswith(contract["http_duration"])
+    }
+    if any(name.startswith("jvm_") for name in names):
         # Which jvm.* series exist depends on garbage collections, so report the family.
         unexpected.add("jvm_*")
     return {
         "missing metrics": sorted(set(contract["required"]) - names),
-        "unexpected metrics": sorted(unexpected),
+        "unexpected metrics": judged_metrics(contract, unexpected),
     }
 
 
@@ -308,7 +343,11 @@ def strip_scalar(text):
     text = text.strip()
     if text[:1] in ('"', "'"):
         return text[1 : text.index(text[0], 1)]
-    return re.sub(r"\s+#.*$", "", text).strip()
+    return text.partition(" #")[0].strip()
+
+
+def compose_text():
+    return (COMPOSE / "docker-compose.yml").read_text(encoding="utf-8")
 
 
 def compose_variables():
@@ -318,12 +357,40 @@ def compose_variables():
 
 
 def compose_variable(key):
-    """Like Compose, let the shell environment override compose/.env."""
-    return os.environ.get(key) or compose_variables()[key]
+    """Resolve a variable like Compose: shell environment, compose/.env, then the default."""
+    value = os.environ.get(key) or compose_variables().get(key)
+    if value:
+        return value
+    default = re.search(rf"\$\{{{key}:-([^}}]*)\}}", compose_text())
+    if not default:
+        raise ValueError(f"{key} is not set, and docker-compose.yml has no default for it")
+    return default[1]
 
 
 def switched_on(key):
     return compose_variable(key).lower() == "true"
+
+
+def compose_resolver():
+    """Return a function that turns a one-line YAML scalar into its final value."""
+    variables = compose_variables()
+
+    def replace(match):
+        name, _, default = match[1].partition(":-")
+        return os.environ.get(name) or variables.get(name) or default
+
+    return lambda scalar: re.sub(r"\$\{([^}]*)\}", replace, strip_scalar(scalar))
+
+
+def compose_anchors(header, resolve):
+    anchors = {}
+    for line in header.splitlines():
+        _, separator, anchor = line.partition(": &")
+        name, _, value = anchor.partition(" ")
+        # Quoted values are the multi-line JVM options, which no check needs.
+        if separator and not value.startswith('"'):
+            anchors[name] = resolve(value)
+    return anchors
 
 
 def compose_services(text=None):
@@ -332,36 +399,23 @@ def compose_services(text=None):
     This handles the one-line scalars, anchors and variables that docker-compose.yml uses. It avoids
     a YAML package, which the runner's standard-library rule excludes.
     """
-    if text is None:
-        text = (COMPOSE / "docker-compose.yml").read_text(encoding="utf-8")
-    variables = compose_variables()
-
-    def resolve(value):
-        return re.sub(
-            r"\$\{(\w+)(?::-([^}]*))?}",
-            lambda m: os.environ.get(m[1]) or variables.get(m[1]) or m[2] or "",
-            strip_scalar(value),
-        )
-
-    anchors = {
-        name: resolve(value)
-        for name, value in re.findall(r"(?m)^ +\w+: &(\w+) ([^\s\"].*)$", text.split("\nservices:")[0])
-    }
+    header, body = (text or compose_text()).split("\nservices:\n", 1)
+    resolve = compose_resolver()
+    anchors = compose_anchors(header, resolve)
     services, current, section = {}, None, ""
-    for line in text.split("\nservices:\n", 1)[1].splitlines():
-        found = re.match(r"( *)([\w-]+):(?: +(.*))?$", line)
+    for line in body.splitlines():
+        found = re.match(r"( *)([\w-]+):(?: (.*))?$", line)
         if not found:
             continue
-        indent, key, value = len(found[1]), found[2], found[3] or ""
+        indent, key, value = len(found[1]), found[2], (found[3] or "").strip()
         if indent == 2:
             current = services.setdefault(key, {"image": "", "environment": {}})
         elif indent == 4:
             section = key
-            if key == "image":
-                current["image"] = resolve(value)
+            current["image"] = resolve(value) if key == "image" else current["image"]
         elif indent == 6 and section == "environment":
-            alias = re.match(r"\*(\w+)", value)
-            current["environment"][key] = anchors.get(alias[1], "") if alias else resolve(value)
+            alias = strip_scalar(value)[1:] if value.startswith("*") else None
+            current["environment"][key] = anchors.get(alias, "") if alias else resolve(value)
     return services
 
 

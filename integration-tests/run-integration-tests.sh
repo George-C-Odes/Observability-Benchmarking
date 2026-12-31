@@ -67,6 +67,7 @@ http_probe() {
 PARITY_DIRECT_CHECKS=(response container)
 PARITY_EXPORT_CHECKS=(spans unsampled attributes metrics counter logs)
 PARITY_JOBS=()
+PARITY_PIDS=()
 
 # Remaining deadlines cap each HTTP/Docker attempt as well as the whole poll.
 poll_until() {
@@ -260,6 +261,15 @@ probe_telemetry() {
     return 1
 }
 
+# Lets a TERM signal stop the request in progress instead of waiting for it. For background use.
+interruptible() {
+    local pid
+    "$@" &
+    pid=$!
+    trap 'kill "$pid" 2>/dev/null; exit 143' TERM
+    wait "$pid"
+}
+
 # Runs in the background for each service. Python later reads the files in $directory.
 send_parity_load() {
     local directory=$1 base=$2 path index=0 per_path start trace_id span_id sampled='' unsampled='' flags
@@ -271,7 +281,7 @@ send_parity_load() {
     start=$(date +%s%N)
     for path in "${paths[@]}"; do
         # curl drops the fragment, so the counter repeats an unchanged request.
-        curl --silent --show-error --connect-timeout "$CONNECT_TIMEOUT" --max-time "$REQUEST_TIMEOUT" \
+        interruptible curl --silent --show-error --connect-timeout "$CONNECT_TIMEOUT" --max-time "$REQUEST_TIMEOUT" \
             --rate "${PARITY_RATE}/s" --output "$directory/body-$index" --dump-header "$directory/headers-$index" \
             --write-out '%{http_code}\n' "$base$path#[1-$per_path]" >> "$directory/statuses" || return 1
         index=$((index + 1))
@@ -350,7 +360,7 @@ probe_parity() {
 
 run_parity() {
     local job id base specs spec index deadline complete remaining check directory
-    local -a pids=() loaded=() paths specs_list
+    local -a loaded=() paths specs_list
     ((${#PARITY_JOBS[@]} > 0)) || return 0
     # Some services initialise, and log that, on their first request. Failures show up in the load.
     for job in "${PARITY_JOBS[@]}"; do
@@ -370,10 +380,11 @@ run_parity() {
         directory=$TEMP_DIR/parity/$id
         mkdir -p "$directory"
         send_parity_load "$directory" "$base" "${paths[@]}" 2> "$directory/error" &
-        pids+=("$!")
+        PARITY_PIDS+=("$!")
     done
     # Name the processes: a plain wait would also wait for the logging pipe. Failures are recorded below.
-    for index in "${pids[@]}"; do wait "$index" || true; done
+    for index in "${PARITY_PIDS[@]}"; do wait "$index" || true; done
+    PARITY_PIDS=()
     deadline=$((SECONDS + TELEMETRY_TIMEOUT)); complete=$((SECONDS + PARITY_EXPORT_DELAY))
     for job in "${PARITY_JOBS[@]}"; do
         id=${job%%|*}; directory=$TEMP_DIR/parity/$id
@@ -454,6 +465,11 @@ finish() {
     # Still finish the report if the logging pipe itself has failed.
     set +e
     trap '' PIPE
+    # Unfinished loads hold the logging pipe open and would keep sending requests.
+    if ((${#PARITY_PIDS[@]} > 0)); then
+        kill "${PARITY_PIDS[@]}" 2>/dev/null
+        wait "${PARITY_PIDS[@]}" 2>/dev/null
+    fi
     printf '\nTests passed: %s; failed: %s; skipped: %s; exit: %s\n' \
         "$TESTS_PASSED" "$TESTS_FAILED" "$TESTS_SKIPPED" "$rc"
     printf '[integration-tests] report: %s\n' "$REPORT_FILE"
