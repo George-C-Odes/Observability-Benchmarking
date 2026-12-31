@@ -2,11 +2,19 @@
 # The stack must already be running. See README.md for prerequisites and filters.
 set -euo pipefail
 
+ALL_GROUPS=deployment,health,logs,telemetry,parity,stack,wrk2
+# Quiet time before the parity load: longer than the 15-second metric interval, so that the
+# last sample before the load includes every earlier request.
+PARITY_SETTLE=25
+# Wait after it: 15 seconds of span batching plus the 30 seconds that Tempo search leaves out.
+PARITY_EXPORT_DELAY=50
+PARITY_UNSAMPLED=5
+
 usage() {
     cat <<'EOF'
 Usage: bash integration-tests/run-integration-tests.sh [options]
   --services ID[,ID...]   Select exact service IDs from services.txt
-  --groups NAME[,NAME...] Select deployment,health,logs,telemetry,stack,wrk2
+  --groups NAME[,NAME...] Select deployment,health,logs,telemetry,parity,stack,wrk2
   --list                 List service IDs and exit
   --help                 Show this help
 
@@ -15,6 +23,7 @@ checks. Shared stack/wrk2 groups obey --groups only.
 Timeouts (positive integer seconds): REQUEST_TIMEOUT=2, CONNECT_TIMEOUT=2,
 STARTUP_TIMEOUT=30, LOG_TIMEOUT=5, TELEMETRY_TIMEOUT=90, DOCKER_TIMEOUT=10.
 DOCKER_STARTUP_TIMEOUT=30 bounds the retrying daemon preflight.
+Parity load per service: PARITY_REQUESTS=200 (50 to 2000) at PARITY_RATE=20 per second.
 POLL_INTERVAL=0.5, OUTPUT_DIR=integration-tests/output, PYTHON=python3.
 Existing *_URL and WRK2_CONTAINER_NAME overrides remain supported.
 DOCKER_BIN selects the Docker executable (default: docker). In WSL, a missing
@@ -53,6 +62,11 @@ http_probe() {
     fi
     return 0
 }
+
+# The first list needs no exported telemetry, so it is not polled.
+PARITY_DIRECT_CHECKS=(response container)
+PARITY_EXPORT_CHECKS=(spans unsampled attributes metrics counter logs)
+PARITY_JOBS=()
 
 # Remaining deadlines cap each HTTP/Docker attempt as well as the whole poll.
 poll_until() {
@@ -246,6 +260,153 @@ probe_telemetry() {
     return 1
 }
 
+# Runs in the background for each service. Python later reads the files in $directory.
+send_parity_load() {
+    local directory=$1 base=$2 path index=0 per_path start trace_id span_id sampled='' unsampled='' flags
+    local -a paths ids
+    shift 2; paths=("$@")
+    per_path=$((PARITY_REQUESTS / ${#paths[@]}))
+    mapfile -t ids < <("$PYTHON" "$SCRIPT_DIR/parity.py" ids "$((PARITY_UNSAMPLED + 1))")
+    ((${#ids[@]} == PARITY_UNSAMPLED + 1)) || { printf 'could not create trace IDs\n'; return 1; }
+    start=$(date +%s%N)
+    for path in "${paths[@]}"; do
+        # curl drops the fragment, so the counter repeats an unchanged request.
+        curl --silent --show-error --connect-timeout "$CONNECT_TIMEOUT" --max-time "$REQUEST_TIMEOUT" \
+            --rate "${PARITY_RATE}/s" --output "$directory/body-$index" --dump-header "$directory/headers-$index" \
+            --write-out '%{http_code}\n' "$base$path#[1-$per_path]" >> "$directory/statuses" || return 1
+        index=$((index + 1))
+    done
+    for index in "${!ids[@]}"; do
+        read -r trace_id span_id <<< "${ids[index]%$'\r'}"
+        if ((index == 0)); then sampled=$trace_id; flags=01
+        else unsampled+="${unsampled:+,}$trace_id"; flags=00; fi
+        curl --silent --show-error --connect-timeout "$CONNECT_TIMEOUT" --max-time "$REQUEST_TIMEOUT" \
+            --output /dev/null --write-out '%{http_code}\n' \
+            --header "traceparent: 00-${trace_id}-${span_id}-${flags}" "$base${paths[0]}" >> "$directory/statuses" || return 1
+    done
+    printf 'start=%s\nend=%s\nuntraced=%s\nsampled=%s\nunsampled=%s\n' "$start" "$(date +%s%N)" \
+        "$((per_path * ${#paths[@]}))" "$sampled" "$unsampled" > "$directory/load"
+}
+
+check_parity_load() {
+    local directory=$1
+    if [[ ! -s $directory/load ]]; then
+        FAIL_REASON="Load was not completed: $(<"$directory/error")"
+        return 1
+    fi
+    if grep -qv '^200' "$directory/statuses"; then
+        FAIL_REASON="Expected only HTTP 200, got: $(sort "$directory/statuses" | uniq -c | tr -s '\r\n ' ' ')"
+        return 1
+    fi
+}
+
+probe_parity() {
+    local check=$1 service=$2 directory=$3 start end sampled untraced query image='' output now
+    local -a headers=()
+    start=$(sed -n 's/^start=//p' "$directory/load"); end=$(sed -n 's/^end=//p' "$directory/load")
+    sampled=$(sed -n 's/^sampled=//p' "$directory/load"); untraced=$(sed -n 's/^untraced=//p' "$directory/load")
+    now=$(date +%s)
+    case $check in
+        spans|unsampled|attributes)
+            if [[ -n ${TEMPO_TENANT_ID:-} ]]; then headers=(--header "X-Scope-OrgID: $TEMPO_TENANT_ID"); fi
+            if [[ $check == attributes ]]; then
+                http_probe "${TEMPO_URL}/api/traces/${sampled}" 200 '' --header 'Accept: application/json' "${headers[@]}" || return 1
+            else
+                # The limits leave room to see surplus traces and spans.
+                http_probe "${TEMPO_URL}/api/search" 200 '' --get \
+                    --data-urlencode "q={resource.service.name=\"${service}\"} | select(kind)" \
+                    --data-urlencode "start=$((start / 1000000000 - 5))" --data-urlencode "end=$((now + 1))" \
+                    --data-urlencode "limit=$((untraced * 2 + 100))" --data-urlencode 'spss=20' "${headers[@]}" || return 1
+            fi
+            ;;
+        metrics|counter)
+            query="{service_name=\"${service}\"}"
+            if [[ $check == counter ]]; then query="hello_request_count_total${query}"; fi
+            http_probe "${MIMIR_URL}/prometheus/api/v1/query" 200 '' --get \
+                --data-urlencode "query=${query}[$((now - start / 1000000000 + 30))s]" \
+                --header "X-Scope-OrgID: ${MIMIR_TENANT_ID:-anonymous}" || return 1
+            ;;
+        logs)
+            if [[ -n ${LOKI_TENANT_ID:-} ]]; then headers=(--header "X-Scope-OrgID: $LOKI_TENANT_ID"); fi
+            http_probe "${LOKI_URL}/loki/api/v1/query_range" 200 '' --get \
+                --data-urlencode "query={service_name=\"${service}\"}" --data-urlencode "start=$start" \
+                --data-urlencode "end=$end" --data-urlencode 'limit=5000' "${headers[@]}" || return 1
+            ;;
+        container)
+            require_docker || return 1
+            image=$("$PYTHON" "$SCRIPT_DIR/parity.py" image "$service" 2>&1) || { FAIL_REASON="No Compose image: $image"; return 1; }
+            docker_capture image inspect --format '{{.Id}}' "${image%$'\r'}" || return 1
+            image=$DOCKER_OUTPUT
+            docker_capture container inspect "$service" || return 1
+            printf '%s' "$DOCKER_OUTPUT" > "$TEMP_DIR/body"
+            ;;
+        *) : > "$TEMP_DIR/body" ;;
+    esac
+    if output=$("$PYTHON" "$SCRIPT_DIR/parity.py" check "$check" "$service" "$directory" ${image:+"$image"} \
+        < "$TEMP_DIR/body" 2>&1); then TEST_NOTE=$output; return 0; fi
+    FAIL_REASON=$output
+    return 1
+}
+
+run_parity() {
+    local job id base specs spec index deadline complete remaining check directory
+    local -a pids=() loaded=() paths specs_list
+    ((${#PARITY_JOBS[@]} > 0)) || return 0
+    # Some services initialise, and log that, on their first request. Failures show up in the load.
+    for job in "${PARITY_JOBS[@]}"; do
+        IFS='|' read -r id base specs <<< "$job"
+        IFS=';' read -r -a specs_list <<< "$specs"
+        for spec in "${specs_list[@]}"; do
+            if [[ $spec == /hello/* ]]; then http_probe "$base${spec%%~*}" 200 '' || true; fi
+        done
+    done
+    printf 'Parity: waiting %ss without requests, then sending %s requests to each service\n' "$PARITY_SETTLE" "$PARITY_REQUESTS"
+    sleep "$PARITY_SETTLE"
+    for job in "${PARITY_JOBS[@]}"; do
+        IFS='|' read -r id base specs <<< "$job"
+        IFS=';' read -r -a specs_list <<< "$specs"
+        paths=()
+        for spec in "${specs_list[@]}"; do if [[ $spec == /hello/* ]]; then paths+=("${spec%%~*}"); fi; done
+        directory=$TEMP_DIR/parity/$id
+        mkdir -p "$directory"
+        send_parity_load "$directory" "$base" "${paths[@]}" 2> "$directory/error" &
+        pids+=("$!")
+    done
+    # Name the processes: a plain wait would also wait for the logging pipe. Failures are recorded below.
+    for index in "${pids[@]}"; do wait "$index" || true; done
+    deadline=$((SECONDS + TELEMETRY_TIMEOUT)); complete=$((SECONDS + PARITY_EXPORT_DELAY))
+    for job in "${PARITY_JOBS[@]}"; do
+        id=${job%%|*}; directory=$TEMP_DIR/parity/$id
+        run_test "$id parity load" parity "$id" check_parity_load "$directory"
+        if [[ $LAST_TEST_OK != true ]]; then skip_parity "$id" 'Parity load failed'; continue; fi
+        loaded+=("$id")
+        for check in "${PARITY_DIRECT_CHECKS[@]}"; do
+            if [[ $check == container && $DOCKER_AVAILABLE != true ]]; then
+                skip_test "$id parity $check" parity "$id" 'Docker preflight failed (see preflight result)'
+            else run_test "$id parity $check" parity "$id" probe_parity "$check" "$id" "$directory"; fi
+        done
+    done
+    ((${#loaded[@]} > 0)) || return 0
+    # Judge complete data only. An early look could miss surplus spans or records.
+    remaining=$((complete - SECONDS))
+    if ((remaining > 0)); then sleep "$remaining"; fi
+    for id in "${loaded[@]}"; do
+        for check in "${PARITY_EXPORT_CHECKS[@]}"; do
+            # The deadline is shared, so that several failing services do not add up.
+            remaining=$((deadline - SECONDS))
+            ((remaining >= REQUEST_TIMEOUT)) || remaining=$REQUEST_TIMEOUT
+            run_test "$id parity $check" parity "$id" poll_until "$remaining" probe_parity "$check" "$id" "$TEMP_DIR/parity/$id"
+        done
+    done
+}
+
+skip_parity() {
+    local check
+    for check in "${PARITY_DIRECT_CHECKS[@]}" "${PARITY_EXPORT_CHECKS[@]}"; do
+        skip_test "$1 parity $check" parity "$1" "$2"
+    done
+}
+
 test_wrk() {
     local validation
     require_docker || return 1
@@ -261,14 +422,15 @@ test_wrk() {
 run_test() {
     local label=$1 group=$2 service=$3 started=$SECONDS status=passed
     shift 3
-    FAIL_REASON=''; TEST_ATTEMPTS=1
+    FAIL_REASON=''; TEST_NOTE=''; TEST_ATTEMPTS=1
     if "$@"; then
         TESTS_PASSED=$((TESTS_PASSED + 1)); LAST_TEST_OK=true
     else
         status=failed; TESTS_FAILED=$((TESTS_FAILED + 1)); LAST_TEST_OK=false
         FAIL_REASON=${FAIL_REASON:-Test command returned nonzero}
     fi
-    if [[ $status == passed ]]; then FAIL_REASON=''; fi
+    # A passed test may carry a note, such as an accepted parity deviation.
+    if [[ $status == passed ]]; then FAIL_REASON=$TEST_NOTE; fi
     record_result "$label" "$group" "$service" "$status" "$((SECONDS - started))" "$FAIL_REASON"
 }
 
@@ -354,6 +516,13 @@ run_services() {
                 else skip_test "$id $path runtime log" logs "$id" 'Service readiness failed'; fi
             fi
         done
+        if group_selected parity; then
+            if [[ $ready == true ]]; then PARITY_JOBS+=("$id|$base|$specs")
+            else
+                skip_test "$id parity load" parity "$id" 'Service readiness failed'
+                skip_parity "$id" 'Service readiness failed'
+            fi
+        fi
         if group_selected telemetry; then
             first_spec=${endpoints[0]}; path=${first_spec%%~*}; marker=${first_spec#*~}; seeded=false
             if [[ $ready == true ]]; then
@@ -380,6 +549,8 @@ run_services() {
             done
         done
     fi
+    # Last, so that no other request falls into the measurement.
+    run_parity
 }
 
 run_stack() {
@@ -406,6 +577,7 @@ write_configuration() {
         "REQUEST_TIMEOUT=$REQUEST_TIMEOUT" "CONNECT_TIMEOUT=$CONNECT_TIMEOUT" "STARTUP_TIMEOUT=$STARTUP_TIMEOUT" \
         "LOG_TIMEOUT=$LOG_TIMEOUT" "TELEMETRY_TIMEOUT=$TELEMETRY_TIMEOUT" "DOCKER_TIMEOUT=$DOCKER_TIMEOUT" \
         "DOCKER_STARTUP_TIMEOUT=$DOCKER_STARTUP_TIMEOUT" "POLL_INTERVAL=$POLL_INTERVAL" \
+        "PARITY_REQUESTS=$PARITY_REQUESTS" "PARITY_RATE=$PARITY_RATE" \
         "DOCKER_BIN=${DOCKER_BIN:-auto}" "docker_client=$DOCKER_CLI" \
         "docker_context=${DOCKER_FALLBACK_CONTEXT:-${DOCKER_CONTEXT:-client default}}" \
         "DOCKER_HOST=${DOCKER_HOST:-client default}" "WSL_DISTRO_NAME=${WSL_DISTRO_NAME:-}" > "$TEMP_DIR/configuration.json"
@@ -414,7 +586,7 @@ write_configuration() {
 main() {
     if ((BASH_VERSINFO[0] < 4)); then printf 'Bash 4.0 or newer is required\n' >&2; return 2; fi
     SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-    SERVICE_FILTER=''; GROUP_FILTER=deployment,health,logs,telemetry,stack,wrk2
+    SERVICE_FILTER=''; GROUP_FILTER=$ALL_GROUPS
     mapfile -t SERVICES < "$SCRIPT_DIR/services.txt"
     local arg token row known_ids='' key value
     while (($#)); do
@@ -437,7 +609,7 @@ main() {
         IFS=',' read -r -a tokens <<< "$value"
         for token in "${tokens[@]}"; do
             if [[ $key == SERVICE_FILTER ]]; then contains "${known_ids%,}" "$token" && continue
-            else contains deployment,health,logs,telemetry,stack,wrk2 "$token" && continue; fi
+            else contains "$ALL_GROUPS" "$token" && continue; fi
             printf 'Unknown filter value: %s\n' "$token" >&2; return 2
         done
     done
@@ -445,11 +617,16 @@ main() {
     STARTUP_TIMEOUT=${STARTUP_TIMEOUT:-30}; LOG_TIMEOUT=${LOG_TIMEOUT:-5}
     TELEMETRY_TIMEOUT=${TELEMETRY_TIMEOUT:-90}; DOCKER_TIMEOUT=${DOCKER_TIMEOUT:-10}
     DOCKER_STARTUP_TIMEOUT=${DOCKER_STARTUP_TIMEOUT:-30}
+    PARITY_REQUESTS=${PARITY_REQUESTS:-200}; PARITY_RATE=${PARITY_RATE:-20}
     DOCKER_CLI=${DOCKER_BIN:-docker}; DOCKER_FALLBACK_CONTEXT=''
     POLL_INTERVAL=${POLL_INTERVAL:-0.5}; PYTHON=${PYTHON:-python3}
-    for key in REQUEST_TIMEOUT CONNECT_TIMEOUT STARTUP_TIMEOUT LOG_TIMEOUT TELEMETRY_TIMEOUT DOCKER_TIMEOUT DOCKER_STARTUP_TIMEOUT; do
+    for key in REQUEST_TIMEOUT CONNECT_TIMEOUT STARTUP_TIMEOUT LOG_TIMEOUT TELEMETRY_TIMEOUT DOCKER_TIMEOUT DOCKER_STARTUP_TIMEOUT PARITY_REQUESTS PARITY_RATE; do
         if [[ ! ${!key} =~ ^[1-9][0-9]*$ ]]; then printf '%s must be a positive integer\n' "$key" >&2; return 2; fi
     done
+    # Fewer requests make one lost span look like a sampling difference; more exceed the query limits.
+    if ((PARITY_REQUESTS < 50 || PARITY_REQUESTS > 2000)); then
+        printf 'PARITY_REQUESTS must be between 50 and 2000\n' >&2; return 2
+    fi
     if group_selected wrk2 && ((DOCKER_TIMEOUT < 5)); then
         printf 'DOCKER_TIMEOUT must be at least 5 seconds for the 3-second wrk2 workload\n' >&2; return 2
     fi
@@ -461,7 +638,11 @@ main() {
         command -v "$tool" >/dev/null || { printf 'Missing required tool: %s\n' "$tool" >&2; return 2; }
     done
     "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 9))' || return 2
-    [[ -r $SCRIPT_DIR/results.py && -r $SCRIPT_DIR/../compose/.env ]] || return 2
+    [[ -r $SCRIPT_DIR/results.py && -r $SCRIPT_DIR/parity.py && -r $SCRIPT_DIR/../compose/.env ]] || return 2
+    if group_selected parity; then
+        "$PYTHON" "$SCRIPT_DIR/parity.py" validate || return 2
+        curl --rate 1/s --version >/dev/null 2>&1 || { printf 'The parity group needs curl 7.84 or newer\n' >&2; return 2; }
+    fi
     OUTPUT_DIR=${OUTPUT_DIR:-$SCRIPT_DIR/output}
     mkdir -p "$OUTPUT_DIR"
     TEMP_DIR=$(mktemp -d "$OUTPUT_DIR/.run.XXXXXXXX")
@@ -487,7 +668,7 @@ main() {
         printf 'Warning: TELEMETRY_TIMEOUT=%ss may be shorter than exporter and collector batching intervals.\n' "$TELEMETRY_TIMEOUT"
     fi
     load_versions || return 2
-    if group_selected logs || group_selected wrk2; then
+    if group_selected logs || group_selected wrk2 || group_selected parity; then
         run_test 'Docker daemon connectivity' preflight docker poll_until "$DOCKER_STARTUP_TIMEOUT" probe_docker
         if [[ $LAST_TEST_OK != true ]]; then DOCKER_ERROR=$FAIL_REASON; fi
         write_configuration
@@ -495,7 +676,7 @@ main() {
     MIMIR_URL=${MIMIR_URL:-http://localhost:9009}; LOKI_URL=${LOKI_URL:-http://localhost:3100}
     TEMPO_URL=${TEMPO_URL:-http://localhost:3200}
     if group_selected stack; then run_stack; fi
-    if group_selected deployment || group_selected health || group_selected logs || group_selected telemetry; then run_services; fi
+    if group_selected deployment || group_selected health || group_selected logs || group_selected telemetry || group_selected parity; then run_services; fi
     if group_selected wrk2; then
         run_test 'wrk2 readiness' wrk2 wrk2 poll_until "$STARTUP_TIMEOUT" http_probe "${WRK2_READY_URL:-http://localhost:3003/ready}" 200 ''
         if [[ $DOCKER_AVAILABLE != true ]]; then skip_test 'wrk2 successful requests' wrk2 wrk2 'Docker preflight failed (see preflight result)'

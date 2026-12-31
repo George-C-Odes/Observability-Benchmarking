@@ -170,7 +170,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
+  content_hash: sha256:5867d26295a2a8976e983a96d1ce16fbe7a020681ec68f9da68eba73308eb144
 - kind: project-relative
   target: antigravity
   value: .agents/skills/change-review
@@ -575,7 +575,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
+  content_hash: sha256:5867d26295a2a8976e983a96d1ce16fbe7a020681ec68f9da68eba73308eb144
 - kind: project-relative
   target: claude
   value: .claude/skills/change-review
@@ -1211,7 +1211,7 @@ local_deployed_file_hashes:
   .agents/rules/orchestrator.md: sha256:6fd28314b3f2b954fd783fc697dce9d063078cab89bbe24b2363dbfa3e602dbb
   .agents/rules/scripts.md: sha256:f30535e66a90172c33982a4a958650661fbec7f3f1a119721694c2046a17bd1e
   .agents/rules/workflows.md: sha256:470518478e640e610dde968c22780a0206d8caad51444e0b53eb071e1318335c
-  .agents/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
+  .agents/skills/benchmark-integrity/SKILL.md: sha256:5867d26295a2a8976e983a96d1ce16fbe7a020681ec68f9da68eba73308eb144
   .agents/skills/change-review/SKILL.md: sha256:59bd09bb3fd993c65efbb05f00470c7a42cdb290929794cdc0cc36a63b0f22d4
   .agents/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .agents/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5
@@ -1242,7 +1242,7 @@ local_deployed_file_hashes:
   .claude/rules/orchestrator.md: sha256:1626ff07874fb2891b2926a9664a56276c536e739b3b9bcedb71f340caebdfb2
   .claude/rules/scripts.md: sha256:4c4ae3d32398315becd512340c784a1a8b28ba1c197078e681cad4032a48b4b6
   .claude/rules/workflows.md: sha256:41216c9002314cfdbdfcbcdb64617e2a22786aa798e352144c27141c5699cd79
-  .claude/skills/benchmark-integrity/SKILL.md: sha256:1ba81db26e8ceeb41c147defedcb47fc1832847ab7be6edb689b46ea81b3619c
+  .claude/skills/benchmark-integrity/SKILL.md: sha256:5867d26295a2a8976e983a96d1ce16fbe7a020681ec68f9da68eba73308eb144
   .claude/skills/change-review/SKILL.md: sha256:59bd09bb3fd993c65efbb05f00470c7a42cdb290929794cdc0cc36a63b0f22d4
   .claude/skills/ci-report-safety/SKILL.md: sha256:eddefed521cc908fb883fee6826ffd43c12876d6ffcccf0f2245a59f3541ce96
   .claude/skills/ci-report-safety/references/01-workflow-semantics.md: sha256:aeeeed62d7560ecae5089b4611527df553f3d1065c713914322cd8d1ebe5cbc5

@@ -1,0 +1,179 @@
+{
+  "contract": {
+    "response": {
+      "description": "Every hello endpoint returns the greeting as a JSON string, without extra headers",
+      "expected": {"content type": "application/json", "valid JSON string": true, "unexpected headers": []},
+      "allowed_headers": ["connection", "content-length", "content-type", "date", "keep-alive", "server", "transfer-encoding"]
+    },
+    "spans": {
+      "description": "One server span per request without a traceparent, and no other spans",
+      "expected": {"server spans per request": 1.0, "other spans per request": 0.0},
+      "tolerance": 0.02
+    },
+    "unsampled": {
+      "description": "A request with an unsampled parent exports no trace",
+      "expected": {"traces per unsampled request": 0.0},
+      "tolerance": 0.0
+    },
+    "attributes": {
+      "description": "The server span uses the current OpenTelemetry HTTP attribute names",
+      "expected": {"missing attributes": [], "outdated attributes": []},
+      "required": [
+        "http.request.method", "http.response.status_code", "http.route",
+        "server.address", "url.path", "url.scheme"
+      ],
+      "outdated": [
+        "http.client_ip", "http.flavor", "http.host", "http.method", "http.scheme", "http.server_name",
+        "http.status_code", "http.target", "http.url", "http.user_agent", "http.version",
+        "net.host.name", "net.host.port", "net.peer.ip", "net.peer.name", "net.peer.port"
+      ]
+    },
+    "metrics": {
+      "description": "HTTP server metrics are http.server.request.duration only; no JVM metrics while they are switched off",
+      "expected": {"missing metrics": [], "unexpected metrics": []},
+      "required": ["hello_request_count_total", "http_server_request_duration_seconds_bucket"],
+      "http_duration": "http_server_request_duration_seconds",
+      "http_switches": ["METRIC_MM_HTTP"],
+      "jvm_switches": ["METRIC_MM_JVM", "METRIC_OTEL_RUNTIME"]
+    },
+    "counter": {
+      "description": "hello.request.count rises by exactly one per request",
+      "expected": {"counted per request": 1.0},
+      "tolerance": 0.0
+    },
+    "logs": {
+      "description": "Requests without log=true write no log records",
+      "expected": {"log records per request": 0.0},
+      "tolerance": 0.02
+    },
+    "container": {
+      "description": "The running container has the Compose limits and the current image",
+      "expected": {
+        "cpus": "CORES_LIMIT", "memory": "MEM_LIMIT", "cpuset": "CORES_PRIMARY", "open files": "ULIMIT",
+        "image": "compose", "image build": "current"
+      }
+    },
+    "compose": {
+      "description": "Same sampler, batching and metric interval in Compose; checked by test_runner.py without a stack",
+      "expected": {
+        "sampler": "parentbased_always_on", "sampler ratio": 1.0, "metric interval ms": 15000,
+        "span delay ms": 5000, "span queue": 2048, "span batch": 512,
+        "log delay ms": 5000, "log queue": 2048, "log batch": 512
+      },
+      "sampler_files": {
+        "quarkus-jvm": "services/java/quarkus/jvm/src/main/resources/application.yml",
+        "quarkus-native": "services/java/quarkus/jvm/src/main/resources/application.yml"
+      }
+    }
+  },
+  "deviations": [
+    {
+      "services": ["helidon-se-jvm", "helidon-se-native"],
+      "check": "spans", "item": "4.1",
+      "actual": {"other spans per request": 1.0},
+      "reason": "An extra internal content-write span per request"
+    },
+    {
+      "services": ["helidon-se-jvm", "helidon-se-native"],
+      "check": "unsampled", "item": "4.1",
+      "actual": {"traces per unsampled request": 1.0},
+      "reason": "Helidon's own tracer samples every request and ignores the parent's decision"
+    },
+    {
+      "services": ["helidon-se-jvm", "helidon-se-native"],
+      "check": "attributes", "item": "4.1",
+      "actual": {"missing attributes": ["http.request.method", "http.response.status_code", "http.route", "server.address", "url.path", "url.scheme"], "outdated attributes": ["http.method", "http.status_code", "http.url", "http.version"]},
+      "reason": "Helidon tracing uses the old HTTP attribute names"
+    },
+    {
+      "services": ["helidon-mp-jvm", "helidon-mp-native"],
+      "check": "attributes", "item": "4.1",
+      "actual": {"missing attributes": ["http.request.method", "http.response.status_code", "url.path", "url.scheme"], "outdated attributes": ["http.method", "http.scheme", "http.status_code", "http.target", "net.host.name", "net.host.port"]},
+      "reason": "Helidon tracing uses the old HTTP attribute names"
+    },
+    {
+      "services": ["helidon-se-jvm", "helidon-se-native", "helidon-mp-jvm", "helidon-mp-native"],
+      "check": "metrics", "item": "4.1",
+      "actual": {"missing metrics": ["http_server_request_duration_seconds_bucket"], "unexpected metrics": ["http_server_requests_seconds"]},
+      "reason": "Only a Micrometer timer, no http.server.request.duration"
+    },
+    {
+      "services": ["helidon-se-jvm", "helidon-se-native", "helidon-mp-jvm", "helidon-mp-native"],
+      "check": "compose", "item": "4.6",
+      "actual": {"span delay ms": 1000},
+      "reason": "Spans are exported every second instead of every five"
+    },
+    {
+      "services": ["vertx-jvm"],
+      "check": "metrics", "item": "4.2",
+      "actual": {"unexpected metrics": ["jvm_*", "vertx_http_server_active_connections", "vertx_http_server_active_requests", "vertx_http_server_bytes_written", "vertx_http_server_request_bytes", "vertx_http_server_requests", "vertx_http_server_response_bytes", "vertx_http_server_response_time_seconds"]},
+      "reason": "JVM metrics ignore their switch, and Vert.x adds a second set of HTTP server metrics"
+    },
+    {
+      "services": ["pekko-jvm"],
+      "check": "metrics", "item": "4.2",
+      "actual": {"unexpected metrics": ["jvm_*"]},
+      "reason": "JVM metrics ignore their switch"
+    },
+    {
+      "services": ["micronaut-jvm", "micronaut-native"],
+      "check": "metrics", "item": "4.3",
+      "actual": {"unexpected metrics": ["http_server_requests_seconds"]},
+      "reason": "The Micrometer web binder times every request a second time"
+    },
+    {
+      "services": ["micronaut-jvm", "micronaut-native"],
+      "check": "attributes", "item": "4.3",
+      "actual": {"missing attributes": ["url.scheme"]},
+      "reason": "The Micronaut server span has no url.scheme"
+    },
+    {
+      "services": ["go"],
+      "check": "metrics", "item": "4.4",
+      "actual": {"unexpected metrics": ["http_server_active_requests", "http_server_request_body_size_bytes", "http_server_response_body_size_bytes"]},
+      "reason": "Three more HTTP server instruments than the other services"
+    },
+    {
+      "services": ["go"],
+      "check": "response", "item": "4.4",
+      "actual": {"unexpected headers": ["traceparent"]},
+      "reason": "The tracing middleware adds a traceparent response header"
+    },
+    {
+      "services": ["django-platform"],
+      "check": "attributes", "item": "4.5",
+      "actual": {"missing attributes": ["http.request.method", "http.response.status_code", "server.address", "url.path", "url.scheme"], "outdated attributes": ["http.flavor", "http.host", "http.method", "http.scheme", "http.server_name", "http.status_code", "http.target", "http.user_agent", "net.host.name", "net.host.port", "net.peer.ip", "net.peer.port"]},
+      "reason": "Django instrumentation uses the old HTTP attribute names"
+    },
+    {
+      "services": ["django-reactive"],
+      "check": "attributes", "item": "4.5",
+      "actual": {"missing attributes": ["http.request.method", "http.response.status_code", "server.address", "url.path", "url.scheme"], "outdated attributes": ["http.flavor", "http.host", "http.method", "http.scheme", "http.server_name", "http.status_code", "http.target", "http.url", "http.user_agent", "net.host.port", "net.peer.ip", "net.peer.port"]},
+      "reason": "Django instrumentation uses the old HTTP attribute names"
+    },
+    {
+      "services": ["django-platform", "django-reactive"],
+      "check": "metrics", "item": "4.5",
+      "actual": {"missing metrics": ["http_server_request_duration_seconds_bucket"], "unexpected metrics": ["http_server_active_requests", "http_server_duration_milliseconds"]},
+      "reason": "Django instrumentation uses the old metric name and adds an active-requests gauge"
+    },
+    {
+      "services": ["django-platform", "django-reactive"],
+      "check": "compose", "item": "4.6",
+      "actual": {"span delay ms": 15000, "log delay ms": 15000},
+      "reason": "A 15-second batch delay was chosen to reduce contention for the interpreter lock"
+    },
+    {
+      "services": ["spring-jvm-tomcat-platform", "spring-jvm-tomcat-virtual", "spring-jvm-netty", "spring-native-tomcat-platform", "spring-native-tomcat-virtual", "spring-native-netty", "quarkus-jvm", "quarkus-native", "micronaut-jvm", "micronaut-native", "javalin-jvm-platform", "javalin-jvm-virtual", "dropwizard-jvm-platform", "dropwizard-jvm-virtual"],
+      "check": "response", "item": "4.7",
+      "actual": {"valid JSON string": false},
+      "reason": "The body has no quotes, although its type is application/json"
+    },
+    {
+      "services": ["spark-jvm-platform", "spark-jvm-virtual"],
+      "check": "response", "item": "4.7",
+      "actual": {"content type": "text/html", "valid JSON string": false},
+      "reason": "Spark sends an unquoted body as text/html"
+    }
+  ]
+}

@@ -138,7 +138,7 @@ test('Sonar classifies tracked non-Java tests and helpers without excluding prod
   }
   for (const file of [
     'scripts/versions/renovate-framework-sync.mjs', 'scripts/versions/sync-framework-versions.mjs', 'scripts/scanners/run-qodana-python.py',
-    'integration-tests/results.py', 'services/python/django/gunicorn/sync_build_locks.py',
+    'integration-tests/parity.py', 'integration-tests/results.py', 'services/python/django/gunicorn/sync_build_locks.py',
     'services/python/django/gunicorn/common/src/obbench_django_common/views.py',
     'services/python/django/gunicorn/WSGI/src/manage.py', 'services/go/fiber/cmd/server/main.go',
     'services/go/fiber/internal/handlers/hello.go', '.github/dockerfile-resolver/main.go', '.github/requirements/bump_pins.py',

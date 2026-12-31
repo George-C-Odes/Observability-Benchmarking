@@ -13,9 +13,17 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location("results", ROOT / "results.py")
-RESULTS = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(RESULTS)
+
+
+def load_module(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+RESULTS = load_module("results")
+PARITY = load_module("parity")
 
 
 def find_bash():
@@ -218,6 +226,423 @@ class PayloadTests(unittest.TestCase):
             self.assertEqual(payload["configuration"], {"services": "go", "query": "service=go"})
 
 
+START = 1000
+END = 1010
+SAMPLED = "0a" * 16
+UNSAMPLED = ["0b" * 16, "0c" * 16]
+UNTRACED = 200
+REQUESTS = UNTRACED + 1 + len(UNSAMPLED)
+SWITCHES_OFF = {"METRIC_MM_HTTP": "false", "METRIC_MM_JVM": "false", "METRIC_OTEL_RUNTIME": "false"}
+
+
+class ParityPayloadTests(unittest.TestCase):
+    """Each check gets a payload that passes and one for every form of the defect it targets."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        self.write(
+            "load",
+            f"start={START * 10**9}\nend={END * 10**9}\nuntraced={UNTRACED}\n"
+            f"sampled={SAMPLED}\nunsampled={','.join(UNSAMPLED)}\n",
+        )
+        environment = mock.patch.dict(os.environ, SWITCHES_OFF)
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.document = PARITY.load_contract()
+        self.document["deviations"] = []
+
+    def write(self, name, text):
+        (self.directory / name).write_text(text, encoding="utf-8")
+
+    def deviate(self, check, **actual):
+        self.document["deviations"] = [
+            {
+                "services": ["go"],
+                "check": check,
+                "item": "4.4",
+                "reason": "known difference",
+                "actual": {name.replace("_", " "): value for name, value in actual.items()},
+            }
+        ]
+
+    def evaluate(self, check, payload=None):
+        actual = PARITY.CHECKS[check](
+            self.document["contract"][check], PARITY.Load(self.directory), payload
+        )
+        return PARITY.compare(self.document, check, "go", actual)
+
+    def assert_fails(self, check, payload, message):
+        with self.assertRaisesRegex(ValueError, message):
+            self.evaluate(check, payload)
+
+    # Contract file
+
+    def test_contract_rejects_invalid_deviations(self):
+        valid = {
+            "services": ["go"],
+            "check": "spans",
+            "item": "4.1",
+            "reason": "why",
+            "actual": {"other spans per request": 1.0},
+        }
+        self.document["deviations"] = [valid]
+        PARITY.validate_contract(self.document, ["go"])
+        for change, message in [
+            ({"services": ["unknown"]}, "unknown service"),
+            ({"services": []}, "unknown service"),
+            ({"check": "unknown"}, "unknown check"),
+            ({"reason": " "}, "missing reason"),
+            ({"item": ""}, "missing item"),
+            ({"actual": {}}, "missing actual"),
+            ({"actual": {"spans": 1}}, "unknown values: spans"),
+            ({"services": ["go", "go"]}, "listed twice"),
+        ]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                self.document["deviations"] = [{**valid, **change}]
+                PARITY.validate_contract(self.document, ["go"])
+        self.document["deviations"] = [valid, valid]
+        with self.assertRaisesRegex(ValueError, "listed twice"):
+            PARITY.validate_contract(self.document, ["go"])
+
+    def test_contract_requires_exactly_the_known_checks(self):
+        del self.document["contract"]["spans"]
+        with self.assertRaisesRegex(ValueError, "unknown or missing checks: spans"):
+            PARITY.validate_contract(self.document, ["go"])
+
+    # Spans
+
+    @staticmethod
+    def search(count=UNTRACED, kinds=("server",), start=START, extra=()):
+        ids = [f"{number:032x}" for number in range(1, count + 1)] + list(extra)
+        return {
+            "traces": [
+                {
+                    "traceID": trace_id.lstrip("0"),
+                    "spanSets": [
+                        {
+                            "matched": len(kinds),
+                            "spans": [
+                                {
+                                    "startTimeUnixNano": str(start * 10**9),
+                                    "attributes": [{"key": "kind", "value": {"stringValue": kind}}],
+                                }
+                                for kind in kinds
+                            ],
+                        }
+                    ],
+                }
+                for trace_id in ids
+            ]
+        }
+
+    def test_one_server_span_per_request_passes(self):
+        # The requests with a traceparent do not count, although Tempo cuts off leading zeros.
+        self.evaluate("spans", self.search(extra=[SAMPLED]))
+        self.evaluate("spans", self.search(count=197))
+
+    def test_ten_percent_sampling_fails(self):
+        self.assert_fails(
+            "spans", self.search(count=20), r"go: server spans per request: 0\.10, expected 1\.00"
+        )
+        self.assert_fails("spans", {"traces": []}, r"server spans per request: 0\.00")
+
+    def test_additional_spans_fail(self):
+        self.assert_fails(
+            "spans", self.search(kinds=("server", "internal")), r"other spans per request: 1\.00"
+        )
+        self.assert_fails(
+            "spans", self.search(kinds=("server", "server")), r"server spans per request: 2\.00"
+        )
+
+    def test_spans_from_before_the_measurement_do_not_count(self):
+        self.assert_fails("spans", self.search(start=START - 60), r"per request: 0\.00")
+
+    def test_truncated_search_results_are_not_evaluated(self):
+        payload = self.search()
+        payload["traces"][0]["spanSets"][0]["matched"] = 30
+        self.assert_fails("spans", payload, "Tempo returned only 1 spans")
+
+    def test_unsampled_parent_must_not_be_exported(self):
+        self.evaluate("unsampled", self.search())
+        self.assert_fails(
+            "unsampled", self.search(extra=UNSAMPLED[:1]), r"traces per unsampled request: 0\.50"
+        )
+        # Without any spans, the absence of the unsampled ones proves nothing.
+        self.assert_fails("unsampled", {"traces": []}, "no spans of the measurement")
+
+    def trace(self, names, kind="SPAN_KIND_SERVER"):
+        attributes = [{"key": name, "value": {"stringValue": "x"}} for name in names]
+        return {"batches": [{"scopeSpans": [{"spans": [{"kind": kind, "attributes": attributes}]}]}]}
+
+    def test_server_span_needs_current_attribute_names(self):
+        required = self.document["contract"]["attributes"]["required"]
+        self.evaluate("attributes", self.trace([*required, "thread.id"]))
+        self.assert_fails(
+            "attributes", self.trace(required[1:]), "missing attributes: http.request.method, expected none"
+        )
+        self.assert_fails(
+            "attributes", self.trace([*required, "http.method"]), "outdated attributes: http.method"
+        )
+        self.assert_fails("attributes", self.trace(required, "SPAN_KIND_INTERNAL"), "no server span")
+
+    # Metrics
+
+    @staticmethod
+    def series(name, *samples, **labels):
+        return {
+            "metric": {"__name__": name, **labels},
+            "values": [[time, str(value)] for time, value in samples],
+        }
+
+    @staticmethod
+    def mimir(*series):
+        return {"status": "success", "data": {"result": list(series)}}
+
+    def names(self, *extra):
+        required = self.document["contract"]["metrics"]["required"]
+        return self.mimir(*(self.series(name, (END, 1)) for name in [*required, *extra]))
+
+    def test_metric_set_accepts_the_common_instruments(self):
+        self.evaluate(
+            "metrics", self.names("http_server_request_duration_seconds_count", "process_cpu_usage")
+        )
+
+    def test_metric_set_reports_missing_and_additional_instruments(self):
+        for payload, message in [
+            (
+                self.mimir(self.series("hello_request_count_total", (END, 1))),
+                "missing metrics: http_server_request_duration_seconds_bucket",
+            ),
+            (self.names("jvm_memory_used_bytes", "jvm_gc_pause_seconds_sum"), r"unexpected metrics: jvm_\*,"),
+            (
+                self.names("http_server_requests_seconds_count", "http_server_requests_max_seconds"),
+                "unexpected metrics: http_server_requests_seconds, expected",
+            ),
+            (self.names("vertx_http_server_requests_total"), "vertx_http_server_requests, expected"),
+            (self.names("http_server_active_requests"), "http_server_active_requests"),
+        ]:
+            with self.subTest(message=message):
+                self.assert_fails("metrics", payload, message)
+
+    def test_metric_set_follows_the_compose_switches(self):
+        payload = self.names("jvm_memory_used_bytes", "http_server_requests_seconds_count")
+        with mock.patch.dict(os.environ, {"METRIC_MM_HTTP": "true", "METRIC_OTEL_RUNTIME": "true"}):
+            self.evaluate("metrics", payload)
+
+    def test_metrics_of_a_stopped_container_do_not_count(self):
+        payload = self.names()
+        payload["data"]["result"].append(self.series("jvm_threads_live", (START - 60, 1)))
+        self.evaluate("metrics", payload)
+        self.assert_fails("metrics", self.mimir(), "no fresh metrics")
+
+    def test_counter_sums_the_increase_of_all_series(self):
+        name = "hello_request_count_total"
+        one = self.series(name, (START - 10, 7), (END + 5, 7 + REQUESTS))
+        self.evaluate("counter", self.mimir(one))
+        workers = [
+            self.series(name, (START - 10, 7), (END + 5, 7 + REQUESTS - 50), pid="1"),
+            # The first sample of a new series already includes requests.
+            self.series(name, (START + 5, 20), (END + 5, 50), pid="2"),
+            self.series(name, (START - 60, 900), pid="old container"),
+        ]
+        self.evaluate("counter", self.mimir(*workers))
+
+    def test_counter_rejects_wrong_missing_or_early_values(self):
+        name = "hello_request_count_total"
+        for payload, message in [
+            (self.mimir(self.series(name, (START - 10, 7), (END + 5, 8))), "counted per request"),
+            (
+                self.mimir(self.series(name, (START - 10, 0), (END + 5, 2 * REQUESTS))),
+                r"counted per request: 2\.00",
+            ),
+            (self.mimir(self.series(name, (START - 10, 0), (END, REQUESTS))), "not exported after"),
+            (self.mimir(), "no fresh hello.request.count"),
+            ({"status": "error"}, "Mimir query failed"),
+        ]:
+            with self.subTest(message=message):
+                self.assert_fails("counter", payload, message)
+
+    # Logs and responses
+
+    def test_requests_must_not_write_logs(self):
+        def loki(count):
+            values = [[str(START * 10**9), "line"]] * count
+            return {"status": "success", "data": {"result": [{"stream": {}, "values": values}]}}
+
+        self.evaluate("logs", {"status": "success", "data": {"result": []}})
+        self.evaluate("logs", loki(2))
+        self.assert_fails("logs", loki(REQUESTS), r"log records per request: 1\.00")
+        self.assert_fails("logs", {"status": "error"}, "Loki query failed")
+
+    def respond(self, body='"Hello"', content_type="application/json", extra=""):
+        self.write("headers-0", f"HTTP/1.1 200 OK\nDate: now\nContent-Type: {content_type}\n{extra}\n")
+        self.write("body-0", body)
+
+    def test_response_must_be_a_plain_json_string(self):
+        self.respond(content_type="application/json; charset=utf-8", extra="Server: gunicorn\n")
+        self.evaluate("response")
+        for change, message in [
+            ({"body": "Hello"}, "valid JSON string: False"),
+            ({"body": '{"a": 1}'}, "valid JSON string: False"),
+            ({"content_type": "text/html"}, "content type: text/html"),
+            ({"extra": "traceparent: 00-1\n"}, "unexpected headers: traceparent"),
+        ]:
+            with self.subTest(change=change):
+                self.respond(**change)
+                self.assert_fails("response", None, message)
+
+    def test_every_endpoint_response_is_checked(self):
+        self.respond()
+        self.write("headers-1", "HTTP/1.1 200 OK\nContent-Type: application/json\n")
+        self.write("body-1", "Hello")
+        self.assert_fails("response", None, "valid JSON string: False")
+
+    def test_missing_response_files_fail(self):
+        self.assert_fails("response", None, "no recorded responses")
+
+    # Container and Compose
+
+    @staticmethod
+    def container(image_id="sha256:new", **changes):
+        host = {
+            "NanoCpus": 2 * 10**9,
+            "Memory": 832 * 1024**2,
+            "CpusetCpus": "0-15",
+            "Ulimits": [{"Name": "nofile", "Hard": 1048576, "Soft": 1048576}],
+            **changes,
+        }
+        image = PARITY.compose_services()["go"]["image"]
+        return [{"HostConfig": host, "Image": image_id, "Config": {"Image": image}}]
+
+    def compare_container(self, payload):
+        limits = {"CORES_LIMIT": "2", "MEM_LIMIT": "832M", "CORES_PRIMARY": "0-15", "ULIMIT": "1048576"}
+        with mock.patch.dict(os.environ, limits):
+            actual = PARITY.check_container(None, "go", payload, "sha256:new")
+            PARITY.compare(self.document, "container", "go", actual, PARITY.expected_container("go"))
+
+    def test_container_must_match_compose(self):
+        self.compare_container(self.container())
+        old_tag = self.container()
+        old_tag[0]["Config"]["Image"] = "go:0.0.1"
+        for payload, message in [
+            (self.container(NanoCpus=4 * 10**9), r"cpus: 4\.00, expected 2\.00"),
+            (self.container(Memory=0), "memory: 0"),
+            (self.container(CpusetCpus="0-3"), "cpuset: 0-3"),
+            (self.container(Ulimits=None), "open files"),
+            (self.container("sha256:old"), "image build: outdated, expected current"),
+            (old_tag, "image: go:0.0.1"),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.compare_container(payload)
+
+    def test_compose_settings_match_for_every_service(self):
+        document = PARITY.load_contract()
+        services = PARITY.compose_services()
+        for service in PARITY.service_ids():
+            with self.subTest(service=service):
+                actual = PARITY.compose_settings(
+                    service,
+                    services[service]["environment"],
+                    document["contract"]["compose"]["sampler_files"],
+                )
+                PARITY.compare(document, "compose", service, actual)
+
+    def test_compose_settings_detect_each_difference(self):
+        environment = PARITY.compose_services()["go"]["environment"]
+        for key, value, message in [
+            ("OTEL_TRACES_SAMPLER", "always_on", "sampler: always_on"),
+            ("OTEL_TRACES_SAMPLER", "", "sampler: framework default"),
+            ("OTEL_TRACES_SAMPLER_ARG", "0.1", r"sampler ratio: 0\.10"),
+            ("OTEL_METRIC_EXPORT_INTERVAL", "30s", "metric interval ms: 30000"),
+            ("OTEL_BSP_SCHEDULE_DELAY", "1000", "span delay ms: 1000"),
+            ("OTEL_BLRP_MAX_QUEUE_SIZE", "4096", "log queue: 4096"),
+        ]:
+            actual = PARITY.compose_settings("go", {**environment, key: value}, {})
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, message):
+                PARITY.compare(self.document, "compose", "go", actual)
+
+    def test_quarkus_settings_use_their_own_names_and_build_time_sampler(self):
+        self.write("application.yml", "    traces:\n      enabled: true\n")
+        files = {"quarkus-jvm": str(self.directory / "application.yml")}
+        environment = {"QUARKUS_OTEL_TRACES_SAMPLER_ARG": "0.1", "OTEL_BSP_MAX_QUEUE_SIZE": "1"}
+        actual = PARITY.compose_settings("quarkus-jvm", environment, files)
+        self.assertEqual(actual["sampler"], "framework default")
+        self.assertEqual(actual["sampler ratio"], 0.1)
+        self.assertEqual(actual["span queue"], 2048)
+
+    def test_compose_reader_resolves_anchors_variables_and_comments(self):
+        text = """x-default-environment:
+  interval: &shared_interval ${NOT_SET:-15s}
+services:
+  go:
+    image: "go:${NOT_SET:-1}"  # comment
+    environment:
+      A: *shared_interval
+      B: "two words" # comment
+      # C: ignored
+    ports:
+      D: ignored
+"""
+        self.assertEqual(
+            PARITY.compose_services(text),
+            {"go": {"image": "go:1", "environment": {"A": "15s", "B": "two words"}}},
+        )
+
+    # Deviations and command line
+
+    def test_accepted_deviation_passes_with_a_note(self):
+        payload = self.search(kinds=("server", "internal"))
+        self.deviate("spans", other_spans_per_request=1.0)
+        self.assertIn("item 4.4: known difference", self.evaluate("spans", payload))
+
+    def test_deviation_accepts_only_its_own_value_and_service(self):
+        payload = self.search(kinds=("server", "internal", "internal"))
+        self.deviate("spans", other_spans_per_request=1.0)
+        self.assert_fails("spans", payload, r"2\.00, expected 1\.00 \(after the deviation")
+        self.document["deviations"][0]["services"] = ["quarkus-jvm"]
+        self.assert_fails(
+            "spans", self.search(kinds=("server", "internal")), r"1\.00, expected 0\.00$"
+        )
+
+    def test_stale_deviation_fails(self):
+        self.deviate("spans", other_spans_per_request=1.0)
+        self.assert_fails("spans", self.search(), "no longer occurs; remove it from parity.json")
+
+    def run_parity_cli(self, *args, payload=None):
+        return subprocess.run(
+            [sys.executable, str(ROOT / "parity.py"), *args],
+            input="" if payload is None else json.dumps(payload),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+    def test_command_line_reports_results_through_its_exit_status(self):
+        good = self.run_parity_cli("check", "spans", "go", str(self.directory), payload=self.search())
+        self.assertEqual((good.returncode, good.stdout.strip()), (0, ""))
+        bad = self.run_parity_cli(
+            "check", "spans", "go", str(self.directory), payload=self.search(count=20)
+        )
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("go: server spans per request: 0.10, expected 1.00", bad.stderr)
+        image = self.run_parity_cli("image", "go").stdout.strip()
+        self.assertTrue(image.startswith("go:"))
+        ids = self.run_parity_cli("ids", "2").stdout.split()
+        self.assertEqual([len(value) for value in ids], [32, 16, 32, 16])
+        self.assertEqual(self.run_parity_cli("validate").returncode, 0)
+        self.assertEqual(self.run_parity_cli("unknown").returncode, 1)
+
+    def test_container_check_runs_from_the_command_line(self):
+        payload = self.container("sha256:old")
+        result = self.run_parity_cli(
+            "check", "container", "go", str(self.directory), "sha256:new", payload=payload
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("image build: outdated", result.stderr)
+
+
 class BashSelectionTests(unittest.TestCase):
     def test_defaults_use_fixed_platform_paths(self):
         for platform, expected in [
@@ -285,6 +710,113 @@ class BashSelectionTests(unittest.TestCase):
             mock.patch.object(Path, "is_file", return_value=False),
         ):
             self.assertIsNone(find_bash())
+
+
+def parity_mock(**changes):
+    """Shell functions that answer the parity requests for Go like the real stack does."""
+    requests = 50
+    sent = requests + 1 + 5
+    document = PARITY.load_contract()
+    accepted = {
+        d["check"]: d["actual"] for d in document["deviations"] if "go" in d["services"]
+    }
+    required = document["contract"]["attributes"]["required"]
+    metrics = document["contract"]["metrics"]["required"] + accepted.get("metrics", {}).get(
+        "unexpected metrics", []
+    )
+    headers = "".join(
+        f"{name}: x\n" for name in accepted.get("response", {}).get("unexpected headers", [])
+    )
+    # Timestamps far in the future are fresh whenever the test runs.
+    series = {name: ParityPayloadTests.series(name, (9999999999, sent)) for name in metrics}
+    expected = PARITY.expected_container("go")
+    values = {
+        "SEARCH": ParityPayloadTests.search(count=requests, start=9 * 10**9),
+        "TRACE": {
+            "batches": [
+                {
+                    "scopeSpans": [
+                        {
+                            "spans": [
+                                {
+                                    "kind": "SPAN_KIND_SERVER",
+                                    "attributes": [
+                                        {"key": name, "value": {"stringValue": "x"}} for name in required
+                                    ],
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        "METRICS": ParityPayloadTests.mimir(*series.values()),
+        "COUNTER": ParityPayloadTests.mimir(series["hello_request_count_total"]),
+        "LOGS": {"status": "success", "data": {"result": []}},
+        "CONTAINER": [
+            {
+                "HostConfig": {
+                    "NanoCpus": int(expected["cpus"] * 10**9),
+                    "Memory": expected["memory"],
+                    "CpusetCpus": expected["cpuset"],
+                    "Ulimits": [
+                        {
+                            "Name": "nofile",
+                            "Hard": expected["open files"],
+                            "Soft": expected["open files"],
+                        }
+                    ],
+                },
+                "Image": "sha256:new",
+                "Config": {"Image": expected["image"]},
+            }
+        ],
+        **changes,
+    }
+    assignments = "\n".join(
+        f"PARITY_{name}={shlex.quote(json.dumps(value))}" for name, value in values.items()
+    )
+    return (
+        assignments
+        + f"\nPARITY_HEADERS={shlex.quote('Content-Type: application/json' + chr(10) + headers)}\n"
+        + f"export PARITY_REQUESTS={requests}\n"
+        + """
+PARITY_SETTLE=0 PARITY_EXPORT_DELAY=0
+parity_curl() {
+    local url=${*: -1} output='' header='' count=1 previous=''
+    for argument in "$@"; do
+        case $previous in --output) output=$argument ;; --dump-header) header=$argument ;; esac
+        previous=$argument
+    done
+    case $url in
+        */hello/*)
+            printf '%s\n' "$*" >> "$TEMP_DIR/parity-requests"
+            if [[ $url == *'#[1-'* ]]; then count=${url##*-}; count=${count%]}; fi
+            [[ -z $header ]] || printf '%s' "$PARITY_HEADERS" > "$header"
+            [[ $output == /dev/null ]] || printf '"Hello"' > "$output"
+            while ((count-- > 0)); do printf '%s\n' "${PARITY_STATUS:-200}"; done
+            return
+            ;;
+        */api/search) printf '%s' "$PARITY_SEARCH" > "$output" ;;
+        */api/traces/*) printf '%s' "$PARITY_TRACE" > "$output" ;;
+        */query)
+            if [[ $* == *hello_request_count_total* ]]; then printf '%s' "$PARITY_COUNTER" > "$output"
+            else printf '%s' "$PARITY_METRICS" > "$output"; fi
+            ;;
+        */query_range) printf '%s' "$PARITY_LOGS" > "$output" ;;
+        *) printf OK > "$output" ;;
+    esac
+    printf 200
+}
+parity_docker() {
+    case "$1 $2" in
+        'image inspect') DOCKER_OUTPUT=sha256:new ;;
+        'container inspect') DOCKER_OUTPUT=$PARITY_CONTAINER ;;
+        *) DOCKER_OUTPUT=mock ;;
+    esac
+}
+"""
+    )
 
 
 class BashTests(unittest.TestCase):
@@ -683,10 +1215,73 @@ main --services go --groups deployment
         )
         self.assertEqual(result.reports[0]["exit_code"], 2)
 
+    def run_parity_group(self, body="", expected=0, **changes):
+        result = self.shell(
+            parity_mock(**changes)
+            + 'curl() { parity_curl "$@"; }\ndocker_capture() { parity_docker "$@"; }\n'
+            + "export TELEMETRY_TIMEOUT=1 REQUEST_TIMEOUT=1\n"
+            + body
+            + "\nmain --services go --groups parity\n",
+            expected=expected,
+            real_records=True,
+        )
+        return {
+            test["name"].rpartition(" ")[2]: test
+            for test in result.reports[0]["tests"]
+            if test["group"] == "parity"
+        }
+
+    def test_parity_group_accepts_the_known_differences(self):
+        tests = self.run_parity_group()
+        self.assertEqual(set(tests), {"load", *PARITY.CHECKS} - {"compose"})
+        self.assertEqual({test["status"] for test in tests.values()}, {"passed"})
+        self.assertIn("Accepted deviation", tests["metrics"]["message"])
+
+    def test_parity_group_reports_lost_spans(self):
+        tests = self.run_parity_group(
+            expected=1, SEARCH=ParityPayloadTests.search(count=5, start=9 * 10**9)
+        )
+        failed = [name for name, test in tests.items() if test["status"] == "failed"]
+        self.assertEqual(failed, ["spans"])
+        self.assertIn("0.10, expected 1.00", tests["spans"]["message"])
+
+    def test_parity_load_failure_skips_the_checks(self):
+        # The readiness request must still succeed.
+        tests = self.run_parity_group("PARITY_STATUS=503", expected=1)
+        self.assertIn("503", tests["load"]["message"])
+        self.assertEqual(
+            {test["status"] for name, test in tests.items() if name != "load"}, {"skipped"}
+        )
+
+    def test_parity_load_covers_every_endpoint_without_trace_context(self):
+        self.shell(
+            parity_mock()
+            + """
+curl() { parity_curl "$@"; }
+PARITY_RATE=20
+mkdir "$TEMP_DIR/load"
+send_parity_load "$TEMP_DIR/load" http://mock /hello/platform /hello/virtual
+check_parity_load "$TEMP_DIR/load"
+grep -q '^untraced=50$' "$TEMP_DIR/load/load"
+[[ $(grep -c 'traceparent' "$TEMP_DIR/parity-requests") == 6 ]]
+[[ $(grep -c 'traceparent: 00-.*-00 ' "$TEMP_DIR/parity-requests") == 5 ]]
+[[ $(grep -v 'traceparent' "$TEMP_DIR/parity-requests" | grep -c -- '--rate 20/s') == 2 ]]
+[[ -s $TEMP_DIR/load/headers-1 ]]
+"""
+        )
+
+    def test_parity_load_size_is_validated(self):
+        for value in ("49", "2001", "many"):
+            with self.subTest(value=value):
+                self.shell(f"PARITY_REQUESTS={value} main --groups parity", expected=2)
+
     def test_all_groups_with_mocked_stack(self):
         result = self.shell(
-            """
+            parity_mock()
+            + """
 curl() {
+    # Parity comes after the other service checks; its directory marks that phase.
+    if [[ -d $TEMP_DIR/parity ]]; then parity_curl "$@"; return; fi
     local url=${*: -1} body='GO'
     case $url in
         */prometheus/api/v1/query)
@@ -711,6 +1306,7 @@ docker_capture() {
             else DOCKER_OUTPUT=mock; fi
             ;;
         logs) [[ $* == *'--since 2026-10-25T'* ]] || return 9; DOCKER_OUTPUT='goroutine thread' ;;
+        image|container) parity_docker "$@" ;;
         exec) DOCKER_OUTPUT=$'20 requests in 3.00s, 1KB read\\nTransfer/sec: 100B' ;;
     esac
 }
@@ -720,11 +1316,11 @@ main --services go
         )
         report = result.reports[0]
         self.assertEqual(
-            (report["passed"], report["failed"], report["skipped"]), (19, 0, 0)
+            (report["passed"], report["failed"], report["skipped"]), (28, 0, 0)
         )
         self.assertEqual(
             {test["group"] for test in report["tests"]},
-            {"stack", "health", "deployment", "logs", "telemetry", "wrk2", "preflight"},
+            {"stack", "health", "deployment", "logs", "telemetry", "parity", "wrk2", "preflight"},
         )
 
 

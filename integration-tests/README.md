@@ -2,13 +2,13 @@
 
 # Integration Tests
 
-The Bash runner checks deployment responses, health endpoints, runtime log markers, telemetry ingestion, shared stack readiness, and a small wrk2 workload. It assumes the Compose stack is already running and never starts or reconfigures containers.
+The Bash runner checks deployment responses, health endpoints, runtime log markers, telemetry ingestion, parity between the services, shared stack readiness, and a small wrk2 workload. It assumes the Compose stack is already running and never starts or reconfigures containers.
 
 ## Prerequisites
 
 - Bash 4.0 or newer (Linux, WSL, or Git Bash).
-- curl, Python 3.9 or newer (standard library only), awk, and GNU coreutils, including `timeout` with `--kill-after` support.
-- Docker CLI/daemon access for the `logs` and `wrk2` groups. HTTP-only groups can run without Docker access.
+- curl (7.84 or newer for the `parity` group), Python 3.9 or newer (standard library only), awk, and GNU coreutils, including `timeout` with `--kill-after` support.
+- Docker CLI/daemon access for the `logs` and `wrk2` groups and the container check of `parity`. HTTP-only groups can run without Docker access.
 - The service and observability containers required by the selected groups.
 
 `PYTHON` selects the Python executable; its default is `python3`. On systems where only `python` is available, set `PYTHON=python`.
@@ -49,6 +49,7 @@ The runner polls health endpoints before service assertions. A failed prerequisi
 bash integration-tests/run-integration-tests.sh --list
 bash integration-tests/run-integration-tests.sh --services go,quarkus-jvm --groups deployment,health
 bash integration-tests/run-integration-tests.sh --services go --groups logs,telemetry
+bash integration-tests/run-integration-tests.sh --groups parity
 bash integration-tests/run-integration-tests.sh --groups stack,wrk2
 ```
 
@@ -60,10 +61,11 @@ Both filters accept comma-separated, exact names. Unknown names, empty entries, 
 | `deployment` | Requires HTTP 200 and the expected literal framework substring for each hello endpoint; preserves the explicit health-route assertions |
 | `logs`       | Requires a successful `?log=true` request and a fresh Docker log containing the expected runtime/thread marker                         |
 | `telemetry`  | Sends a sampled W3C trace context; checks fresh service metrics in Mimir, runtime logs in Loki, and that exact service trace in Tempo  |
+| `parity`     | Compares responses, telemetry volume and names, and container settings of each service with one [contract](#parity-contract)           |
 | `stack`      | Polls Grafana, Alloy, Loki, Mimir, Tempo, Pyroscope, Next.js, and both orchestrator health routes                                      |
 | `wrk2`       | Polls wrk2 readiness, then checks completed requests with no HTTP/socket errors                                                        |
 
-A `health` result is always recorded as a prerequisite when `deployment`, `logs`, or `telemetry` is selected. Health endpoint availability is a smoke check; it does not establish that metrics reached Mimir. Selecting `logs` or `wrk2` also records one Docker connectivity result in the automatic `preflight` group. If it fails, Docker-dependent checks are skipped rather than reporting the same connectivity failure for every endpoint; HTTP checks still run.
+A `health` result is always recorded as a prerequisite when `deployment`, `logs`, `telemetry`, or `parity` is selected. Health endpoint availability is a smoke check; it does not establish that metrics reached Mimir. Selecting `logs`, `parity`, or `wrk2` also records one Docker connectivity result in the automatic `preflight` group. If it fails, Docker-dependent checks are skipped rather than reporting the same connectivity failure for every endpoint; HTTP checks still run.
 
 The service IDs, URL variable names, default ports, expected response substrings, alternative health paths, and endpoint/thread markers live in [services.txt](services.txt). An empty thread marker identifies a deployment-only health route. The same table drives deployment, health, logs, and telemetry checks. The regression suite checks its hello endpoints against [benchmark-targets.txt](../config/benchmark-targets.txt).
 
@@ -79,18 +81,20 @@ The service IDs, URL variable names, default ports, expected response substrings
 | `DOCKER_TIMEOUT`         | `10`                                       | Maximum seconds per Docker command; forced termination follows after two seconds               |
 | `DOCKER_STARTUP_TIMEOUT` | `30`                                       | Deadline for retrying Docker daemon connectivity with the lightweight `docker version` command |
 | `POLL_INTERVAL`          | `0.5`                                      | Seconds between polling attempts                                                               |
+| `PARITY_REQUESTS`        | `200`                                      | Requests per service in the parity measurement, from 50 to 2000                                |
+| `PARITY_RATE`            | `20`                                       | Parity requests per second and service                                                         |
 | `OUTPUT_DIR`             | `integration-tests/output`                 | Output directory (default is relative to the script)                                           |
 | `PYTHON`                 | `python3`                                  | Python executable for JSON parsing and reports                                                 |
 | `DOCKER_BIN`             | `docker` (automatic WSL fallback eligible) | Docker executable name or path; an explicit value disables automatic client selection          |
 
-Timeouts must be positive integers; the polling interval may be fractional. Each polling attempt uses the remaining deadline as its upper bound. Docker commands use `DOCKER_TIMEOUT`, independently of the HTTP request timeout. `DOCKER_TIMEOUT` must be at least five seconds when `wrk2` is selected because its workload lasts three seconds. A telemetry timeout below ten seconds prints a warning: exporter intervals and collector batching can exceed it even on a healthy stack. curl failures retain their exit code and error message. Invalid requests and authentication failures (HTTP 400, 401, 403, 405, or 422) fail immediately; pending traces (404), throttling, and server failures remain retryable. Docker errors are distinguished from application logs written to stderr.
+Timeouts and the parity load must be positive integers; the polling interval may be fractional. Each polling attempt uses the remaining deadline as its upper bound. Docker commands use `DOCKER_TIMEOUT`, independently of the HTTP request timeout. `DOCKER_TIMEOUT` must be at least five seconds when `wrk2` is selected because its workload lasts three seconds. A telemetry timeout below ten seconds prints a warning: exporter intervals and collector batching can exceed it even on a healthy stack. curl failures retain their exit code and error message. Invalid requests and authentication failures (HTTP 400, 401, 403, 405, or 422) fail immediately; pending traces (404), throttling, and server failures remain retryable. Docker errors are distinguished from application logs written to stderr.
 
 ```bash
 STARTUP_TIMEOUT=60 TELEMETRY_TIMEOUT=120 PYTHON=python \
   bash integration-tests/run-integration-tests.sh --services go --groups deployment,telemetry
 ```
 
-Each initialized run writes a unique UTC timestamp plus random suffix to `output/`, with matching `.log` and `.json` files. Output is tee'd to the log, and the runner waits for tee to drain before exiting. Reports contain `started_at`, `exit_code`, `log_file`, `passed`, `failed`, `skipped`, `configuration`, and a `tests` array. Configuration records the effective timeouts, filters, polling interval, Bash version, selected Docker client/context, Docker host override, and WSL distro; values are strings. The initial log header shows the client requested at startup; the preflight and final JSON reflect any successful WSL fallback. Each test has `name`, `group`, `service`, `status`, `duration_seconds`, `attempts`, and `message`. For polled checks, `attempts` counts polling cycles (one cycle may probe multiple alternative health endpoints); skipped checks have zero attempts. JSON encoding preserves multiline diagnostics and special characters.
+Each initialized run writes a unique UTC timestamp plus random suffix to `output/`, with matching `.log` and `.json` files. Output is tee'd to the log, and the runner waits for tee to drain before exiting. Reports contain `started_at`, `exit_code`, `log_file`, `passed`, `failed`, `skipped`, `configuration`, and a `tests` array. Configuration records the effective timeouts, filters, polling interval, Bash version, selected Docker client/context, Docker host override, and WSL distro; values are strings. The initial log header shows the client requested at startup; the preflight and final JSON reflect any successful WSL fallback. Each test has `name`, `group`, `service`, `status`, `duration_seconds`, `attempts`, and `message`. A passed parity check has a message when it relies on an accepted deviation. For polled checks, `attempts` counts polling cycles (one cycle may probe multiple alternative health endpoints); skipped checks have zero attempts. JSON encoding preserves multiline diagnostics and special characters.
 
 Exit codes are `0` for success, `1` for failed tests, `2` for configuration/report/logging errors, `130` for interrupt, and `143` for termination. The EXIT handler writes partial results after an initialized run is interrupted. Invalid arguments or missing prerequisites detected before output initialization do not produce a report. Output is gitignored.
 
@@ -235,6 +239,28 @@ HTTP 200 alone does not pass an ingestion test: empty, malformed, or mismatched 
 
 The default Mimir tenant is `anonymous`, matching Alloy's remote-write configuration. Set `MIMIR_TENANT_ID`, `LOKI_TENANT_ID`, or `TEMPO_TENANT_ID` when querying a different tenant. Loki and Tempo omit the tenant header unless configured. Backend URL overrides use `MIMIR_URL`, `LOKI_URL`, and `TEMPO_URL` as below. Pyroscope is covered by readiness, without asserting profile ingestion.
 
+## Parity contract
+
+Benchmark results are comparable only if every service does the same work per request. The `parity` group measures that against [parity.json](parity.json). Run it after adding a service and after an upgrade that touches a framework or its telemetry. Keep other traffic away from the services: additional requests change the counts.
+
+The runner warms up every endpoint, waits 25 seconds, and sends `PARITY_REQUESTS` requests without a `traceparent` header to all selected services at the same time, spread over their hello endpoints. One request with a sampled parent and five with an unsampled parent follow. After 50 seconds, when the exporters and the backends have caught up, it evaluates:
+
+| Check        | Contract                                                                                                      |
+|--------------|---------------------------------------------------------------------------------------------------------------|
+| `response`   | A JSON string as `application/json`, without extra headers                                                    |
+| `spans`      | One server span per request without a parent, and no other spans (tolerance 2%)                               |
+| `unsampled`  | No trace for a request whose parent is not sampled                                                            |
+| `attributes` | Current OpenTelemetry HTTP attribute names on the server span, none of the old ones                           |
+| `metrics`    | `http.server.request.duration` as the only HTTP server metric; no `jvm.*` metrics while they are off          |
+| `counter`    | `hello.request.count` rises by exactly one per request, summed over all worker processes                      |
+| `logs`       | No log records for requests without `log=true`                                                                |
+| `container`  | CPU, memory, cpuset, and open-file limits from `compose/.env`, and the current image                          |
+| `compose`    | Same sampler, batching, and metric interval for all services; a regression test, so it needs no running stack |
+
+Spans are counted in Tempo rather than in Alloy's span metrics, which are exported once a minute.
+
+A known difference is an entry in `deviations` with the affected services, the check, the measured values, the reason, and the plan item that removes it. It accepts exactly those values. An entry whose difference no longer occurs fails the check, so fixing a service includes deleting its entry. Do not add an entry only to make a failing check pass: first decide whether the difference is acceptable.
+
 ## wrk2 smoke test
 
 After polling `WRK2_READY_URL`, the runner executes:
@@ -255,7 +281,7 @@ python -m unittest discover -s integration-tests -v
 bash -n integration-tests/run-integration-tests.sh
 ```
 
-Coverage includes fallback counting, continued execution after failures, literal content checks, curl errors, fresh-log boundaries, delayed logs, independent Docker/HTTP deadlines, preflight failure aggregation, WSL client selection, explicit Docker overrides, rejection of remote fallback contexts, Windows CRLF handling, raw metric timestamps, overlapped telemetry requests, permanent query errors, wrk2 timeout/error detection, exact filters, partial reports, skipped prerequisites, report JSON escaping, rejection of unapproved Bash executables, and literal filesystem paths containing apostrophes.
+Coverage includes fallback counting, continued execution after failures, literal content checks, curl errors, fresh-log boundaries, delayed logs, independent Docker/HTTP deadlines, preflight failure aggregation, WSL client selection, explicit Docker overrides, rejection of remote fallback contexts, Windows CRLF handling, raw metric timestamps, overlapped telemetry requests, permanent query errors, wrk2 timeout/error detection, every form of parity defect, stale and invalid parity deviations, Compose telemetry settings, exact filters, partial reports, skipped prerequisites, report JSON escaping, rejection of unapproved Bash executables, and literal filesystem paths containing apostrophes.
 
 The Python regression harness selects Bash only from fixed installation paths: `C:/Program Files/Git/usr/bin/bash.exe` on Windows, or `/bin/bash` then `/usr/bin/bash` on Unix (including WSL). It does not search PATH. `BASH_TEST_BINARY` may select an exact path from the current platform's list; arbitrary executables and command strings raise a configuration error before launch. If no selected installation exists, Bash-dependent tests are skipped. These installation locations and the local test environment must be trusted; this harness is not a sandbox for untrusted test code.
 
@@ -266,6 +292,7 @@ The Python regression harness selects Bash only from fixed installation paths: `
 - For Docker failures, verify the client/context printed by the preflight. In WSL, compare `docker version` with `docker.exe --context desktop-linux version`; a missing Linux socket with a working Windows CLI indicates the distro's Docker connection differs from Windows. Enable Docker Desktop's WSL Integration, use the automatic local fallback, or set `DOCKER_BIN` explicitly. Check any explicit `DOCKER_HOST`/`DOCKER_CONTEXT` overrides and container names in `services.txt`.
 - For log failures, inspect `docker logs --tail 50 <service>` and verify that `?log=true` emits the configured marker.
 - For ingestion failures, inspect Alloy exporter errors, service telemetry settings, backend tenant/URL configuration, and the generated trace ID in the failed Tempo URL. A healthy backend can still have an ingestion failure.
+- For a parity failure, the message names the service, the measured value, and the expected value. An `image build: outdated` result means that the container runs an older build than the local image; recreate it.
 - Archive both `.log` and `.json` artifacts in CI, including failed runs.
 
 ## Additional resources
