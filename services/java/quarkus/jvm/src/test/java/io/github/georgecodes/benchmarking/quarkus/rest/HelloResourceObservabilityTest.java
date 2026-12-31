@@ -2,12 +2,14 @@ package io.github.georgecodes.benchmarking.quarkus.rest;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.CoreMatchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -18,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - Quarkus OpenTelemetry SDK integration (not Java agent)
  * - Health endpoints (liveness, readiness)
  * - Netty binder metrics
+ * - Trace sampler (every request must be traced)
  */
 @QuarkusTest
 @DisplayName("Quarkus Observability Tests")
@@ -191,5 +194,15 @@ public class HelloResourceObservabilityTest {
         assertTrue(metrics.contains("/hello/platform"), "Platform endpoint not tracked");
         assertTrue(metrics.contains("/hello/virtual"), "Virtual endpoint not tracked");
         assertTrue(metrics.contains("/hello/reactive"), "Reactive endpoint not tracked");
+    }
+
+    @Test
+    @Order(10)
+    @DisplayName("Every root request is sampled")
+    public void testSamplerTracesEveryRequest() {
+        // The sampler is fixed at build time and Quarkus 4 defaults to a 10% ratio, which would make
+        // this service do less tracing work than the other benchmark targets.
+        assertEquals("parentbased_always_on",
+            ConfigProvider.getConfig().getValue("quarkus.otel.traces.sampler", String.class));
     }
 }

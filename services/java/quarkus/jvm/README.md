@@ -239,7 +239,7 @@ Tracks request count per endpoint.
 
 #### Distributed Tracing
 - **Propagation**: W3C Trace Context
-- **Sampling**: All requests (for benchmarking)
+- **Sampling**: All requests, honouring the parent's decision (`quarkus.otel.traces.sampler: parentbased_always_on`, a build-time setting). See [Quarkus 4 upgrade: trace sampling](#quarkus-4-upgrade-trace-sampling)
 - **Span Attributes**: HTTP method, URI, status code, headers
 - **Automatic Instrumentation**: Via OpenTelemetry Java Agent
 
@@ -304,6 +304,15 @@ Tracks request count per endpoint.
 
 > The benchmark results above were measured before the Quarkus 4 upgrade. See
 > [Quarkus 4 upgrade: Netty buffer allocator change](#quarkus-4-upgrade-netty-buffer-allocator-change).
+
+### Quarkus 4 upgrade: trace sampling
+
+Quarkus 4 [changed its default sampler](https://github.com/quarkusio/quarkus/wiki/Migration-Guide-4.0#sampling)
+from `parentbased_always_on` to `parentbased_traceidratio` with a ratio of `0.1`. Images built with
+Quarkus 4 before the sampler was set explicitly traced only about 10% of requests, on both the JVM and
+native variants. The other services trace every request, so those images did less telemetry work and
+their results must not be compared or published. The benchmark results above predate Quarkus 4 and are
+not affected.
 
 ### Quarkus 4 upgrade: Netty buffer allocator change
 
