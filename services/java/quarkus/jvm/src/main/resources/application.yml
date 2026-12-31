@@ -66,6 +66,8 @@ quarkus:
       enabled: true
     traces:
       enabled: true
+      # Build time. Quarkus 4 defaults to parentbased_traceidratio at 10%; every benchmark target traces 100%.
+      sampler: parentbased_always_on
     logs:
       enabled: true
     security-events:

@@ -626,6 +626,7 @@ services:
       QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy:4317"
       QUARKUS_OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
       QUARKUS_OTEL_METRIC_EXPORT_INTERVAL: *default_metric_otel_interval
+      QUARKUS_OTEL_TRACES_SAMPLER_ARG: "1.0"                                  # only used by 'traceidratio' samplers; Quarkus 4 defaults to 0.1
     <<: *common_properties
     ########  Otel Java Agent approach (alternative)  ########
 #      OTEL_SDK_DISABLED: true
@@ -646,7 +647,6 @@ services:
 #      OTEL_METRICS_EXPORTER: "otlp"
 #      OTEL_LOGS_EXPORTER: "otlp"
 #      OTEL_METRIC_EXPORT_INTERVAL: *default_metric_otel_interval
-#      OTEL_TRACES_SAMPLER: "parentbased_always_on" #"always_on"
 
 #      OTEL_PROFILING_ENABLED: true
 #      OTEL_PYROSCOPE_ADD_PROFILE_URL: true
@@ -701,6 +701,7 @@ services:
       QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy:4317"
       QUARKUS_OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
       QUARKUS_OTEL_METRIC_EXPORT_INTERVAL: *default_metric_otel_interval
+      QUARKUS_OTEL_TRACES_SAMPLER_ARG: "1.0"                                  # only used by 'traceidratio' samplers; Quarkus 4 defaults to 0.1
     entrypoint:
       - "./quarkus-native"
     command: *default_native_java_options
