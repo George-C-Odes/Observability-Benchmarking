@@ -1,7 +1,7 @@
 # Go CI tools
 
 This separate module locks `govulncheck` and its build dependencies without adding
-scanner dependencies to either benchmark service. Renovate keeps its `go.mod`
+scanner dependencies to the benchmark service. Renovate keeps its `go.mod`
 and `go.sum` current and Dependabot keeps security updates. Renovate runs
 `go mod tidy` after each update: the module has no Go source, so `go get` alone
 leaves out the module checksums the build needs.

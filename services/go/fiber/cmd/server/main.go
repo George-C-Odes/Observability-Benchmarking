@@ -1,4 +1,4 @@
-// Package main is the entry point for the enhanced Go REST service.
+// Package main is the entry point for the Go Fiber REST service.
 package main
 
 import (

@@ -16,6 +16,7 @@ import (
 
 	"hello/internal/config"
 
+	"github.com/gofiber/fiber/v3"
 	otelapi "go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"google.golang.org/grpc"
@@ -95,6 +96,12 @@ func shutdown(t *testing.T, tel *Telemetry) {
 	}
 }
 
+// encodedAttribute returns the protobuf encoding of a short string attribute (KeyValue message).
+func encodedAttribute(key, value string) string {
+	field := func(tag byte, data string) string { return string([]byte{tag, byte(len(data))}) + data }
+	return field(0x0a, key) + field(0x12, field(0x0a, value))
+}
+
 func TestShutdownExportsAllSignals(t *testing.T) {
 	t.Setenv("OTEL_SERVICE_NAME", "go-export-test")
 	for _, optional := range []bool{true, false} {
@@ -127,6 +134,8 @@ func TestShutdownExportsAllSignals(t *testing.T) {
 		}{
 			{"trace.v1.Trace", "exported-span", true},
 			{"trace.v1.Trace", "go-export-test", true},
+			{"trace.v1.Trace", encodedAttribute("webengine.name", "Fiber"), true},
+			{"trace.v1.Trace", encodedAttribute("webengine.version", fiber.Version), true},
 			{"logs.v1.Logs", "exported-log", true},
 			{"metrics.v1.Metrics", "exported.counter", true},
 			{"metrics.v1.Metrics", "go.goroutine.count", optional},

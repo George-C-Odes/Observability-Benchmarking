@@ -18,7 +18,7 @@
 // Environment variables (optional, auto-detected in GitHub Actions):
 //   GITHUB_SHA, GITHUB_RUN_ID, GITHUB_REPOSITORY,
 //   GOLANGCI_LINT_VERSION, GO_VERSION,
-//   REPORT_TITLE  – heading for the report (default: "Go Enhanced Service")
+//   REPORT_TITLE  – heading for the report (default: "Go Fiber Service")
 
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,7 +153,7 @@ export function buildGoQualityReport({ cwd, lintRaw, env = {}, timestamp = new D
   const summary = summarizeIssues(input);
   const passClass = summary.overallPass ? 'status-pass' : 'status-fail';
   const icon = statusIcon(summary.overallPass);
-  const reportTitle = env.REPORT_TITLE || 'Go Enhanced Service';
+  const reportTitle = env.REPORT_TITLE || 'Go Fiber Service';
   const other = summary.otherCount > 0 ? `, ${summary.otherCount} other` : '';
 
   const body = [

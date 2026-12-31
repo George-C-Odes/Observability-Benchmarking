@@ -109,7 +109,7 @@ test('Sonar excludes only verified binary images and all other tracked files are
   for (const file of [
     'docs/favicon.svg', 'utils/nextjs-dash/public/favicon.svg', 'scripts/versions/renovate-framework-sync.mjs',
     'services/python/django/gunicorn/common/src/obbench_django_common/views.py',
-    'services/go/enhanced/cmd/server/main.go', 'utils/nextjs-dash/app/page.tsx', '.sonarcloud.properties',
+    'services/go/fiber/cmd/server/main.go', 'utils/nextjs-dash/app/page.tsx', '.sonarcloud.properties',
   ]) assert.equal(excluded(file), false, `Text source must remain in scope: ${file}`);
 });
 
@@ -140,8 +140,8 @@ test('Sonar classifies tracked non-Java tests and helpers without excluding prod
     'scripts/versions/renovate-framework-sync.mjs', 'scripts/versions/sync-framework-versions.mjs', 'scripts/scanners/run-qodana-python.py',
     'integration-tests/results.py', 'services/python/django/gunicorn/sync_build_locks.py',
     'services/python/django/gunicorn/common/src/obbench_django_common/views.py',
-    'services/python/django/gunicorn/WSGI/src/manage.py', 'services/go/enhanced/cmd/server/main.go',
-    'services/go/enhanced/internal/handlers/hello.go', '.github/dockerfile-resolver/main.go', '.github/requirements/bump_pins.py',
+    'services/python/django/gunicorn/WSGI/src/manage.py', 'services/go/fiber/cmd/server/main.go',
+    'services/go/fiber/internal/handlers/hello.go', '.github/dockerfile-resolver/main.go', '.github/requirements/bump_pins.py',
     'utils/nextjs-dash/app/page.tsx',
     'utils/nextjs-dash/scripts/coverage-gate.mjs', 'utils/nextjs-dash/scripts/sse-smoke.mjs',
     'utils/orchestrator/scripts/direct-sse-smoke.mjs',

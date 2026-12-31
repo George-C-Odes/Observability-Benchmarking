@@ -513,7 +513,7 @@ Ruff is also available as an IDE plugin for real-time feedback.
 ## golangci-lint Configuration (Go Services)
 
 ### Overview
-The Go service in `services/go/enhanced` uses [golangci-lint](https://golangci-lint.run/) as an aggregated Go linter running multiple analyzers in parallel, configured in `services/go/enhanced/.golangci.yml`.
+The Go service in `services/go/fiber` uses [golangci-lint](https://golangci-lint.run/) as an aggregated Go linter running multiple analyzers in parallel, configured in `services/go/fiber/.golangci.yml`.
 
 ### Enabled Linters
 - **govet** — reports suspicious constructs (e.g., Printf calls with mismatched format strings)
@@ -569,7 +569,7 @@ The report includes:
 ### Running golangci-lint Locally
 
 ```bash
-cd services/go/enhanced
+cd services/go/fiber
 golangci-lint run
 go vet ./...
 go test ./... -race
@@ -581,7 +581,7 @@ go build ./cmd/server
 Or use the provided Makefile targets:
 
 ```bash
-cd services/go/enhanced
+cd services/go/fiber
 make lint
 make test
 make coverage
@@ -902,7 +902,7 @@ A separate Django coverage workflow (`.github/workflows/django_python_coverage.y
 
 The Next.js dashboard has its own quality workflow (`.github/workflows/nextjs_dash_quality.yml`) that enforces Oxfmt checking, zero-warning Oxlint, TypeScript 7 native strict-mode checking, Vitest 5 Node and DOM suites, report-generator tests, and a production build smoke test on every matching push and pull request.
 
-The Go quality workflow (`.github/workflows/go_quality.yml`) covers the Go service in `services/go/enhanced`: dependency download, `go mod tidy` verification, `go vet`, `golangci-lint run`, a build smoke test, and a required `govulncheck` scan. Race-enabled unit tests run in the Go Coverage workflow. The job also generates a Pages-hosted HTML quality report artifact (`quality-report-go`), including when the vulnerability scan fails. This HTML report contains golangci-lint findings; vulnerability findings remain in the Govulncheck step logs and CI annotations.
+The Go quality workflow (`.github/workflows/go_quality.yml`) covers the Go service in `services/go/fiber`: dependency download, `go mod tidy` verification, `go vet`, `golangci-lint run`, a build smoke test, and a required `govulncheck` scan. Race-enabled unit tests run in the Go Coverage workflow. The job also generates a Pages-hosted HTML quality report artifact (`quality-report-go`), including when the vulnerability scan fails. This HTML report contains golangci-lint findings; vulnerability findings remain in the Govulncheck step logs and CI annotations.
 
 GitHub CodeQL (`.github/workflows/codeql.yml`) provides automated security vulnerability detection across all four languages (Java/Kotlin, Python, Go, JavaScript/TypeScript) on every push, PR, and weekly schedule. SARIF results are uploaded to GitHub's Security tab, and a combined HTML report is published to GitHub Pages.
 

@@ -13,12 +13,12 @@ Highlights:
 ## Endpoints
 
 ### `GET /hello/virtual`
-Returns `hello virtual`.
+Returns the JSON string `"Hello from GO REST value-1"`, read from the cache.
 
 Optional query parameters:
 - `log` (bool, default: `false`)  
-  When enabled, logs a small message containing goroutine info:
-  `goroutine thread : <id> ...`
+  When enabled, logs the message `goroutine thread :` with the number of running goroutines
+  (`goroutines`) and the process ID (`pid`). Go does not expose goroutine IDs.
 - `sleep` (int seconds, default: `0`)  
   Sleeps for the requested number of seconds before completing the request.
 
@@ -35,7 +35,7 @@ Example:
 ## Quick start (local)
 
 ### Prerequisites
-- Go **{{GO_VERSION}}** (repository toolchain)
+- Go **1.27.5** (repository toolchain)
 - Docker (optional)
 
 ### Run
@@ -94,19 +94,39 @@ export PYROSCOPE_PROFILE_TYPES="cpu,alloc,inuse,goroutines"
 
 ## Configuration
 
-| Env var                       |  Default | Description                                                 |
-|-------------------------------|---------:|-------------------------------------------------------------|
-| `PORT`                        |   `8080` | HTTP port                                                   |
-| `CACHE_SIZE`                  |  `50000` | Size of pre-built cache                                     |
-| `CACHE_IMPL`                  | `theine` | `slice`, `map`, `ristretto`, `theine`, or `otter`           |
-| `LOG_LEVEL`                   |   `info` | `debug`, `info`, `warn`, `error`                            |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` |       `` | OTLP endpoint URL/host                                      |
-| `OTEL_EXPORTER_OTLP_INSECURE` |   `true` | Use insecure OTLP (common for local stacks)                 |
-| `OTEL_TRACES_SAMPLER_ARG`     |    `1.0` | Trace sampling ratio (0..1), used with `*traceidratio*`     |
-| `OTEL_METRIC_EXPORT_INTERVAL` |  `15000` | Metric export interval in integer milliseconds (15 seconds) |
-| `OTEL_LOGS_ENABLED`           |  `false` | Export logs via OTLP (experimental)                         |
-| `PYROSCOPE_SERVER_ADDRESS`    |       `` | Enables Pyroscope push mode                                 |
-| `PYROSCOPE_APPLICATION_NAME`  |       `` | Pyroscope app name                                          |
+| Env var                       |                 Default | Description                                                 |
+|-------------------------------|------------------------:|-------------------------------------------------------------|
+| `PORT`                        |                  `8080` | HTTP port                                                   |
+| `CACHE_SIZE`                  |                 `50000` | Size of pre-built cache                                     |
+| `CACHE_IMPL`                  |                `theine` | `slice`, `map`, `ristretto`, `theine`, or `otter`           |
+| `LOG_LEVEL`                   |                  `info` | `debug`, `info`, `warn`, `error`                            |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` |                      `` | OTLP endpoint URL/host                                      |
+| `OTEL_EXPORTER_OTLP_INSECURE` |                  `true` | Use insecure OTLP (common for local stacks)                 |
+| `OTEL_TRACES_SAMPLER_ARG`     |                   `1.0` | Trace sampling ratio (0..1), used with `*traceidratio*`     |
+| `OTEL_TRACES_SAMPLER`         | `parentbased_always_on` | Trace sampler                                               |
+| `OTEL_METRIC_EXPORT_INTERVAL` |                 `15000` | Metric export interval in integer milliseconds (15 seconds) |
+| `OTEL_LOGS_ENABLED`           |                 `false` | Export logs via OTLP (experimental)                         |
+| `PYROSCOPE_SERVER_ADDRESS`    |                      `` | Enables Pyroscope push mode                                 |
+| `PYROSCOPE_APPLICATION_NAME`  |                      `` | Pyroscope app name                                          |
+
+### HTTP instrumentation
+
+| Env var                         | Default                   | Compose        | Description                                                                          |
+|---------------------------------|---------------------------|----------------|--------------------------------------------------------------------------------------|
+| `OTEL_HTTP_ENABLED`             | `true`                    | `true`         | Install the HTTP instrumentation. `false` disables both HTTP traces and HTTP metrics |
+| `OTEL_HTTP_TRACES_ENABLED`      | `true`                    | `true`         | Create a server span per request                                                     |
+| `OTEL_HTTP_TRACES_MODE`         | `otelfiber`               | `otelfiber`    | `otelfiber` (standard middleware) or `minimal` (a reduced custom span)               |
+| `OTEL_HTTP_SPAN_NAME_MODE`      | `constant`                | `method_route` | `constant`, `method`, `route`, `path`, `method_route`, or `method_path`              |
+| `OTEL_HTTP_PROPAGATION_ENABLED` | `true`                    | `true`         | Read the W3C trace context of incoming requests                                      |
+| `OTEL_HTTP_METRICS_ENABLED`     | `false`                   | `true`         | Record the `http.server.*` metrics                                                   |
+| `OTEL_HTTP_COLLECT_CLIENT_IP`   | `false`                   | `false`        | Add the client address to spans                                                      |
+| `OTEL_HTTP_IGNORE_PATHS`        | `/healthz,/readyz,/livez` | same           | Comma-separated paths without spans or metrics; a trailing `*` matches a prefix      |
+| `APP_HANDLER_SPANS_ENABLED`     | `false`                   | `false`        | Add a nested span inside the handler                                                 |
+
+`OTEL_HTTP_TRACES_MODE=minimal` does less tracing work than the other benchmark services, so
+its results are **not comparable** with theirs. The same applies when traces or metrics are disabled.
+
+### Metric export interval
 
 Use `OTEL_METRIC_EXPORT_INTERVAL=15000`, not `15s`. Although the application's
 duration parser accepts both, the Go SDK reads this environment variable before
@@ -130,8 +150,8 @@ go test ./... -race
 
 ### Docker
 ```bash
-docker build -t {{GO_IMAGE}} .
-docker run --rm -p 8080:8080 {{GO_IMAGE}}
+docker build -t go:1.27.5 .
+docker run --rm -p 8080:8080 go:1.27.5
 ```
 
 ---
@@ -144,14 +164,14 @@ workflows, and the local commands below mirror those CI checks closely.
 ### Direct commands
 
 ```bash
-cd services/go/enhanced
+cd services/go/fiber
 go mod download
 go vet ./...
 golangci-lint run
 go test ./... -race -count=1
 go build -o bin/server ./cmd/server
 
-# Optional parity with the non-blocking CI vuln scan
+# Same vulnerability scan as CI, where findings fail the job
 go install golang.org/x/vuln/cmd/govulncheck@latest
 govulncheck ./...
 
@@ -164,7 +184,7 @@ go tool cover -html=coverage.out -o coverage.html
 ### Makefile shortcuts
 
 ```bash
-cd services/go/enhanced
+cd services/go/fiber
 make lint
 make test
 make coverage
@@ -173,16 +193,16 @@ make coverage
 ## CI, reporting, and coverage
 
 - **Lint / quality workflow**: `.github/workflows/go_quality.yml`
-  - verifies `go.mod` / `go.sum` tidiness, then runs `go vet`, `golangci-lint run`, `go test -race`, `go build`, and `govulncheck`
+  - verifies `go.mod` / `go.sum` tidiness, then runs `go vet`, `golangci-lint run`, `go build`, and `govulncheck`
   - uploads a hosted HTML quality report artifact: `quality-report-go`
 - **Coverage workflow**: `.github/workflows/go_coverage.yml`
   - runs `go test -race -coverprofile=coverage.out -covermode=atomic`
   - uploads `coverage.out` and `coverage.html`
   - rewrites coverage paths into `coverage-codecov.out` before uploading to Codecov
-  - enforces the enhanced-module statement threshold of **90%**
+  - enforces the module statement threshold of **90%**
   - fails the gate when coverage jobs fail or profiles are missing or unreadable
-- **Codecov flag**: `go-enhanced`
-  - mapped in the repository root `codecov.yml` to `services/go/enhanced/`
+- **Codecov flag**: `go-fiber`
+  - mapped in the repository root `codecov.yml` to `services/go/fiber/`
 
 Hosted report URL on GitHub Pages:
 
@@ -209,7 +229,7 @@ The current unit tests cover:
 
 ### Coverage scope
 
-No enhanced-module source files are excluded. In particular, `cmd/server/main.go`
+No source files of this module are excluded. In particular, `cmd/server/main.go`
 also contains the unit-tested HTTP instrumentation setup; excluding the whole
 file would hide that logic along with the tested startup and bind-failure cleanup
 path. OS signal delivery remains a candidate for subprocess/integration tests. The

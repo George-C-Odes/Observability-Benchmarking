@@ -78,7 +78,7 @@ observe: that an untrusted registry receives no request, the Docker Hub login, a
 go -C .github/dockerfile-resolver build -mod=readonly -trimpath -o /tmp/dockerfile-resolver .
 node -e 'const fs = require("fs"); const path = process.argv[1];
   process.stdout.write(JSON.stringify([{ path, source: fs.readFileSync(path, "utf8") }]))' \
-  services/go/enhanced/Dockerfile | /tmp/dockerfile-resolver
+  services/go/fiber/Dockerfile | /tmp/dockerfile-resolver
 printf '%s' '[{"path": "fixture", "source": "FROM alpine:3.25\nUSER 1\n"}]' | /tmp/dockerfile-resolver -offline
 ```
 

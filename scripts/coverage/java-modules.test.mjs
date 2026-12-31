@@ -8,7 +8,7 @@ const java = (path) => ({ format: 'java', path });
 test('selects only JVM modules from the coverage inventory', () => {
   assert.deepEqual(jvmModules(inventory([
     ['spring-tomcat', java('services/java/spring/jvm/tomcat')],
-    ['go-enhanced', { format: 'go', path: 'services/go/enhanced' }],
+    ['go-fiber', { format: 'go', path: 'services/go/fiber' }],
     ['orchestrator', java('utils/orchestrator')],
   ])), [
     { name: 'spring-tomcat', module_dir: 'services/java/spring/jvm/tomcat' },
@@ -21,14 +21,14 @@ test('selects only JVM modules from the coverage inventory', () => {
 test('rejects an empty selection and names or paths unsafe for the matrix or shell loops', () => {
   const invalid = [
     [],
-    [['go-only', { format: 'go', path: 'services/go/enhanced' }]],
+    [['go-only', { format: 'go', path: 'services/go/fiber' }]],
     [['Upper', java('services/java/a')]],
     [['spaced name', java('services/java/a')]],
     [['ok', java('services/java/../../etc')]],
     [['ok', java('services/java/./a')]],
     [['ok', java('services/java//a')]],
     [['ok', java('services/java/a/')]],
-    [['ok', java('services/go/enhanced')]],
+    [['ok', java('services/go/fiber')]],
     [['ok', java('utils/orchestrator/../x')]],
     [['ok', java('services/java/a;rm')]],
     [['ok', java('services/java/a\nservices/java/b')]],

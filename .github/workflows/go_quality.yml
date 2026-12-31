@@ -1,6 +1,6 @@
 name: Go Quality
 
-# Scope: the Go service module, services/go/enhanced.
+# Scope: the Go service module, services/go/fiber.
 #   golangci-lint, vet, build, govulncheck and a hosted HTML report.
 #   Go Coverage owns the race-enabled tests.
 
@@ -61,9 +61,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - module_dir: services/go/enhanced
-            check_name: Enhanced — lint, vet & test
-            report_title: Go Enhanced Service
+          - module_dir: services/go/fiber
+            check_name: Fiber — lint, vet & build
+            report_title: Go Fiber Service
             artifact_name: quality-report-go
     defaults:
       run:

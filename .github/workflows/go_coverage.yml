@@ -21,8 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: go-enhanced
-            module_dir: services/go/enhanced
+          - name: go-fiber
+            module_dir: services/go/fiber
     defaults:
       run:
         working-directory: ${{ matrix.module_dir }}
@@ -92,7 +92,7 @@ jobs:
       # ── Fix coverage paths for Codecov ──────────────────────────
       # Go coverage profiles use the module name as the path prefix
       # (e.g. "hello/cmd/server/main.go"), but Codecov needs paths
-      # relative to the repository root (e.g. "services/go/enhanced/
+      # relative to the repository root (e.g. "services/go/fiber/
       # cmd/server/main.go").  This step rewrites the prefix so
       # Codecov can match coverage data to source files.
       - name: Fix coverage paths for Codecov
@@ -108,7 +108,7 @@ jobs:
       # Upload Go coverage using the standard coverage.out format.
       # Codecov natively supports Go coverage profiles.
       #
-      # Flag naming: go-{module} (e.g., go-enhanced).
+      # Flag naming: go-{module} (e.g., go-fiber).
       # See codecov.yml at the repo root for flag → path mappings
       # and component definitions.
       - name: Upload to Codecov

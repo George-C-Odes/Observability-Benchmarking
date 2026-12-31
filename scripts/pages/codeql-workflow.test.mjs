@@ -71,9 +71,9 @@ test('Go setup precedes CodeQL initialization so manual builds use its tracing w
   const setup = step('Set up Go');
   assert.match(setup, /^ {8}if: matrix\.language == 'go'$/m);
   assert.match(setup, /uses: \.\/\.github\/actions\/setup-go/);
-  assert.match(setup, /go-version-file: services\/go\/enhanced\/go.mod/);
+  assert.match(setup, /go-version-file: services\/go\/fiber\/go.mod/);
   assert.match(setup, /cache-dependency-path: services\/go\/\*\*\/go.sum/);
-  const [setupGo, init, build, analyze] = ['Set up Go', 'Initialize CodeQL', 'Build Go modules', 'Perform CodeQL Analysis']
+  const [setupGo, init, build, analyze] = ['Set up Go', 'Initialize CodeQL', 'Build Go module', 'Perform CodeQL Analysis']
     .map((name) => `      - name: ${name}\n`);
   // setup-go must not replace the tracing wrapper after init, and manual Go builds
   // must run inside the initialized tracing session.

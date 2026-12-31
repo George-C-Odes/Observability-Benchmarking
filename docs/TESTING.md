@@ -312,15 +312,15 @@ OpenTelemetry: Latest stable
 #### Test Structure
 
 ```
-services/go/enhanced/internal/handlers/hello_test.go
-services/go/enhanced/internal/cache/cache_test.go
-services/go/enhanced/cmd/server/main_test.go
+services/go/fiber/internal/handlers/hello_test.go
+services/go/fiber/internal/cache/cache_test.go
+services/go/fiber/cmd/server/main_test.go
 ```
 
 #### Running Go Tests
 
 ```bash
-cd services/go/enhanced
+cd services/go/fiber
 
 # Download dependencies (first time only)
 go mod download
@@ -377,13 +377,13 @@ ok      hello/internal/handlers  1.0s
 **Makefile shortcuts**:
 
 ```bash
-cd services/go/enhanced
+cd services/go/fiber
 make lint
 make test
 make coverage
 ```
 
-**Note**: The Go module name is `hello` (see `services/go/enhanced/go.mod`), so `go test` output uses `hello/...` package paths.
+**Note**: The Go module name is `hello` (see `services/go/fiber/go.mod`), so `go test` output uses `hello/...` package paths.
 
 ### Python Service (Django)
 
@@ -1575,14 +1575,14 @@ The repository-level `codecov.yml` (at the repo root) defines:
 - **Flags** — one per module, named `java-{matrix.name}` (e.g.
   `java-spring-tomcat`, `java-orchestrator`) for Java,
   `nextjs-dash-{env}` (e.g. `nextjs-dash-node`, `nextjs-dash-dom`) for the
-  Next.js dashboard, and `go-{module}` (e.g. `go-enhanced`)
+  Next.js dashboard, and `go-{module}` (e.g. `go-fiber`)
   for Go, plus `python-{module}` (`python-django-platform`,
   `python-django-reactive`) for Django. Each flag maps to the module's source path so Codecov
   can attribute coverage lines correctly.
 - **Components** — language-level groups that aggregate flags:
   - `java_services` — all 12 Java/Maven modules
   - `nextjs_dashboard` — Next.js dashboard (node + DOM coverage)
-  - `go_services` — the Go module (`go-enhanced` flag)
+  - `go_services` — the Go module (`go-fiber` flag)
   - `python_services` — Python modules (`python-django-platform` and
     `python-django-reactive`)
 - **Ignored paths** — native-image modules, docs, config, scripts, and other
@@ -1621,7 +1621,7 @@ Each matrix leg in the **Go Coverage** workflow first rewrites `coverage.out`
 to `coverage-codecov.out` before uploading to Codecov. Go coverage profiles use
 the module name as their path prefix (for example `hello/cmd/server/main.go`),
 but Codecov needs repository-relative paths such as
-`services/go/enhanced/cmd/server/main.go`. The rewrite step keeps the
+`services/go/fiber/cmd/server/main.go`. The rewrite step keeps the
 artifact upload in native Go format while making the Codecov upload line up with
 the monorepo source tree:
 
@@ -1671,14 +1671,14 @@ Codecov outage does not fail the overall Django coverage job.
 
 ### Go — native `go test` coverage
 
-The Go module (`services/go/enhanced`) uses Go's
+The Go module (`services/go/fiber`) uses Go's
 built-in coverage tooling. No external library is required — `go test
 -coverprofile` and `go tool cover` handle everything.
 
 #### Running locally
 
 ```bash
-cd services/go/enhanced
+cd services/go/fiber
 go test ./... -race -coverprofile=coverage.out -covermode=atomic
 
 # Text summary → stdout
@@ -1695,21 +1695,21 @@ The **Go Coverage** GitHub Actions workflow
 that touches `services/go/**`. It:
 
 - Runs tests with coverage for each module in a matrix (currently one job:
-  `go-enhanced`).
+  `go-fiber`).
 - Parses the Go coverage profile and writes a coverage table to the
   **GitHub Step Summary** (statements covered/missed/total/%, per-file
   breakdown, and function-level detail).
 - Generates an HTML coverage report via `go tool cover -html`.
 - Uploads `coverage.out` and `coverage.html` as artifacts named
-  `coverage-go-enhanced` (retained for 30 days).
+  `coverage-go-fiber` (retained for 30 days).
 - Rewrites the profile to `coverage-codecov.out` for Codecov path mapping, then
-  uploads coverage with the flag `go-enhanced`.
+  uploads coverage with the flag `go-fiber`.
 
 #### Module-specific notes
 
-| Module        | Test files | Notes                                                          |
-|---------------|------------|----------------------------------------------------------------|
-| `go/enhanced` | 2          | Tests for cache and handler packages; uses noop OTel providers |
+| Module     | Test files | Notes                                                                      |
+|------------|------------|----------------------------------------------------------------------------|
+| `go/fiber` | 10         | Tests beside each package; OTLP export is tested against a local collector |
 
 Each Go matrix job enforces its own **90% statement** minimum from
 `scripts/coverage/coverage-thresholds.json`. Branch coverage is unsupported by the native tool
@@ -1826,14 +1826,14 @@ jobs:
       
       - name: Test Go Service
         run: |
-          cd services/go/enhanced
+          cd services/go/fiber
           go mod download
           go test ./... -v -cover -coverprofile=coverage.out
       
       - name: Upload Coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          files: ./services/go/enhanced/coverage.out
+          files: ./services/go/fiber/coverage.out
           flags: go-service
 
   integration-tests:
@@ -1874,7 +1874,7 @@ jobs:
           - { name: quarkus-jvm, context: services, dockerfile: services/java/quarkus/jvm/Dockerfile, version: "4.0.2.1" }
           - { name: spring-jvm-tomcat, context: services, dockerfile: services/java/spring/jvm/Dockerfile, profile: tomcat, version: "4.2.1" }
           - { name: spring-jvm-netty, context: services, dockerfile: services/java/spring/jvm/Dockerfile, profile: netty, version: "4.2.1" }
-          - { name: go, context: services/go/enhanced, dockerfile: services/go/enhanced/Dockerfile, version: "1.27.5" }
+          - { name: go, context: services/go/fiber, dockerfile: services/go/fiber/Dockerfile, version: "1.27.5" }
     
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1948,7 +1948,7 @@ test:go:
   stage: test
   image: golang:1.27.5
   script:
-    - cd services/go/enhanced
+    - cd services/go/fiber
     - go mod download
     - go test ./... -v -cover
   coverage: '/coverage: \d+.\d+% of statements/'
@@ -1992,7 +1992,7 @@ build:docker:
       elif [ "$SERVICE" = "spring-jvm-netty" ]; then
         docker build -t spring-jvm-netty:$CI_COMMIT_SHA -f services/java/spring/jvm/Dockerfile --build-arg PROFILE=netty services
       elif [ "$SERVICE" = "go" ]; then
-        docker build -t go:$CI_COMMIT_SHA -f services/go/enhanced/Dockerfile services/go/enhanced
+        docker build -t go:$CI_COMMIT_SHA -f services/go/fiber/Dockerfile services/go/fiber
       else
         echo "Unknown SERVICE=$SERVICE"; exit 1
       fi

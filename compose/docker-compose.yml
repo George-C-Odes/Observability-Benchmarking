@@ -1594,7 +1594,7 @@ services:
     profiles: ["${DOCKER_PROF_GO:-skip}"]
     image: go:1.27.5
     build:
-      context: ../services/go/enhanced
+      context: ../services/go/fiber
       dockerfile: Dockerfile
       args:
         BUILDKIT_BUILD_NAME: go:1.27.5
@@ -1612,7 +1612,7 @@ services:
       CACHE_IMPL: "theine"                            # "slice", "map", "ristretto", "theine", "otter"
 
       OTEL_SERVICE_NAME: "go"
-      OTEL_RESOURCE_ATTRIBUTES: "cache.impl=theine,env=dev,runtime=native,webengine.name=Go,webengine.version=${GO_VERSION}"
+      OTEL_RESOURCE_ATTRIBUTES: "cache.impl=theine,env=dev,runtime=native"  # webengine.* (Fiber) is set by the service
       OTEL_EXPORTER_OTLP_ENDPOINT: "alloy:4317"
       OTEL_EXPORTER_OTLP_INSECURE: true
       OTEL_LOGS_ENABLED: true

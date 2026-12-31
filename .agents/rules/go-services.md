@@ -6,7 +6,7 @@ globs: "services/go/**"
 # Go Benchmark Services
 
 - Start with the module's `README.md`, `go.mod`, and `Makefile`. Parity rules: `benchmark-services.instructions.md`.
-- Fiber v3. `simple/` keeps everything in `cmd/server`; `enhanced/` uses `internal/*` packages with tests beside them.
+- Fiber v3, in `services/go/fiber`: `cmd/server` is the entry point, and `internal/*` packages have their tests beside them.
 
 ## Validate
 

@@ -94,8 +94,8 @@ flags:
     carryforward: true
 
   # ── Go services (uploaded by go_coverage.yml) ──────────────────────
-  go-enhanced:
-    paths: [services/go/enhanced/]
+  go-fiber:
+    paths: [services/go/fiber/]
     carryforward: true
 
   # ── Python services (uploaded by django_python_coverage.yml) ────────

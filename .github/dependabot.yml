@@ -66,16 +66,16 @@ updates:
     commit-message:
       prefix: "deps(nextjs-dash)"
 
-  # Go / Enhanced service
+  # Go / Fiber service
   - package-ecosystem: gomod
-    directory: /services/go/enhanced
+    directory: /services/go/fiber
     open-pull-requests-limit: 0 # Security updates use a separate limit.
     cooldown:
       default-days: 7
     schedule:
       interval: weekly
     commit-message:
-      prefix: "deps(go-enhanced)"
+      prefix: "deps(go-fiber)"
 
   # Go CI tools (scanner and its transitive build dependencies)
   - package-ecosystem: gomod

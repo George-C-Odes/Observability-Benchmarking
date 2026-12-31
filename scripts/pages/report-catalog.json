@@ -10,7 +10,7 @@
     { "artifact": "qodana-report-django-python", "path": "django-python", "title": "Django Python" }
   ] },
   { "id": "go", "workflow": "go_quality.yml", "name": "Go Quality", "reports": [
-    { "artifact": "quality-report-go", "path": "go", "title": "Go enhanced" }
+    { "artifact": "quality-report-go", "path": "go", "title": "Go Fiber" }
   ] },
   { "id": "codeql", "workflow": "codeql.yml", "name": "CodeQL", "reports": [
     { "artifact": "quality-report-codeql", "path": "codeql", "title": "CodeQL" }
