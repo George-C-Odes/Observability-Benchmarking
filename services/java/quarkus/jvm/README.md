@@ -241,7 +241,7 @@ Tracks request count per endpoint.
 - **Propagation**: W3C Trace Context
 - **Sampling**: All requests, honouring the parent's decision (`quarkus.otel.traces.sampler: parentbased_always_on`, a build-time setting). See [Quarkus 4 upgrade: trace sampling](#quarkus-4-upgrade-trace-sampling)
 - **Span Attributes**: HTTP method, URI, status code, headers
-- **Automatic Instrumentation**: Via OpenTelemetry Java Agent
+- **Automatic Instrumentation**: Via the Quarkus OpenTelemetry extension (`quarkus-micrometer-opentelemetry`), not the Java agent
 
 #### Logging
 - **Format**: JSON structured logs
