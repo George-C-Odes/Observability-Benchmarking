@@ -7,7 +7,7 @@ The Bash runner checks deployment responses, health endpoints, runtime log marke
 ## Prerequisites
 
 - Bash 4.0 or newer (Linux, WSL, or Git Bash).
-- curl (7.84 or newer for the `parity` group), Python 3.9 or newer (standard library only), awk, and GNU coreutils, including `timeout` with `--kill-after` support.
+- curl (7.84 or newer for the `parity` group, which is otherwise skipped in a run of all groups), Python 3.9 or newer (standard library only), awk, and GNU coreutils, including `timeout` with `--kill-after` support.
 - Docker CLI/daemon access for the `logs` and `wrk2` groups and the container check of `parity`. HTTP-only groups can run without Docker access.
 - The service and observability containers required by the selected groups.
 
@@ -81,7 +81,7 @@ The service IDs, URL variable names, default ports, expected response substrings
 | `DOCKER_TIMEOUT`         | `10`                                       | Maximum seconds per Docker command; forced termination follows after two seconds               |
 | `DOCKER_STARTUP_TIMEOUT` | `30`                                       | Deadline for retrying Docker daemon connectivity with the lightweight `docker version` command |
 | `POLL_INTERVAL`          | `0.5`                                      | Seconds between polling attempts                                                               |
-| `PARITY_REQUESTS`        | `200`                                      | Requests per service in the parity measurement, from 50 to 2000                                |
+| `PARITY_REQUESTS`        | `200`                                      | Requests per service in the parity measurement, from 60 to 2000                                |
 | `PARITY_RATE`            | `20`                                       | Parity requests per second and service                                                         |
 | `OUTPUT_DIR`             | `integration-tests/output`                 | Output directory (default is relative to the script)                                           |
 | `PYTHON`                 | `python3`                                  | Python executable for JSON parsing and reports                                                 |

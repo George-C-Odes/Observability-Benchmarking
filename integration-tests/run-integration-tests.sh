@@ -23,7 +23,7 @@ checks. Shared stack/wrk2 groups obey --groups only.
 Timeouts (positive integer seconds): REQUEST_TIMEOUT=2, CONNECT_TIMEOUT=2,
 STARTUP_TIMEOUT=30, LOG_TIMEOUT=5, TELEMETRY_TIMEOUT=90, DOCKER_TIMEOUT=10.
 DOCKER_STARTUP_TIMEOUT=30 bounds the retrying daemon preflight.
-Parity load per service: PARITY_REQUESTS=200 (50 to 2000) at PARITY_RATE=20 per second.
+Parity load per service: PARITY_REQUESTS=200 (60 to 2000) at PARITY_RATE=20 per second.
 POLL_INTERVAL=0.5, OUTPUT_DIR=integration-tests/output, PYTHON=python3.
 Existing *_URL and WRK2_CONTAINER_NAME overrides remain supported.
 DOCKER_BIN selects the Docker executable (default: docker). In WSL, a missing
@@ -68,6 +68,7 @@ PARITY_DIRECT_CHECKS=(response container)
 PARITY_EXPORT_CHECKS=(spans unsampled attributes metrics counter logs)
 PARITY_JOBS=()
 PARITY_PIDS=()
+PARITY_SKIP_REASON=''
 
 # Remaining deadlines cap each HTTP/Docker attempt as well as the whole poll.
 poll_until() {
@@ -282,9 +283,9 @@ send_parity_load() {
     ((${#ids[@]} == PARITY_UNSAMPLED + 1)) || { printf 'could not create trace IDs\n'; return 1; }
     start=$(date +%s%N)
     for path in "${paths[@]}"; do
-        # curl drops the fragment, so the counter repeats an unchanged request.
+        # curl drops the fragment, so the counter repeats an unchanged request. #1 is its value.
         interruptible curl --silent --show-error --connect-timeout "$CONNECT_TIMEOUT" --max-time "$REQUEST_TIMEOUT" \
-            --rate "${PARITY_RATE}/s" --output "$directory/body-$index" --dump-header "$directory/headers-$index" \
+            --rate "${PARITY_RATE}/s" --output "$directory/body-$index-#1" --dump-header "$directory/headers-$index" \
             --write-out '%{http_code}\n' "$base$path#[1-$per_path]" >> "$directory/statuses" || return 1
         index=$((index + 1))
     done
@@ -362,7 +363,7 @@ probe_parity() {
 
 run_parity() {
     local job id base specs spec index deadline complete remaining check directory
-    local -a loaded=() paths specs_list
+    local -a loaded=() paths specs_list attempt
     ((${#PARITY_JOBS[@]} > 0)) || return 0
     # Some services initialise, and log that, on their first request. Failures show up in the load.
     for job in "${PARITY_JOBS[@]}"; do
@@ -407,8 +408,10 @@ run_parity() {
         for check in "${PARITY_EXPORT_CHECKS[@]}"; do
             # The deadline is shared, so that several failing services do not add up.
             remaining=$((deadline - SECONDS))
-            ((remaining >= REQUEST_TIMEOUT)) || remaining=$REQUEST_TIMEOUT
-            run_test "$id parity $check" parity "$id" poll_until "$remaining" probe_parity "$check" "$id" "$TEMP_DIR/parity/$id"
+            attempt=(probe_parity "$check" "$id" "$TEMP_DIR/parity/$id")
+            # After it, each check still gets one attempt, because the data may have arrived.
+            if ((remaining >= REQUEST_TIMEOUT)); then attempt=(poll_until "$remaining" "${attempt[@]}"); fi
+            run_test "$id parity $check" parity "$id" "${attempt[@]}"
         done
     done
 }
@@ -535,10 +538,10 @@ run_services() {
             fi
         done
         if group_selected parity; then
-            if [[ $ready == true ]]; then PARITY_JOBS+=("$id|$base|$specs")
+            if [[ $ready == true && -z $PARITY_SKIP_REASON ]]; then PARITY_JOBS+=("$id|$base|$specs")
             else
-                skip_test "$id parity load" parity "$id" 'Service readiness failed'
-                skip_parity "$id" 'Service readiness failed'
+                skip_test "$id parity load" parity "$id" "${PARITY_SKIP_REASON:-Service readiness failed}"
+                skip_parity "$id" "${PARITY_SKIP_REASON:-Service readiness failed}"
             fi
         fi
         if group_selected telemetry; then
@@ -641,9 +644,9 @@ main() {
     for key in REQUEST_TIMEOUT CONNECT_TIMEOUT STARTUP_TIMEOUT LOG_TIMEOUT TELEMETRY_TIMEOUT DOCKER_TIMEOUT DOCKER_STARTUP_TIMEOUT PARITY_REQUESTS PARITY_RATE; do
         if [[ ! ${!key} =~ ^[1-9][0-9]*$ ]]; then printf '%s must be a positive integer\n' "$key" >&2; return 2; fi
     done
-    # Fewer requests make one lost span look like a sampling difference; more exceed the query limits.
-    if ((PARITY_REQUESTS < 50 || PARITY_REQUESTS > 2000)); then
-        printf 'PARITY_REQUESTS must be between 50 and 2000\n' >&2; return 2
+    # Fewer requests make one lost span exceed the tolerance; more exceed the query limits.
+    if ((PARITY_REQUESTS < 60 || PARITY_REQUESTS > 2000)); then
+        printf 'PARITY_REQUESTS must be between 60 and 2000\n' >&2; return 2
     fi
     if group_selected wrk2 && ((DOCKER_TIMEOUT < 5)); then
         printf 'DOCKER_TIMEOUT must be at least 5 seconds for the 3-second wrk2 workload\n' >&2; return 2
@@ -659,7 +662,11 @@ main() {
     [[ -r $SCRIPT_DIR/results.py && -r $SCRIPT_DIR/parity.py && -r $SCRIPT_DIR/../compose/.env ]] || return 2
     if group_selected parity; then
         "$PYTHON" "$SCRIPT_DIR/parity.py" validate || return 2
-        curl --rate 1/s --version >/dev/null 2>&1 || { printf 'The parity group needs curl 7.84 or newer\n' >&2; return 2; }
+        if ! curl --rate 1/s --version >/dev/null 2>&1; then
+            PARITY_SKIP_REASON='The parity group needs curl 7.84 or newer'
+            # Skip it in a run of all groups, but do not let a run that asks for it look successful.
+            if [[ $GROUP_FILTER != "$ALL_GROUPS" ]]; then printf '%s\n' "$PARITY_SKIP_REASON" >&2; return 2; fi
+        fi
     fi
     OUTPUT_DIR=${OUTPUT_DIR:-$SCRIPT_DIR/output}
     mkdir -p "$OUTPUT_DIR"

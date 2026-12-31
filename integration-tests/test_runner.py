@@ -4,6 +4,7 @@ import base64
 import importlib.util
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -513,9 +514,11 @@ class ParityPayloadTests(unittest.TestCase):
         self.assert_fails("logs", loki(REQUESTS), r"log records per request: 1\.00")
         self.assert_fails("logs", {"status": "error"}, "Loki query failed")
 
-    def respond(self, body='"Hello"', content_type="application/json", extra=""):
+    def respond(self, body='"Hello"', content_type="application/json", extra="", untraced=1):
+        load = (self.directory / "load").read_text(encoding="utf-8")
+        self.write("load", re.sub("untraced=.*", f"untraced={untraced}", load))
         self.write("headers-0", f"HTTP/1.1 200 OK\nDate: now\nContent-Type: {content_type}\n{extra}\n")
-        self.write("body-0", body)
+        self.write("body-0-1", body)
 
     def test_response_must_be_a_plain_json_string(self):
         self.respond(content_type="application/json; charset=utf-8", extra="Server: gunicorn\n")
@@ -530,10 +533,20 @@ class ParityPayloadTests(unittest.TestCase):
                 self.respond(**change)
                 self.assert_fails("response", None, message)
 
-    def test_every_endpoint_response_is_checked(self):
-        self.respond()
-        self.write("headers-1", "HTTP/1.1 200 OK\nContent-Type: application/json\n")
-        self.write("body-1", "Hello")
+    def test_every_response_is_checked(self):
+        # Two requests to the first endpoint and one to the second.
+        for wrong in ("body-0-1", "body-0-2", "body-1-1"):
+            with self.subTest(wrong=wrong):
+                self.respond(untraced=3)
+                self.write("headers-1", "HTTP/1.1 200 OK\nContent-Type: application/json\n")
+                for name in ("body-0-1", "body-0-2", "body-1-1"):
+                    self.write(name, '"Hello"')
+                self.evaluate("response")
+                self.write(wrong, "Hello")
+                self.assert_fails("response", None, "valid JSON string: False")
+
+    def test_missing_body_fails(self):
+        self.respond(untraced=2)
         self.assert_fails("response", None, "valid JSON string: False")
 
     def test_missing_response_files_fail(self):
@@ -575,10 +588,16 @@ class ParityPayloadTests(unittest.TestCase):
                 self.compare_container(payload)
 
     def test_unset_variables_use_the_compose_defaults(self):
-        keys = ("CORES_LIMIT", "MEM_LIMIT", "CORES_PRIMARY", "ULIMIT", "METRIC_MM_JVM")
-        defaults = zip(keys, ("3", "1G", "", "9", "true"), strict=True)
-        text = "\n".join(f"  a: &a ${{{key}:-{value}}}" for key, value in defaults)
-        environment = {key: value for key, value in os.environ.items() if key not in keys}
+        # Not zip(strict=True): the tests support Python 3.9.
+        defaults = {
+            "CORES_LIMIT": "3",
+            "MEM_LIMIT": "1G",
+            "CORES_PRIMARY": "",
+            "ULIMIT": "9",
+            "METRIC_MM_JVM": "true",
+        }
+        text = "\n".join(f"  a: &a ${{{key}:-{value}}}" for key, value in defaults.items())
+        environment = {key: value for key, value in os.environ.items() if key not in defaults}
         services = {"go": {"image": "go:1"}}
         with (
             mock.patch.dict(os.environ, environment, clear=True),
@@ -788,7 +807,7 @@ class BashSelectionTests(unittest.TestCase):
 
 def parity_mock(**changes):
     """Shell functions that answer the parity requests for Go like the real stack does."""
-    requests = 50
+    requests = 60
     sent = requests + 1 + 5
     document = PARITY.load_contract()
     accepted = {
@@ -867,8 +886,10 @@ parity_curl() {
             printf '%s\n' "$*" >> "$TEMP_DIR/parity-requests"
             if [[ $url == *'#[1-'* ]]; then count=${url##*-}; count=${count%]}; fi
             [[ -z $header ]] || printf '%s' "$PARITY_HEADERS" > "$header"
-            [[ $output == /dev/null ]] || printf '"Hello"' > "$output"
-            while ((count-- > 0)); do printf '%s\n' "${PARITY_STATUS:-200}"; done
+            while ((count > 0)); do
+                [[ $output == /dev/null ]] || printf '"Hello"' > "${output//#1/$count}"
+                count=$((count - 1)); printf '%s\n' "${PARITY_STATUS:-200}"
+            done
             return
             ;;
         */api/search) printf '%s' "$PARITY_SEARCH" > "$output" ;;
@@ -1313,11 +1334,33 @@ main --services go --groups deployment
 
     def test_parity_group_reports_lost_spans(self):
         tests = self.run_parity_group(
-            expected=1, SEARCH=ParityPayloadTests.search(count=5, start=9 * 10**9)
+            expected=1, SEARCH=ParityPayloadTests.search(count=6, start=9 * 10**9)
         )
         failed = [name for name, test in tests.items() if test["status"] == "failed"]
         self.assertEqual(failed, ["spans"])
         self.assertIn("0.10, expected 1.00", tests["spans"]["message"])
+
+    def test_parity_checks_get_one_attempt_after_the_shared_deadline(self):
+        # The one-second deadline leaves less time than one request may take.
+        tests = self.run_parity_group(
+            "REQUEST_TIMEOUT=2 POLL_INTERVAL=0.01", expected=1, SEARCH={"traces": []}
+        )
+        self.assertEqual([tests[name]["attempts"] for name in ("spans", "unsampled")], [1, 1])
+
+    def test_old_curl_skips_parity_only_in_a_run_of_all_groups(self):
+        old = parity_mock() + """
+curl() { if [[ $1 == --rate ]]; then return 2; fi; parity_curl "$@"; }
+docker_capture() { parity_docker "$@"; }
+"""
+        self.shell(old + "main --services go --groups health,parity", expected=2)
+        # Shorten the run to the relevant group; it still counts as a run of all groups.
+        result = self.shell(
+            old + "ALL_GROUPS=health,parity\nmain --services go", real_records=True
+        )
+        parity = [test for test in result.reports[0]["tests"] if test["group"] == "parity"]
+        self.assertEqual(len(parity), 9)
+        self.assertEqual({test["status"] for test in parity}, {"skipped"})
+        self.assertIn("curl 7.84", parity[0]["message"])
 
     def test_parity_load_failure_skips_the_checks(self):
         # The readiness request must still succeed.
@@ -1373,16 +1416,18 @@ PARITY_RATE=20
 mkdir "$TEMP_DIR/load"
 send_parity_load "$TEMP_DIR/load" http://mock /hello/platform /hello/virtual
 check_parity_load "$TEMP_DIR/load"
-grep -q '^untraced=50$' "$TEMP_DIR/load/load"
+grep -q '^untraced=60$' "$TEMP_DIR/load/load"
 [[ $(grep -c 'traceparent' "$TEMP_DIR/parity-requests") == 6 ]]
 [[ $(grep -c 'traceparent: 00-.*-00 ' "$TEMP_DIR/parity-requests") == 5 ]]
 [[ $(grep -v 'traceparent' "$TEMP_DIR/parity-requests" | grep -c -- '--rate 20/s') == 2 ]]
 [[ -s $TEMP_DIR/load/headers-1 ]]
+bodies=("$TEMP_DIR"/load/body-*)
+((${#bodies[@]} == 60))
 """
         )
 
     def test_parity_load_size_is_validated(self):
-        for value in ("49", "2001", "many"):
+        for value in ("59", "2001", "many"):
             with self.subTest(value=value):
                 self.shell(f"PARITY_REQUESTS={value} main --groups parity", expected=2)
 

@@ -169,17 +169,18 @@ def is_json_string(text):
 
 
 def check_response(contract, load, _payload):
-    names, types, bodies = set(), set(), []
+    names, types = set(), set()
     for path in sorted(load.directory.glob("headers-*")):
         found, kinds = parse_headers(path.read_text(encoding="latin-1"))
         names |= found
         types |= kinds or {"none"}
-        bodies.append((load.directory / path.name.replace("headers", "body")).read_text(encoding="utf-8"))
-    if not bodies:
+    bodies = [path.read_text(encoding="utf-8") for path in load.directory.glob("body-*")]
+    if not types:
         raise ValueError("no recorded responses")
     return {
         "content type": ", ".join(sorted(types)),
-        "valid JSON string": all(map(is_json_string, bodies)),
+        # Some curl versions write no file for an empty body.
+        "valid JSON string": len(bodies) == load.untraced and all(map(is_json_string, bodies)),
         "unexpected headers": sorted(names - set(contract["allowed_headers"])),
     }
 
