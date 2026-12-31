@@ -126,6 +126,20 @@ func TestShutdownExportsAllSignals(t *testing.T) {
 			t.Fatal(err)
 		}
 		counter.Add(ctx, 1)
+		for _, name := range []string{
+			"http.server.request.duration", "http.server.request.body.size", "http.server.response.body.size",
+		} {
+			histogram, err := otelapi.Meter("test").Float64Histogram(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			histogram.Record(ctx, 1)
+		}
+		active, err := otelapi.Meter("test").Int64UpDownCounter("http.server.active_requests")
+		if err != nil {
+			t.Fatal(err)
+		}
+		active.Add(ctx, 1)
 		shutdown(t, tel)
 
 		for _, tc := range []struct {
@@ -138,6 +152,10 @@ func TestShutdownExportsAllSignals(t *testing.T) {
 			{"trace.v1.Trace", encodedAttribute("webengine.version", fiber.Version), true},
 			{"logs.v1.Logs", "exported-log", true},
 			{"metrics.v1.Metrics", "exported.counter", true},
+			{"metrics.v1.Metrics", "http.server.request.duration", true},
+			{"metrics.v1.Metrics", "http.server.request.body.size", false},
+			{"metrics.v1.Metrics", "http.server.response.body.size", false},
+			{"metrics.v1.Metrics", "http.server.active_requests", false},
 			{"metrics.v1.Metrics", "go.goroutine.count", optional},
 			{"metrics.v1.Metrics", "go.schedule.duration", optional},
 		} {

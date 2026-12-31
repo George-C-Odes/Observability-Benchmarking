@@ -26,14 +26,14 @@ class HelloServiceTest {
     void handleReturnsPrefixPlusCachedValue() throws InterruptedException {
         String result = helloService.handle("Hello from Dropwizard platform REST ", 0);
         assertNotNull(result);
-        assertEquals("Hello from Dropwizard platform REST value-1", result);
+        assertEquals("\"Hello from Dropwizard platform REST value-1\"", result);
     }
 
     @Test
     void handleWithDifferentPrefix() throws InterruptedException {
         String result = helloService.handle("Hello from Dropwizard virtual REST ", 0);
         assertNotNull(result);
-        assertTrue(result.startsWith("Hello from Dropwizard virtual REST "),
+        assertTrue(result.startsWith("\"Hello from Dropwizard virtual REST "),
             "Expected virtual prefix, got: " + result);
     }
 
@@ -44,7 +44,7 @@ class HelloServiceTest {
 
         String result = emptyService.handle("prefix ", 0);
         assertNotNull(result);
-        assertEquals("prefix null", result);
+        assertEquals("\"prefix null\"", result);
     }
 
     @Test
@@ -55,6 +55,6 @@ class HelloServiceTest {
         String result = helloService.handle("Hello from Dropwizard platform REST ", 1);
 
         assertNotNull(result);
-        assertEquals("Hello from Dropwizard platform REST value-1", result);
+        assertEquals("\"Hello from Dropwizard platform REST value-1\"", result);
     }
 }

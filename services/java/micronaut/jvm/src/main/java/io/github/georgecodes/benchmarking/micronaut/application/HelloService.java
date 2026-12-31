@@ -17,7 +17,7 @@ public class HelloService {
     private static final String CACHE_KEY = "1";
 
     /** Fixed response prefix to reduce repeated string constant concatenations. */
-    private static final String RESPONSE_PREFIX = "Hello from Micronaut ";
+    private static final String RESPONSE_PREFIX = "\"Hello from Micronaut ";
     /** Fixed response infix to reduce repeated string constant concatenations. */
     private static final String RESPONSE_INFIX = " REST ";
 
@@ -44,6 +44,7 @@ public class HelloService {
             }
         }
         String v = cachePort.getIfPresent(CACHE_KEY);
-        return RESPONSE_PREFIX + mode.label() + RESPONSE_INFIX + v;
+        // Quoted here, so that the body is a JSON string without running a serializer per request.
+        return RESPONSE_PREFIX + mode.label() + RESPONSE_INFIX + v + "\"";
     }
 }

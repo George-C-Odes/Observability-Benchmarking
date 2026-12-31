@@ -19,8 +19,10 @@ This module mirrors the `/hello/*` contracts used by the existing Spring JVM and
 - `log` (boolean, default `false`) – logs the current thread
 
 ### Responses
-- `Hello from Javalin platform REST value-1`
-- `Hello from Javalin virtual REST value-1`
+JSON strings (`application/json`):
+
+- `"Hello from Javalin platform REST value-1"`
+- `"Hello from Javalin virtual REST value-1"`
 
 ## Thread modes
 One mode per deployment, controlled via env var:

@@ -431,6 +431,13 @@ otelcol.connector.spanmetrics "spanmetrics" {
     name = "service_name"
   }
   dimension {
+    name = "http.request.method"
+  }
+  dimension {
+    name = "http.response.status_code"
+  }
+  // Helidon MP still sends the old attribute names; the other services do not.
+  dimension {
     name = "http.method"
   }
   dimension {

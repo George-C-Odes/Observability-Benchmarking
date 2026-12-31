@@ -184,7 +184,7 @@ class HelloRoutesTest {
             HttpResponse<String> response = get(app, "/hello/platform?log=true&sleep=0");
 
             assertEquals(200, response.statusCode());
-            assertEquals("Hello from Javalin platform REST value-1", response.body());
+            assertEquals("\"Hello from Javalin platform REST value-1\"", response.body());
             Counter counter = meterRegistry.find("hello.request.count")
                 .tag("endpoint", "/hello/platform")
                 .counter();
@@ -210,7 +210,7 @@ class HelloRoutesTest {
             HttpResponse<String> response = get(app, "/hello/virtual");
 
             assertEquals(200, response.statusCode());
-            assertEquals("Hello from Javalin virtual REST value-1", response.body());
+            assertEquals("\"Hello from Javalin virtual REST value-1\"", response.body());
             Counter counter = meterRegistry.find("hello.request.count")
                 .tag("endpoint", "/hello/virtual")
                 .counter();
@@ -253,7 +253,7 @@ class HelloRoutesTest {
             HttpResponse<String> response = get(app, "/hello/platform?log=true&sleep=%200%20");
 
             assertEquals(200, response.statusCode());
-            assertEquals("Hello from Javalin platform REST value-1", response.body());
+            assertEquals("\"Hello from Javalin platform REST value-1\"", response.body());
         } finally {
             app.stop();
         }

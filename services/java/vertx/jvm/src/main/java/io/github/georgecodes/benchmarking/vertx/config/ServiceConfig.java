@@ -11,11 +11,15 @@ import java.util.function.Function;
  * @param port          listening port
  * @param cacheSize     max entries for the in-memory cache
  * @param eventLoopSize number of Vert.x event-loop threads (0 means 2 × available processors)
+ * @param jvmMetrics    whether to register Micrometer {@code jvm.*} metrics
+ * @param vertxMetrics  whether to register the Micrometer {@code vertx.*} metrics
  */
 public record ServiceConfig(
     int port,
     long cacheSize,
-    int eventLoopSize
+    int eventLoopSize,
+    boolean jvmMetrics,
+    boolean vertxMetrics
 ) {
 
     /** Default HTTP port when SERVICE_PORT is unset or blank. */
@@ -38,7 +42,11 @@ public record ServiceConfig(
         long cacheSize = parseCacheSize(environmentProvider.apply("CACHE_SIZE"));
         int eventLoopSize = parseInt(environmentProvider.apply("VERTX_EVENT_LOOP_SIZE"), DEFAULT_EVENT_LOOP_SIZE);
 
-        return new ServiceConfig(port, cacheSize, eventLoopSize);
+        // Both switches are off unless set, because the other services do not collect these metrics.
+        boolean jvmMetrics = Boolean.parseBoolean(environmentProvider.apply("METRIC_MM_JVM"));
+        boolean vertxMetrics = Boolean.parseBoolean(environmentProvider.apply("METRIC_MM_HTTP"));
+
+        return new ServiceConfig(port, cacheSize, eventLoopSize, jvmMetrics, vertxMetrics);
     }
 
     /**

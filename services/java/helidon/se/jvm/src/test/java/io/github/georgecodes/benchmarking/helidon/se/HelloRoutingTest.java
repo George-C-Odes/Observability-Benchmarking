@@ -13,6 +13,7 @@ import io.helidon.webclient.http1.Http1ClientResponse;
 import io.helidon.webserver.WebServer;
 import io.helidon.webserver.observe.ObserveFeature;
 import io.micrometer.core.instrument.Metrics;
+import io.opentelemetry.api.OpenTelemetry;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,7 +40,7 @@ class HelloRoutingTest {
                 .port(0)
                 .addFeature(observe)
                 .routing(routing -> {
-                    routing.addFilter(new HttpMetricsFilter());
+                    routing.addFilter(new HttpMetricsFilter(OpenTelemetry.noop()));
                     HelloRouting.register(routing, helloService);
                 })
                 .build()

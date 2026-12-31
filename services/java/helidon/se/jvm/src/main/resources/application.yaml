@@ -13,9 +13,13 @@ telemetry:
   span:
     name-includes-method: true
 tracing:
-  service: helidon-se-jvm
   components:
     web-server:
       spans:
         - name: HTTP Request
-          new-name: "%1$s %2$s"
+          # Helidon records these two "logs" as child spans. No other service has them.
+          logs:
+            - name: content-read
+              enabled: false
+            - name: content-write
+              enabled: false

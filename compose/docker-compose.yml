@@ -5,6 +5,25 @@ include:
   - ./obs.yml
   - ./utils.yml
 
+# One set of export batches for every service: a longer delay or a larger batch costs less CPU.
+x-default-batching: &default_batching
+  # Integers: the Go and Python SDKs do not accept a unit.
+  OTEL_BSP_SCHEDULE_DELAY: 5000
+  OTEL_BSP_MAX_QUEUE_SIZE: 2048
+  OTEL_BSP_MAX_EXPORT_BATCH_SIZE: 512
+  OTEL_BLRP_SCHEDULE_DELAY: 1000
+  OTEL_BLRP_MAX_QUEUE_SIZE: 2048
+  OTEL_BLRP_MAX_EXPORT_BATCH_SIZE: 512
+
+# Quarkus has its own names, and reads a plain number as seconds.
+x-default-quarkus-batching: &default_quarkus_batching
+  QUARKUS_OTEL_BSP_SCHEDULE_DELAY: 5000ms
+  QUARKUS_OTEL_BSP_MAX_QUEUE_SIZE: 2048
+  QUARKUS_OTEL_BSP_MAX_EXPORT_BATCH_SIZE: 512
+  QUARKUS_OTEL_BLRP_SCHEDULE_DELAY: 1000ms
+  QUARKUS_OTEL_BLRP_MAX_QUEUE_SIZE: 2048
+  QUARKUS_OTEL_BLRP_MAX_EXPORT_BATCH_SIZE: 512
+
 x-default-environment:
   timezone: &default_timezone ${TIMEZONE:-Europe/Nicosia}
   cache_size: &default_cache_size ${CACHE_SIZE:-50000}
@@ -208,14 +227,8 @@ x-common-properties: &common_properties
     - alloy
 
 ######### Potential for OTEL fine-tuning #########
-#      OTEL_BLRP_MAX_EXPORT_BATCH_SIZE: 512
-#      OTEL_BLRP_MAX_QUEUE_SIZE: 2048
-#      OTEL_BLRP_SCHEDULE_DELAY: 5000         # ms between exports
 #      OTEL_BLRP_EXPORT_TIMEOUT: 30000        # ms
 #      OTEL_BSP_EXPORT_TIMEOUT: 30000
-#      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: 512
-#      OTEL_BSP_MAX_QUEUE_SIZE: 2048
-#      OTEL_BSP_SCHEDULE_DELAY: "5s" #Default 5s
 #      OTEL_METRIC_EXPORT_TIMEOUT: 30000
 ###################################################
 # See also
@@ -241,6 +254,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spring/jvm/tomcat/platform/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-jvm-tomcat-platform
       SERVER_TOMCAT_MBEANREGISTRY_ENABLED: *default_metric_mm_tomcat
@@ -314,6 +328,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spring/jvm/tomcat/virtual/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-jvm-tomcat-virtual
       SERVER_TOMCAT_MBEANREGISTRY_ENABLED: *default_metric_mm_tomcat
@@ -387,6 +402,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spring/jvm/netty/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-jvm-netty
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
@@ -457,6 +473,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spring/native/tomcat/platform/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-native-tomcat-platform
       SERVER_TOMCAT_MBEANREGISTRY_ENABLED: false
@@ -510,6 +527,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spring/native/tomcat/virtual/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-native-tomcat-virtual
       SERVER_TOMCAT_MBEANREGISTRY_ENABLED: false
@@ -563,6 +581,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spring/native/netty/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       SPRING_APPLICATION_NAME: spring-native-netty
       LOGGING_LEVEL_ROOT: "INFO"
@@ -610,6 +629,10 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/quarkus/jvm/error:/var/log/error
     environment:
+      <<: *default_quarkus_batching
+      # One event loop per CPU: 16 loops served 40-50% fewer requests
+      QUARKUS_HTTP_IO_THREADS: *default_cpu_limit
+      QUARKUS_VERTX_EVENT_LOOPS_POOL_SIZE: *default_cpu_limit
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_common_java_tool_options
       QUARKUS_LOG_LEVEL: "info"
@@ -686,6 +709,10 @@ services:
       - ${HOST_REPO:-..}/data/services/quarkus/native/error:/var/log/error
     #      - ../data/services/quarkus/native/jfr:/tmp
     environment:
+      <<: *default_quarkus_batching
+      # One event loop per CPU: 16 loops served 40-50% fewer requests
+      QUARKUS_HTTP_IO_THREADS: *default_cpu_limit
+      QUARKUS_VERTX_EVENT_LOOPS_POOL_SIZE: *default_cpu_limit
       TZ: *default_timezone
       QUARKUS_LOG_LEVEL: "info"
       CACHE_SIZE: *default_cache_size
@@ -725,6 +752,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/micronaut/jvm/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_micronaut_java_tool_options
       LOGGER_LEVELS_ROOT: "INFO"
@@ -749,7 +777,7 @@ services:
       MICRONAUT_METRICS_BINDERS_UPTIME_ENABLED: false
       MICRONAUT_METRICS_BINDERS_FILES_ENABLED: false
       MICRONAUT_METRICS_BINDERS_LOGBACK_ENABLED: false
-      MICRONAUT_METRICS_BINDERS_WEB_ENABLED: true
+      MICRONAUT_METRICS_BINDERS_WEB_ENABLED: *default_metric_mm_http
       MICRONAUT_METRICS_ENABLED: true
 
       OTEL_SDK_DISABLED: false
@@ -785,6 +813,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/micronaut/native/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       LOGGER_LEVELS_ROOT: "INFO"
       LOGGER_LEVELS_IO_MICRONAUT: "INFO"
@@ -799,7 +828,8 @@ services:
       MICRONAUT_EXECUTORS_PLATFORM_TYPE: "FIXED"
       #SCHEDULED, CACHED, FIXED, WORK_STEALING, THREAD_PER_TASK
       MICRONAUT_EXECUTORS_VIRTUAL_TYPE: "THREAD_PER_TASK"
-      # Native images can't use JVM-style --add-opens to access VirtualThread internals, keep Loom carrier disabled
+      # Must stay false. Micronaut offers the loom carrier only with access to JDK internals (--add-opens),
+      # and with true the native image does not start: "Failed to access loom internals".
       MICRONAUT_NETTY_EVENT_LOOPS_DEFAULT_LOOM_CARRIER: false
       MICRONAUT_NETTY_EVENT_LOOPS_DEFAULT_NUM_THREADS: *default_cpu_limit
       #AUTO, MANUAL, IO, BLOCKING
@@ -810,7 +840,7 @@ services:
       MICRONAUT_METRICS_BINDERS_UPTIME_ENABLED: false
       MICRONAUT_METRICS_BINDERS_FILES_ENABLED: false
       MICRONAUT_METRICS_BINDERS_LOGBACK_ENABLED: false
-      MICRONAUT_METRICS_BINDERS_WEB_ENABLED: true
+      MICRONAUT_METRICS_BINDERS_WEB_ENABLED: *default_metric_mm_http
       MICRONAUT_METRICS_ENABLED: true
 
       OTEL_SDK_DISABLED: false
@@ -850,33 +880,9 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/helidon/se/jvm/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_common_java_tool_options
-      # Helidon SE initializes the OTel SDK in-process. Keep the critical OTel
-      # autoconfigure keys available as JVM properties as well as OTEL_* env vars
-      # so the container never falls back to the SDK default http://localhost:4317.
-      JDK_JAVA_OPTIONS: >-
-        -Dotel.exporter.otlp.endpoint=http://alloy:4317
-        -Dotel.exporter.otlp.protocol=grpc
-        -Dotel.traces.exporter=otlp
-        -Dotel.metrics.exporter=otlp
-        -Dotel.logs.exporter=otlp
-        -Dotel.traces.sampler=${OTEL_TRACES_SAMPLER:-parentbased_always_on}
-        -Dotel.traces.sampler.arg=${OTEL_TRACES_SAMPLER_ARG:-1.0}
-        -Dotel.bsp.max.queue.size=${OTEL_BSP_MAX_QUEUE_SIZE:-2048}
-        -Dotel.bsp.max.export.batch.size=${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:-512}
-        -Dotel.bsp.schedule.delay=${OTEL_BSP_SCHEDULE_DELAY:-1000}
-        -Dotel.bsp.export.timeout=${OTEL_BSP_EXPORT_TIMEOUT:-10000}
-        -Dtracing.protocol=http
-        -Dtracing.host=alloy
-        -Dtracing.port=4317
-        -Dtracing.exporter-type=GRPC
-        -Dtracing.max-queue-size=${OTEL_BSP_MAX_QUEUE_SIZE:-2048}
-        -Dtracing.max-export-batch-size=${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:-512}
-        -Dtracing.schedule-delay=${HELIDON_TRACING_SCHEDULE_DELAY:-PT1S}
-        -Dtracing.export-timeout=${HELIDON_TRACING_EXPORT_TIMEOUT:-PT10S}
-        -Dtracing.sampler-type=${HELIDON_TRACING_SAMPLER_TYPE:-CONSTANT}
-        -Dtracing.sampler-param=${HELIDON_TRACING_SAMPLER_PARAM:-1.0}
       CACHE_SIZE: *default_cache_size
       HELIDON_MICROMETER_ENABLED: *default_metric_otel_http
 
@@ -896,10 +902,6 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: *default_metric_otel_interval
       OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_always_on}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
-      OTEL_BSP_MAX_QUEUE_SIZE: ${OTEL_BSP_MAX_QUEUE_SIZE:-2048}
-      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: ${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:-512}
-      OTEL_BSP_SCHEDULE_DELAY: ${OTEL_BSP_SCHEDULE_DELAY:-1000}
-      OTEL_BSP_EXPORT_TIMEOUT: ${OTEL_BSP_EXPORT_TIMEOUT:-10000}
       OTEL_BSP_LOG_LEVEL: "ERROR"
     <<: *common_properties
 
@@ -918,6 +920,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/helidon/se/native/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       CACHE_SIZE: *default_cache_size
       HELIDON_MICROMETER_ENABLED: *default_metric_otel_http
@@ -938,10 +941,6 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: *default_metric_otel_interval
       OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_always_on}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
-      OTEL_BSP_MAX_QUEUE_SIZE: ${OTEL_BSP_MAX_QUEUE_SIZE:-2048}
-      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: ${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:-512}
-      OTEL_BSP_SCHEDULE_DELAY: ${OTEL_BSP_SCHEDULE_DELAY:-1000}
-      OTEL_BSP_EXPORT_TIMEOUT: ${OTEL_BSP_EXPORT_TIMEOUT:-10000}
       OTEL_BSP_LOG_LEVEL: "ERROR"
       OTEL_EXPORTER_OTLP_TIMEOUT: "10000"
     entrypoint:
@@ -964,6 +963,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/helidon/mp/jvm/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_common_java_tool_options
       # Helidon MP Telemetry reads exact MicroProfile `otel.*` system-property
@@ -974,10 +974,6 @@ services:
         -Dotel.logs.exporter=otlp
         -Dotel.traces.sampler=${OTEL_TRACES_SAMPLER:-parentbased_always_on}
         -Dotel.traces.sampler.arg=${OTEL_TRACES_SAMPLER_ARG:-1.0}
-        -Dotel.bsp.max.queue.size=${OTEL_BSP_MAX_QUEUE_SIZE:-2048}
-        -Dotel.bsp.max.export.batch.size=${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:-512}
-        -Dotel.bsp.schedule.delay=${OTEL_BSP_SCHEDULE_DELAY:-1000}
-        -Dotel.bsp.export.timeout=${OTEL_BSP_EXPORT_TIMEOUT:-10000}
       CACHE_SIZE: *default_cache_size
       HELIDON_MICROMETER_ENABLED: *default_metric_otel_http
 
@@ -997,10 +993,6 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: *default_metric_otel_interval
       OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_always_on}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
-      OTEL_BSP_MAX_QUEUE_SIZE: ${OTEL_BSP_MAX_QUEUE_SIZE:-2048}
-      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: ${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:-512}
-      OTEL_BSP_SCHEDULE_DELAY: ${OTEL_BSP_SCHEDULE_DELAY:-1000}
-      OTEL_BSP_EXPORT_TIMEOUT: ${OTEL_BSP_EXPORT_TIMEOUT:-10000}
       OTEL_BSP_LOG_LEVEL: "ERROR"
     <<: *common_properties
 
@@ -1019,6 +1011,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/helidon/mp/native/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       CACHE_SIZE: *default_cache_size
       HELIDON_MICROMETER_ENABLED: *default_metric_otel_http
@@ -1039,10 +1032,6 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: *default_metric_otel_interval
       OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_always_on}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
-      OTEL_BSP_MAX_QUEUE_SIZE: ${OTEL_BSP_MAX_QUEUE_SIZE:-2048}
-      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: ${OTEL_BSP_MAX_EXPORT_BATCH_SIZE:-512}
-      OTEL_BSP_SCHEDULE_DELAY: ${OTEL_BSP_SCHEDULE_DELAY:-1000}
-      OTEL_BSP_EXPORT_TIMEOUT: ${OTEL_BSP_EXPORT_TIMEOUT:-10000}
       OTEL_BSP_LOG_LEVEL: "ERROR"
       OTEL_EXPORTER_OTLP_TIMEOUT: "10000"
     entrypoint:
@@ -1065,6 +1054,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spark/jvm/platform/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
@@ -1135,6 +1125,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/spark/jvm/virtual/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
@@ -1206,6 +1197,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/javalin/jvm/platform/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
@@ -1276,6 +1268,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/javalin/jvm/virtual/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
@@ -1346,6 +1339,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/dropwizard/jvm/platform/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
@@ -1414,6 +1408,7 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/dropwizard/jvm/virtual/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_spring_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
@@ -1482,12 +1477,15 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/vertx/jvm/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_netty_agent_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
       CACHE_SIZE: *default_cache_size
       VERTX_EVENT_LOOP_SIZE: ${VERTX_EVENT_LOOP_SIZE:-0}
       LOG_METERS: true
+      METRIC_MM_JVM: *default_metric_mm_jvm
+      METRIC_MM_HTTP: *default_metric_mm_http
 
       OTEL_SDK_DISABLED: false
       OTEL_LOG_LEVEL: "info"
@@ -1545,11 +1543,13 @@ services:
     volumes:
       - ${HOST_REPO:-..}/data/services/pekko/jvm/error:/var/log/error
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       JAVA_TOOL_OPTIONS: *default_netty_agent_java_tool_options
       LOGGING_LEVEL_ROOT: "INFO"
       CACHE_SIZE: *default_cache_size
       LOG_METERS: true
+      METRIC_MM_JVM: *default_metric_mm_jvm
 
       OTEL_SDK_DISABLED: false
       OTEL_LOG_LEVEL: "info"
@@ -1604,6 +1604,7 @@ services:
     ports:
       - "9080:8080"
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       GOMAXPROCS: *default_cpu_limit
       #      GOMEMLIMIT: "${HEAP_MAX}iB"
@@ -1630,7 +1631,7 @@ services:
       OTEL_HTTP_SPAN_NAME_MODE: "method_route"              # 'constant' (fastest) → "http.request", 'method', 'route', 'path', 'method_route' (close to java services), 'method_path'
       OTEL_HTTP_PROPAGATION_ENABLED: true
       OTEL_HTTP_METRICS_ENABLED: *default_metric_otel_http  # shows oob 'http_server*' metrics
-      OTEL_HTTP_COLLECT_CLIENT_IP: false
+      OTEL_HTTP_COLLECT_CLIENT_IP: true
       OTEL_HTTP_IGNORE_PATHS: "/healthz,/readyz,/livez"
       APP_HANDLER_SPANS_ENABLED: false
       PYROSCOPE_ENABLED: *default_pyroscope_agent_enabled
@@ -1654,6 +1655,7 @@ services:
     ports:
       - "9090:8080"
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       PORT: 8080
       LOG_LEVEL: "info"
@@ -1681,15 +1683,8 @@ services:
       # by otel_setup.instrument_app() in the master process.
       # OTel SDK is created per-worker in post_fork (see boot.py).
 
-      # Batch tuning (traces, logs) — longer intervals reduce background-thread
-      # GIL contention from gRPC serialization/export, giving request-handling
-      # threads more CPU time.  15 s aligns with OTEL_METRIC_EXPORT_INTERVAL.
-      OTEL_BSP_MAX_QUEUE_SIZE: 2048
-      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: 512
-      OTEL_BSP_SCHEDULE_DELAY: 15000
-      OTEL_BLRP_MAX_QUEUE_SIZE: 2048
-      OTEL_BLRP_MAX_EXPORT_BATCH_SIZE: 512
-      OTEL_BLRP_SCHEDULE_DELAY: 15000
+      # Current HTTP attribute and metric names, as in the other services
+      OTEL_SEMCONV_STABILITY_OPT_IN: "http"
 
       # Pyroscope span profiles (py-spy in-process agent + pyroscope-otel SpanProcessor)
       PYROSCOPE_ENABLED: *default_pyroscope_agent_enabled
@@ -1712,6 +1707,7 @@ services:
     ports:
       - "9091:8080"
     environment:
+      <<: *default_batching
       TZ: *default_timezone
       PORT: 8080
       LOG_LEVEL: "info"
@@ -1732,13 +1728,8 @@ services:
       OTEL_LOGS_EXPORTER: "otlp"
       OTEL_METRIC_EXPORT_INTERVAL: 15000
       OTEL_TRACES_SAMPLER: "parentbased_always_on"
-
-      OTEL_BSP_MAX_QUEUE_SIZE: 2048
-      OTEL_BSP_MAX_EXPORT_BATCH_SIZE: 512
-      OTEL_BSP_SCHEDULE_DELAY: 15000
-      OTEL_BLRP_MAX_QUEUE_SIZE: 2048
-      OTEL_BLRP_MAX_EXPORT_BATCH_SIZE: 512
-      OTEL_BLRP_SCHEDULE_DELAY: 15000
+      # Current HTTP attribute and metric names, as in the other services
+      OTEL_SEMCONV_STABILITY_OPT_IN: "http"
 
       PYROSCOPE_ENABLED: *default_pyroscope_agent_enabled
       PYROSCOPE_SERVER_ADDRESS: "http://pyroscope:4040"

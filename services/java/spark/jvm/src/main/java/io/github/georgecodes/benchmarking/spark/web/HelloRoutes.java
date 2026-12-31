@@ -22,6 +22,9 @@ public final class HelloRoutes {
     /** Logger. */
     private static final Logger LOG = LoggerFactory.getLogger(HelloRoutes.class);
 
+    /** Content-Type header value. */
+    private static final String APPLICATION_JSON = "application/json";
+
     /** Service configuration. */
     private final ServiceConfig config;
     /** Optional executor used when offloading is enabled. */
@@ -106,8 +109,9 @@ public final class HelloRoutes {
     }
 
     private void registerPlatform() {
-        get("/hello/platform", (req, _) -> {
+        get("/hello/platform", (req, res) -> {
             metrics.incrementHello();
+            res.type(APPLICATION_JSON);
             HelloParams params = HelloParams.from(req);
             if (params.log()) {
                 var currentThread = Thread.currentThread();
@@ -123,8 +127,9 @@ public final class HelloRoutes {
     }
 
     private void registerVirtual() {
-        get("/hello/virtual", (req, _) -> {
+        get("/hello/virtual", (req, res) -> {
             metrics.incrementHello();
+            res.type(APPLICATION_JSON);
             HelloParams params = HelloParams.from(req);
             if (params.log()) {
                 var currentThread = Thread.currentThread();

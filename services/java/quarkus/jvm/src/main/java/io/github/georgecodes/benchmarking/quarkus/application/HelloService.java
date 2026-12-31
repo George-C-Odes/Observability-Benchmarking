@@ -55,6 +55,7 @@ public class HelloService {
         }
 
         String v = cachePort.getIfPresent(CACHE_KEY);
-        return mode.responsePrefix() + v;
+        // Quoted here, so that the body is a JSON string without running a serializer per request.
+        return "\"" + mode.responsePrefix() + v + "\"";
     }
 }

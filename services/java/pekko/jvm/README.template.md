@@ -58,5 +58,5 @@ Review HTTP/Core compatibility when changing release lines; the synchronizer doe
 Defines a Micrometer counter:
 - `hello.request.count{endpoint="/hello/reactive"}`
 Also binds `ProcessMemoryMetrics`, `ProcessThreadMetrics` (micrometer-jvm-extras),
-and standard JVM metrics (GC, memory, threads, classloader, processor).
+and processor metrics. `METRIC_MM_JVM=true` adds JVM metrics (GC, memory, threads, classloader).
 Export is handled by the OpenTelemetry Java agent in the benchmark stack.

@@ -118,8 +118,8 @@ export PYROSCOPE_PROFILE_TYPES="cpu,alloc,inuse,goroutines"
 | `OTEL_HTTP_TRACES_MODE`         | `otelfiber`               | `otelfiber`    | `otelfiber` (standard middleware) or `minimal` (a reduced custom span)               |
 | `OTEL_HTTP_SPAN_NAME_MODE`      | `constant`                | `method_route` | `constant`, `method`, `route`, `path`, `method_route`, or `method_path`              |
 | `OTEL_HTTP_PROPAGATION_ENABLED` | `true`                    | `true`         | Read the W3C trace context of incoming requests                                      |
-| `OTEL_HTTP_METRICS_ENABLED`     | `false`                   | `true`         | Record the `http.server.*` metrics                                                   |
-| `OTEL_HTTP_COLLECT_CLIENT_IP`   | `false`                   | `false`        | Add the client address to spans                                                      |
+| `OTEL_HTTP_METRICS_ENABLED`     | `false`                   | `true`         | Record `http.server.request.duration`                                                |
+| `OTEL_HTTP_COLLECT_CLIENT_IP`   | `false`                   | `true`         | Add the client address to spans                                                      |
 | `OTEL_HTTP_IGNORE_PATHS`        | `/healthz,/readyz,/livez` | same           | Comma-separated paths without spans or metrics; a trailing `*` matches a prefix      |
 | `APP_HANDLER_SPANS_ENABLED`     | `false`                   | `false`        | Add a nested span inside the handler                                                 |
 

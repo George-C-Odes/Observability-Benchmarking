@@ -12,7 +12,7 @@ class ServiceConfigTest {
 
     @Test
     void recordFieldsAreAccessible() {
-        ServiceConfig config = new ServiceConfig(9090, 200);
+        ServiceConfig config = new ServiceConfig(9090, 200, false);
 
         assertEquals(9090, config.port());
         assertEquals(200, config.cacheSize());
@@ -34,7 +34,7 @@ class ServiceConfigTest {
 
     @Test
     void defaultValues() {
-        ServiceConfig config = new ServiceConfig(8080, 50000);
+        ServiceConfig config = new ServiceConfig(8080, 50000, false);
         assertEquals(8080, config.port());
         assertEquals(50000, config.cacheSize());
     }

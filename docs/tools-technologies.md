@@ -638,10 +638,10 @@ check Tempo CPU, memory, and disk capacity when increasing offered trace volume.
 **Query Examples**:
 ```promql
 # Request rate
-rate(http_server_requests_seconds_count[5m])
+rate(http_server_request_duration_seconds_count[5m])
 
 # P99 latency
-histogram_quantile(0.99, http_server_requests_seconds_bucket)
+histogram_quantile(0.99, rate(http_server_request_duration_seconds_bucket[5m]))
 
 # Heap usage
 jvm_memory_used_bytes{area="heap"}

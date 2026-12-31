@@ -13,7 +13,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/gofiber/fiber/v3"
 	otelpyroscope "github.com/grafana/otel-profiling-go"
@@ -104,11 +103,8 @@ func Setup(ctx context.Context, cfg config.Config, baseLogger *slog.Logger) (*Te
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithResource(res),
 		sdktrace.WithSampler(traceSampler(cfg)),
-		sdktrace.WithBatcher(traceExp,
-			sdktrace.WithMaxQueueSize(2048),
-			sdktrace.WithMaxExportBatchSize(512),
-			sdktrace.WithBatchTimeout(5*time.Second),
-		),
+		// No options: they would override the OTEL_BSP_* settings that every service shares.
+		sdktrace.WithBatcher(traceExp),
 	)
 
 	shutdowns = append(shutdowns, func(ctx context.Context) error { return tp.Shutdown(ctx) })
@@ -211,6 +207,7 @@ func setupMetrics(ctx context.Context, cfg config.Config, baseLogger *slog.Logge
 	mp := sdkmetric.NewMeterProvider(
 		sdkmetric.WithResource(res),
 		sdkmetric.WithReader(reader),
+		sdkmetric.WithView(droppedHTTPMetrics()...),
 	)
 
 	otel.SetMeterProvider(mp)
@@ -221,6 +218,24 @@ func setupMetrics(ctx context.Context, cfg config.Config, baseLogger *slog.Logge
 	}
 
 	return mp.Shutdown, nil
+}
+
+// droppedHTTPMetrics removes the HTTP server instruments that only this service would record. The
+// others record http.server.request.duration alone.
+func droppedHTTPMetrics() []sdkmetric.View {
+	names := []string{
+		"http.server.active_requests",
+		"http.server.request.body.size",
+		"http.server.response.body.size",
+	}
+	views := make([]sdkmetric.View, 0, len(names))
+	for _, name := range names {
+		views = append(views, sdkmetric.NewView(
+			sdkmetric.Instrument{Name: name},
+			sdkmetric.Stream{Aggregation: sdkmetric.AggregationDrop{}},
+		))
+	}
+	return views
 }
 
 func shutdownAll(ctx context.Context, shutdowns []func(context.Context) error) error {

@@ -200,6 +200,39 @@ class OTelSetupExtraTests(TestCase):
         hello_logger.addHandler.assert_called_once_with(otel_handler)
         django_logger.addHandler.assert_called_once_with(otel_handler)
 
+    def test_active_requests_are_not_exported(self) -> None:
+        from opentelemetry import metrics, trace
+        from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+
+        reader = InMemoryMetricReader()
+        with (
+            # The image build runs the tests with the SDK switched off.
+            mock.patch.dict(os.environ, {"OTEL_SDK_DISABLED": "false"}),
+            mock.patch(
+                "opentelemetry.sdk.metrics.export.PeriodicExportingMetricReader",
+                return_value=reader,
+            ),
+            mock.patch.object(metrics, "set_meter_provider") as set_meter_provider,
+            mock.patch.object(trace, "set_tracer_provider") as set_tracer_provider,
+            mock.patch.object(otel_setup, "configure_log_export"),
+        ):
+            otel_setup.configure_sdk_providers()
+        self.addCleanup(set_tracer_provider.call_args.args[0].shutdown)
+        provider = set_meter_provider.call_args.args[0]
+        self.addCleanup(provider.shutdown)
+
+        meter = provider.get_meter("test")
+        meter.create_up_down_counter("http.server.active_requests").add(1)
+        meter.create_histogram("http.server.request.duration").record(1)
+
+        exported = [
+            metric.name
+            for resource_metrics in reader.get_metrics_data().resource_metrics
+            for scope_metrics in resource_metrics.scope_metrics
+            for metric in scope_metrics.metrics
+        ]
+        self.assertEqual(["http.server.request.duration"], exported)
+
     def test_configure_log_export_works_with_the_installed_otel_packages(self) -> None:
         # No fake modules: an OTel upgrade that moves or removes an API must fail here.
         from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter

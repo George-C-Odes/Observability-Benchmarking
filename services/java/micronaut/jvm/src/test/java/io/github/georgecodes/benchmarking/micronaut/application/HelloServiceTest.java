@@ -28,7 +28,7 @@ class HelloServiceTest {
 
         String result = helloService.hello(HelloMode.PLATFORM, 0);
 
-        assertEquals("Hello from Micronaut platform REST value-1", result);
+        assertEquals("\"Hello from Micronaut platform REST value-1\"", result);
         assertEquals("/hello/platform", metricsPort.lastEndpointTag);
         assertFalse(sleepPort.wasCalled);
     }
@@ -41,7 +41,7 @@ class HelloServiceTest {
 
         String result = helloService.hello(HelloMode.VIRTUAL, 2);
 
-        assertEquals("Hello from Micronaut virtual REST value-1", result);
+        assertEquals("\"Hello from Micronaut virtual REST value-1\"", result);
         assertEquals("/hello/virtual", metricsPort.lastEndpointTag);
         assertTrue(sleepPort.wasCalled);
         assertEquals(2L, sleepPort.lastDuration);
@@ -56,7 +56,7 @@ class HelloServiceTest {
 
         String result = helloService.hello(HelloMode.REACTIVE, 1);
 
-        assertEquals("Hello from Micronaut reactive REST value-1", result);
+        assertEquals("\"Hello from Micronaut reactive REST value-1\"", result);
         assertEquals("/hello/reactive", metricsPort.lastEndpointTag);
         assertTrue(Thread.currentThread().isInterrupted());
     }
