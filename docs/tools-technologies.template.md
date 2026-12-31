@@ -437,7 +437,7 @@ mvn package -Pnative
 
 **Headline benchmark (17/02/2026)**: ~24,000 RPS (observability-aligned implementation)
 
-**Fairness note**: The same service reached about 36,000 RPS with full telemetry and about 65,000 without traces in short local runs. Only results with telemetry equivalent to the other services are listed.
+**Fairness note**: In short local runs, turning traces off made the same service about 1.8 times faster. Only results with telemetry equivalent to the other services are listed.
 
 ### Django {{DJANGO_VERSION}}
 

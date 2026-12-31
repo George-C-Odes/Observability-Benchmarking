@@ -74,7 +74,7 @@ The table below is a curated summary (RPS rounded to the closest thousand) for C
   - identical load profiles
   - inside the same docker network
 - Go without tracing
-  - The same Go service reached about 36k RPS with full telemetry and about 65k without traces (short local runs, 2 CPUs). Numbers without equivalent instrumentation are therefore not listed.
+  - In short local runs, turning traces off made the same Go service about 1.8 times faster. Numbers without equivalent instrumentation are therefore not listed.
 
 ## Benchmarking Philosophy
 

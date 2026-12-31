@@ -480,7 +480,7 @@ The numbers below are a curated summary of a representative run.
   - identical load profiles
   - inside the same docker network
 - Go without tracing
-  - The same Go service reached about 36k RPS with full telemetry and about 65k without traces (short local runs, 2 CPUs). Numbers without equivalent instrumentation are therefore not listed.
+  - In short local runs, turning traces off made the same Go service about 1.8 times faster. Numbers without equivalent instrumentation are therefore not listed.
 
 ### Test Environment
 
