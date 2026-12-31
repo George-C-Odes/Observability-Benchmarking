@@ -35,8 +35,8 @@ async function fetchBundleMetadata(actionSha, fetchImpl, { wait = sleep, warn = 
         // User-approved 2026-11-08: NOSONAR suppresses all findings on this line.
         // Re-reviewed 2026-11-08: retries retain the exact URL; the defaults fallback
         // fixes contents/src/defaults.json and uses the same validated SHA as ref.
-        // Changed 2026-12-30: the Renovate relay's read-only job token is sent to the
-        // two api.github.com URLs; the raw URL and every other caller stay anonymous.
+        // User re-approved 2026-12-31: the Renovate relay's read-only job token is sent
+        // to the two api.github.com URLs; the raw URL and every other caller stay anonymous.
         // Re-review/remove if callers, scope, validation, encoding or redirects change.
         const response = await fetchImpl(url, { // NOSONAR - reviewed S8476 false positive; rationale and line-wide scope above.
           method: 'GET', headers,
