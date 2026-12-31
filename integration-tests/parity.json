@@ -58,7 +58,7 @@
       "expected": {
         "sampler": "parentbased_always_on", "sampler ratio": 1.0, "metric interval ms": 15000,
         "span delay ms": 5000, "span queue": 2048, "span batch": 512,
-        "log delay ms": 5000, "log queue": 2048, "log batch": 512
+        "log delay ms": 1000, "log queue": 2048, "log batch": 512
       },
       "sampler_files": {
         "quarkus-jvm": "services/java/quarkus/jvm/src/main/resources/application.yml",

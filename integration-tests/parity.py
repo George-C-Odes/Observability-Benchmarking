@@ -16,6 +16,7 @@ COMPOSE = ROOT.parent / "compose"
 NANOSECONDS = 10**9
 # No requests are sent for longer than this before a measurement, so it can absorb clock skew.
 CLOCK_MARGIN = 3
+UNEXPECTED_METRICS = "unexpected metrics"
 # Series names of one instrument: histogram parts, Micrometer maxima and counter totals.
 SERIES_SUFFIX = re.compile(r"(_bucket|_count|_sum|_total|_max(?=_seconds$|$))")
 
@@ -91,8 +92,7 @@ def find_deviation(document, check, service):
         return deviation
     # A metric that is switched on is not measured as unexpected, so do not expect it here either.
     actual = dict(deviation["actual"])
-    if "unexpected metrics" in actual:
-        actual["unexpected metrics"] = judged_metrics(contract, actual["unexpected metrics"])
+    actual[UNEXPECTED_METRICS] = judged_metrics(contract, actual.get(UNEXPECTED_METRICS, []))
     if all(contract["expected"][name] == value for name, value in actual.items()):
         return None
     return {**deviation, "actual": actual}
@@ -270,7 +270,7 @@ def check_metrics(contract, load, payload):
         unexpected.add("jvm_*")
     return {
         "missing metrics": sorted(set(contract["required"]) - names),
-        "unexpected metrics": judged_metrics(contract, unexpected),
+        UNEXPECTED_METRICS: judged_metrics(contract, unexpected),
     }
 
 
@@ -357,8 +357,11 @@ def compose_variables():
 
 
 def compose_variable(key):
-    """Resolve a variable like Compose: shell environment, compose/.env, then the default."""
-    value = os.environ.get(key) or compose_variables().get(key)
+    """Resolve a variable like Compose: shell environment, compose/.env, then the default.
+
+    A variable that is empty in the shell still hides compose/.env.
+    """
+    value = os.environ.get(key, compose_variables().get(key))
     if value:
         return value
     default = re.search(rf"\$\{{{key}:-([^}}]*)\}}", compose_text())
@@ -377,7 +380,7 @@ def compose_resolver():
 
     def replace(match):
         name, _, default = match[1].partition(":-")
-        return os.environ.get(name) or variables.get(name) or default
+        return os.environ.get(name, variables.get(name)) or default
 
     return lambda scalar: re.sub(r"\$\{([^}]*)\}", replace, strip_scalar(scalar))
 
@@ -393,6 +396,14 @@ def compose_anchors(header, resolve):
     return anchors
 
 
+def compose_entries(body):
+    """Yield the indentation, key, and value of each one-line mapping entry."""
+    for line in body.splitlines():
+        found = re.match(r"( *)([\w-]+):(?: (.*))?$", line)
+        if found:
+            yield len(found[1]), found[2], (found[3] or "").strip()
+
+
 def compose_services(text=None):
     """Read the image and environment of each service.
 
@@ -402,20 +413,18 @@ def compose_services(text=None):
     header, body = (text or compose_text()).split("\nservices:\n", 1)
     resolve = compose_resolver()
     anchors = compose_anchors(header, resolve)
-    services, current, section = {}, None, ""
-    for line in body.splitlines():
-        found = re.match(r"( *)([\w-]+):(?: (.*))?$", line)
-        if not found:
-            continue
-        indent, key, value = len(found[1]), found[2], (found[3] or "").strip()
+    services, current, section = {}, {}, ""
+    for indent, key, value in compose_entries(body):
         if indent == 2:
             current = services.setdefault(key, {"image": "", "environment": {}})
         elif indent == 4:
             section = key
-            current["image"] = resolve(value) if key == "image" else current["image"]
+            if key == "image":
+                current["image"] = resolve(value)
         elif indent == 6 and section == "environment":
-            alias = strip_scalar(value)[1:] if value.startswith("*") else None
-            current["environment"][key] = anchors.get(alias, "") if alias else resolve(value)
+            final = resolve(value)
+            # An alias takes the value of its anchor.
+            current["environment"][key] = anchors.get(final[1:], "") if final[:1] == "*" else final
     return services
 
 
@@ -448,8 +457,9 @@ def compose_settings(service, environment, sampler_files):
         "sampler ratio": read("TRACES_SAMPLER_ARG", 1.0, float),
         "metric interval ms": read("METRIC_EXPORT_INTERVAL", 60000, parse_milliseconds),
     }
-    for kind, name in (("span", "BSP"), ("log", "BLRP")):
-        settings[f"{kind} delay ms"] = read(f"{name}_SCHEDULE_DELAY", 5000, parse_milliseconds)
+    # The SDKs send logs more often than spans by default.
+    for kind, name, delay in (("span", "BSP", 5000), ("log", "BLRP", 1000)):
+        settings[f"{kind} delay ms"] = read(f"{name}_SCHEDULE_DELAY", delay, parse_milliseconds)
         settings[f"{kind} queue"] = read(f"{name}_MAX_QUEUE_SIZE", 2048)
         settings[f"{kind} batch"] = read(f"{name}_MAX_EXPORT_BATCH_SIZE", 512)
     return settings

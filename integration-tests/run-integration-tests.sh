@@ -263,11 +263,13 @@ probe_telemetry() {
 
 # Lets a TERM signal stop the request in progress instead of waiting for it. For background use.
 interruptible() {
-    local pid
+    local pid rc=0
     "$@" &
     pid=$!
     trap 'kill "$pid" 2>/dev/null; exit 143' TERM
-    wait "$pid"
+    wait "$pid" || rc=$?
+    trap - TERM
+    return "$rc"
 }
 
 # Runs in the background for each service. Python later reads the files in $directory.
@@ -290,7 +292,7 @@ send_parity_load() {
         read -r trace_id span_id <<< "${ids[index]%$'\r'}"
         if ((index == 0)); then sampled=$trace_id; flags=01
         else unsampled+="${unsampled:+,}$trace_id"; flags=00; fi
-        curl --silent --show-error --connect-timeout "$CONNECT_TIMEOUT" --max-time "$REQUEST_TIMEOUT" \
+        interruptible curl --silent --show-error --connect-timeout "$CONNECT_TIMEOUT" --max-time "$REQUEST_TIMEOUT" \
             --output /dev/null --write-out '%{http_code}\n' \
             --header "traceparent: 00-${trace_id}-${span_id}-${flags}" "$base${paths[0]}" >> "$directory/statuses" || return 1
     done

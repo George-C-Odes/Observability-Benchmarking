@@ -607,6 +607,21 @@ class ParityPayloadTests(unittest.TestCase):
                 )
                 PARITY.compare(document, "compose", service, actual)
 
+    def test_unset_batch_delays_use_the_sdk_defaults(self):
+        actual = PARITY.compose_settings("go", {}, {})
+        self.assertEqual((actual["span delay ms"], actual["log delay ms"]), (5000, 1000))
+
+    def test_empty_shell_variable_hides_the_env_file(self):
+        variables = {"CORES_PRIMARY": "0-15", "TAG": "file"}
+        text = "x:\n  a: &a ${CORES_PRIMARY:-}\nservices:\n  go:\n    image: go:${TAG:-default}\n"
+        with (
+            mock.patch.dict(os.environ, {"CORES_PRIMARY": "", "TAG": ""}),
+            mock.patch.object(PARITY, "compose_variables", return_value=variables),
+            mock.patch.object(PARITY, "compose_text", return_value=text),
+        ):
+            self.assertEqual(PARITY.compose_variable("CORES_PRIMARY"), "")
+            self.assertEqual(PARITY.compose_services()["go"]["image"], "go:default")
+
     def test_compose_settings_detect_each_difference(self):
         environment = PARITY.compose_services()["go"]["environment"]
         for key, value, message in [
@@ -616,6 +631,7 @@ class ParityPayloadTests(unittest.TestCase):
             ("OTEL_METRIC_EXPORT_INTERVAL", "30s", "metric interval ms: 30000"),
             ("OTEL_BSP_SCHEDULE_DELAY", "1000", "span delay ms: 1000"),
             ("OTEL_BLRP_MAX_QUEUE_SIZE", "4096", "log queue: 4096"),
+            ("OTEL_BLRP_SCHEDULE_DELAY", "5000", "log delay ms: 5000, expected 1000"),
         ]:
             actual = PARITY.compose_settings("go", {**environment, key: value}, {})
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, message):
@@ -1312,16 +1328,22 @@ main --services go --groups deployment
         )
 
     def test_termination_stops_a_running_parity_load(self):
+        for phase in ("--rate", "traceparent"):
+            with self.subTest(phase=phase):
+                self.terminate_during(phase)
+
+    def terminate_during(self, phase):
         # Neither the report nor the services should wait for the rest of the load.
         started = time.monotonic()
         result = self.shell(
             parity_mock()
+            + f"export PHASE={phase}\n"
             + """
 # An executable, because Bash treats signals to functions differently.
 mkdir -p "$TEMP_DIR/bin" "$OUTPUT_DIR"
 cat > "$TEMP_DIR/bin/curl" <<'SCRIPT'
 #!/bin/bash
-if [[ $* == *'#[1-'* ]]; then
+if [[ $* == *"$PHASE"*/hello/* ]]; then
     trap 'printf "{\\"request\\": \\"stopped\\"}" > "$OUTPUT_DIR/request.json"; exit 143' TERM
     sleep 0.5; kill -TERM "$RUNNER"
     for _ in {1..200}; do sleep 0.1; done
