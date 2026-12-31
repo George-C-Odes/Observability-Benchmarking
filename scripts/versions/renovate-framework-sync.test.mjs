@@ -456,7 +456,10 @@ function publicationFixture(t, onWrite = (route) => assert.fail(`Unexpected requ
   const headTreeSha = 'd'.repeat(40);
   const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(options.redirect, 'error');
-    if (options.headers.Authorization === undefined) {
+    if (!url.startsWith('https://api.github.com/repos/owner/repo/')) {
+      // Upstream lookups send only the read token, and only to the GitHub API.
+      assert.equal(options.method, 'GET');
+      assert.equal(options.headers.Authorization, url.startsWith('https://api.github.com/') ? 'Bearer synthetic-test-token' : undefined, url);
       return new Response(JSON.stringify(onPublicRequest(url, options)), { status: 200 });
     }
     assert.equal(options.headers.Authorization, options.method === 'GET' ? 'Bearer synthetic-test-token' : 'Bearer synthetic-write-token');
@@ -719,8 +722,7 @@ function actionGuideFixture(t, onWrite) {
     assert.ok(content, route);
     return { encoding: 'base64', content: Buffer.from(content).toString('base64') };
   }, (url, options) => {
-    assert.equal(options.method, 'GET');
-    assert.deepEqual(options.headers, { Accept: 'application/json' });
+    assert.equal(options.headers.Accept, 'application/json');
     assert.ok(upstreamResponses.has(url), url);
     upstreamRequests.push(url);
     return upstreamResponses.get(url);
@@ -2191,7 +2193,6 @@ test('release tool relay pins the upstream asset ID and digest, and repeats as a
   await prepareRelay();
   assert.equal(publicRequests.length, 1, 'Only the changed tool is looked up');
   assert.equal(publicRequests[0].options.method, 'GET');
-  assert.equal(publicRequests[0].options.headers.Authorization, undefined, 'The lookup is anonymous');
   assert.match(readFileSync(output, 'utf8'), /^changed=true\r?\npython_locks=false/m);
   const { changed, files } = JSON.parse(readFileSync(stateFile, 'utf8'));
   assert.deepEqual(changed, ['golangci-lint']);

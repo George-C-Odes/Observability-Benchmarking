@@ -227,6 +227,21 @@ test('lock refresh fetches metadata once and records only validated matrix asset
   assert.equal(incompleteCalls, 2);
 });
 
+test('a lock refresh sends its token to the GitHub API but never to the raw file host', async () => {
+  const assets = ['java', 'python', 'go', 'javascript'].map(asset);
+  for (const rawAvailable of [true, false]) {
+    const calls = [];
+    await createCodeqlBundleLock(sha, async (url, options) => {
+      calls.push({ host: new URL(url).host, authorization: options.headers.Authorization });
+      if (!rawAvailable && url.startsWith('https://raw.')) return { ok: false, status: 504 };
+      return response(url.includes('defaults.json') ? defaults() : release(assets));
+    }, { ...noDelay, token: 'synthetic-test-token' });
+    const raw = { host: 'raw.githubusercontent.com', authorization: undefined };
+    const api = { host: 'api.github.com', authorization: 'Bearer synthetic-test-token' };
+    assert.deepEqual(calls, rawAvailable ? [raw, api] : [raw, raw, raw, api, api]);
+  }
+});
+
 test('a malformed matching lock fails closed without network fallback', async () => {
   for (const lock of [{ actionSha: sha }, { actionSha: sha, defaults: defaults('../other') }, { actionSha: sha, defaults: defaults(), release: release([{ ...asset(), id: '../other' }]) }]) {
     let calls = 0;

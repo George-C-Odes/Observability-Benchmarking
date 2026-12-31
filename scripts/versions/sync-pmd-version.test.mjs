@@ -106,6 +106,18 @@ test('PMD digest lookup is a fixed anonymous GitHub request for the validated re
   assert.equal(pmdReleaseUrl('7.30.1').tag, 'pmd_releases/7.30.1');
 });
 
+test('a supplied token authenticates every PMD lookup attempt without changing the request', async (t) => {
+  const responses = [respond({}, 503), respond(release('7.30.1'))];
+  const fetchImpl = t.mock.fn(async () => responses.shift());
+  await resolvePmdDigest('7.30.1', fetchImpl, { token: 'synthetic-test-token', wait: async () => {}, warn: () => {} });
+  assert.equal(fetchImpl.mock.callCount(), 2);
+  for (const { arguments: [url, options] } of fetchImpl.mock.calls) {
+    assert.equal(url, pmdReleaseUrl('7.30.1').url);
+    assert.equal(options.redirect, 'error');
+    assert.deepEqual(options.headers, { Accept: 'application/vnd.github+json', Authorization: 'Bearer synthetic-test-token' });
+  }
+});
+
 test('malformed PMD versions never reach the network', async (t) => {
   const fetchImpl = t.mock.fn(async () => assert.fail('unexpected request'));
   for (const version of ['', '7.30', '7.30.1-rc1', '../7.30.1', '7.30.1/../../../../repos/x', '%2e%2e/7.30.1', '7.30.1?x=1',

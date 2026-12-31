@@ -37,15 +37,16 @@ function releaseProfile(tool, version) {
   return profile;
 }
 
-// Anonymous, redirect-free GET of one release by its validated tag, with bounded retries.
-async function fetchRelease(profile, version, fetchImpl, { wait, warn }) {
+// Redirect-free GET of one release by its validated tag, with bounded retries. An optional
+// token reaches only the fixed api.github.com origin; without one the request is anonymous.
+async function fetchRelease(profile, version, fetchImpl, { wait, warn, token }) {
   const tag = `v${version}`;
   let release;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const response = await fetchImpl(`https://api.github.com/repos/${profile.repository}/releases/tags/${encodeURIComponent(tag)}`, {
         method: 'GET',
-        headers: { Accept: 'application/vnd.github+json' },
+        headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) },
         redirect: 'error',
         signal: AbortSignal.timeout(20_000),
       });
@@ -93,9 +94,9 @@ export async function resolveReleaseAsset(tool, version, fetchImpl = fetch, { wa
  * Supplied URLs are ignored; nothing from a pull request reaches this lookup
  * except the validated version.
  */
-export async function resolveReleaseLock(tool, version, fetchImpl = fetch, { wait = sleep, warn = console.error } = {}) {
+export async function resolveReleaseLock(tool, version, fetchImpl = fetch, { wait = sleep, warn = console.error, token } = {}) {
   const profile = releaseProfile(tool, version);
-  const asset = await fetchRelease(profile, version, fetchImpl, { wait, warn });
+  const asset = await fetchRelease(profile, version, fetchImpl, { wait, warn, token });
   const digest = asset.digest;
   if (typeof digest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(digest)) {
     throw new Error(`Missing or invalid ${profile.label} release asset digest`);

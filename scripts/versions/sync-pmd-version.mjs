@@ -107,13 +107,14 @@ function releaseDigest(release, tag, name) {
 }
 
 // Reads the archive digest that GitHub publishes for PMD's own release asset.
-// Unauthenticated: no credentials are sent, and redirects are rejected.
-export async function resolvePmdDigest(version, fetchImpl = fetch, { wait = sleep, warn = console.error } = {}) {
+// Redirects are rejected, so an optional token reaches only the fixed api.github.com
+// origin. CI passes one because runners share the anonymous per-IP rate limit.
+export async function resolvePmdDigest(version, fetchImpl = fetch, { wait = sleep, warn = console.error, token } = {}) {
   const { tag, url } = pmdReleaseUrl(version);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const response = await fetchImpl(url, {
-        method: 'GET', headers: { Accept: 'application/vnd.github+json' },
+        method: 'GET', headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) },
         redirect: 'error', signal: AbortSignal.timeout(20_000),
       });
       if (!response.ok) {
