@@ -4,6 +4,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.sdk.resources.Resource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,15 +67,23 @@ class OtelConfigTest {
     }
 
     @Test
+    void aConfiguredServiceNameWins() {
+        var configured = Resource.create(Attributes.of(AttributeKey.stringKey("service.name"), "custom"));
+
+        Assertions.assertSame(configured, OtelConfig.withServiceName(configured, "helidon-se-jvm"));
+    }
+
+    @Test
     void initializeCreatesOpenTelemetryAndBridgeRegistersMeterRegistry() {
         List<MeterRegistry> before = new ArrayList<>(Metrics.globalRegistry.getRegistries());
 
-        OpenTelemetry openTelemetry = OtelConfig.initialize();
+        OpenTelemetry openTelemetry = OtelConfig.initialize("helidon-se-jvm");
         OtelConfig.bridgeMicrometer(openTelemetry);
 
         List<MeterRegistry> after = new ArrayList<>(Metrics.globalRegistry.getRegistries());
 
         assertNotNull(openTelemetry);
+        Assertions.assertTrue(openTelemetry.toString().contains("service.name=\"helidon-se-jvm\""));
         after.removeAll(before);
         assertFalse(after.isEmpty());
     }

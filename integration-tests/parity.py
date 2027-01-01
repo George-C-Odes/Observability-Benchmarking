@@ -420,6 +420,16 @@ def compose_entries(body):
             yield len(found[1]), found[2], (found[3] or "").strip()
 
 
+def add_variable(environment, key, value, anchors, blocks):
+    if key == "<<":
+        # A merge never replaces a key that the service sets itself.
+        for name, shared in blocks[value[1:]].items():
+            environment.setdefault(name, shared)
+    else:
+        # An alias takes the value of its anchor.
+        environment[key] = anchors.get(value[1:], "") if value[:1] == "*" else value
+
+
 def compose_services(text=None):
     """Read the image and environment of each service.
 
@@ -439,13 +449,7 @@ def compose_services(text=None):
             if key == "image":
                 current["image"] = resolve(value)
         elif indent == 6 and section == "environment":
-            final = resolve(value)
-            if key == "<<":
-                # A merge never replaces a key that the service sets itself.
-                current["environment"] = {**blocks[final[1:]], **current["environment"]}
-                continue
-            # An alias takes the value of its anchor.
-            current["environment"][key] = anchors.get(final[1:], "") if final[:1] == "*" else final
+            add_variable(current["environment"], key, resolve(value), anchors, blocks)
     return services
 
 

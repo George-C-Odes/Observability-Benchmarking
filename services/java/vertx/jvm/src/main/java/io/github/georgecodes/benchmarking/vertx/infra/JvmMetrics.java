@@ -17,6 +17,11 @@ public final class JvmMetrics {
     private JvmMetrics() {
     }
 
+    /**
+     * Registers the binders. They stay registered until the application ends.
+     *
+     * @param registry registry that receives the metrics
+     */
     @SuppressWarnings("resource") // JvmGcMetrics lives for the entire application lifetime
     public static void bindTo(MeterRegistry registry) {
         new ClassLoaderMetrics().bindTo(registry);

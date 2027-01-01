@@ -247,6 +247,23 @@ class HelloRoutesTest {
     }
 
     @Test
+    void onlySuccessfulResponsesAreJson() throws Exception {
+        int sparkPort = startRoutes(
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+            newExecutor(),
+            new HelloService(CacheProvider.create(10)),
+            registry
+        );
+
+        HttpResponse<String> success = get(sparkPort, "/hello/platform");
+        HttpResponse<String> failure = get(sparkPort, "/hello/platform?sleep=abc");
+
+        assertEquals("application/json", success.headers().firstValue("Content-Type").orElse(""));
+        assertEquals(500, failure.statusCode());
+        assertTrue(failure.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
+    }
+
+    @Test
     void platformEndpointReturnsResponseAndIncrementsCounter() throws Exception {
         MeterRegistry meterRegistry = new SimpleMeterRegistry();
         int sparkPort = startRoutes(

@@ -59,7 +59,7 @@ public final class HelidonApplication {
         var helloService = new HelloService(cachePort, metricsPort, sleepPort);
 
         // ── Observability: OTel SDK autoconfigure ──
-        OpenTelemetry openTelemetry = OtelConfig.initialize();
+        OpenTelemetry openTelemetry = OtelConfig.initialize(serviceName);
         OtelConfig.bridgeMicrometer(openTelemetry);
         OpenTelemetryAppender.install(openTelemetry);
 

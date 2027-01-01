@@ -35,7 +35,7 @@ Health probes:
 The module exposes only the Gunicorn/Uvicorn settings that are meaningful for
 benchmarking this workload:
 
-- `DJANGO_REACTIVE_WORKERS`
+- `DJANGO_REACTIVE_WORKERS` (Compose sets it to `CORES_LIMIT`)
 - `DJANGO_REACTIVE_BACKLOG`
 - `DJANGO_REACTIVE_REUSE_PORT`
 

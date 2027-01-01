@@ -3,14 +3,18 @@ package io.github.georgecodes.benchmarking.helidon.se.infra.metrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
 import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.instrumentation.micrometer.v1_5.OpenTelemetryMeterRegistry;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.autoconfigure.AutoConfiguredOpenTelemetrySdk;
 import io.opentelemetry.sdk.common.export.GrpcSenderProvider;
+import io.opentelemetry.sdk.resources.Resource;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.stream.Stream;
 
@@ -39,6 +43,9 @@ public final class OtelConfig {
     static final String OKHTTP_GRPC_SENDER_PROVIDER =
             "io.opentelemetry.exporter.sender.okhttp.internal.OkHttpGrpcSenderProvider";
 
+    /** Resource attribute that identifies the service. */
+    private static final AttributeKey<String> SERVICE_NAME = AttributeKey.stringKey("service.name");
+
     /** OTLP signal name for traces. */
     private static final String TRACES_SIGNAL = "traces";
 
@@ -59,14 +66,26 @@ public final class OtelConfig {
      * using the SDK autoconfigure module. Configuration is driven by
      * OTEL_* environment variables.
      *
+     * @param defaultServiceName {@code service.name} to use when no setting provides one
      * @return the initialized {@link OpenTelemetry} instance
      */
-    public static OpenTelemetry initialize() {
+    public static OpenTelemetry initialize(String defaultServiceName) {
         configureGrpcSenderProvider();
-        OpenTelemetrySdk sdk = AutoConfiguredOpenTelemetrySdk.initialize()
+        OpenTelemetrySdk sdk = AutoConfiguredOpenTelemetrySdk.builder()
+                .addResourceCustomizer((resource, _) -> withServiceName(resource, defaultServiceName))
+                .setResultAsGlobal()
+                .build()
                 .getOpenTelemetrySdk();
         log.info("OTel SDK initialized (autoconfigure)");
         return sdk;
+    }
+
+    /** Replaces only the SDK's placeholder, so that every way to set the name still works. */
+    static Resource withServiceName(Resource resource, String defaultServiceName) {
+        String placeholder = Resource.getDefault().getAttribute(SERVICE_NAME);
+        return Objects.equals(resource.getAttribute(SERVICE_NAME), placeholder)
+                ? resource.merge(Resource.create(Attributes.of(SERVICE_NAME, defaultServiceName)))
+                : resource;
     }
 
     static void configureGrpcSenderProvider() {

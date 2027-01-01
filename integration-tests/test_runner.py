@@ -692,6 +692,21 @@ services:
             {"go": {"image": "go:1", "environment": {"A": "15s", "B": "two words"}}},
         )
 
+    def test_event_loops_follow_the_cpu_limit(self):
+        with mock.patch.dict(os.environ, {"CORES_LIMIT": "7"}):
+            services = PARITY.compose_services()
+        for service, name in {
+            "vertx-jvm": "VERTX_EVENT_LOOP_SIZE",
+            "quarkus-jvm": "QUARKUS_VERTX_EVENT_LOOPS_POOL_SIZE",
+            "quarkus-native": "QUARKUS_VERTX_EVENT_LOOPS_POOL_SIZE",
+            "micronaut-jvm": "MICRONAUT_NETTY_EVENT_LOOPS_DEFAULT_NUM_THREADS",
+            "micronaut-native": "MICRONAUT_NETTY_EVENT_LOOPS_DEFAULT_NUM_THREADS",
+            "go": "GOMAXPROCS",
+            "django-reactive": "DJANGO_REACTIVE_WORKERS",
+        }.items():
+            with self.subTest(service=service):
+                self.assertEqual(services[service]["environment"][name], "7")
+
     def test_compose_reader_merges_shared_settings(self):
         text = """x-shared: &shared
   # comment

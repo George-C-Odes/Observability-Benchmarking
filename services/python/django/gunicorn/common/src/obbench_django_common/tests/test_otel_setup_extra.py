@@ -132,6 +132,9 @@ class OTelSetupExtraTests(TestCase):
             "opentelemetry.sdk.metrics.export": types.SimpleNamespace(
                 PeriodicExportingMetricReader=mock.Mock(return_value=metric_reader)
             ),
+            "opentelemetry.sdk.metrics.view": types.SimpleNamespace(
+                DropAggregation=mock.Mock(), View=mock.Mock()
+            ),
             "opentelemetry.sdk.resources": types.SimpleNamespace(Resource=resource_cls),
             "opentelemetry.sdk.trace": types.SimpleNamespace(
                 TracerProvider=mock.Mock(return_value=tracer_provider)
@@ -201,7 +204,6 @@ class OTelSetupExtraTests(TestCase):
         django_logger.addHandler.assert_called_once_with(otel_handler)
 
     def test_active_requests_are_not_exported(self) -> None:
-        from opentelemetry import metrics, trace
         from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
         reader = InMemoryMetricReader()
@@ -212,8 +214,8 @@ class OTelSetupExtraTests(TestCase):
                 "opentelemetry.sdk.metrics.export.PeriodicExportingMetricReader",
                 return_value=reader,
             ),
-            mock.patch.object(metrics, "set_meter_provider") as set_meter_provider,
-            mock.patch.object(trace, "set_tracer_provider") as set_tracer_provider,
+            mock.patch("opentelemetry.metrics.set_meter_provider") as set_meter_provider,
+            mock.patch("opentelemetry.trace.set_tracer_provider") as set_tracer_provider,
             mock.patch.object(otel_setup, "configure_log_export"),
         ):
             otel_setup.configure_sdk_providers()
@@ -225,9 +227,10 @@ class OTelSetupExtraTests(TestCase):
         meter.create_up_down_counter("http.server.active_requests").add(1)
         meter.create_histogram("http.server.request.duration").record(1)
 
+        data = reader.get_metrics_data()
         exported = [
             metric.name
-            for resource_metrics in reader.get_metrics_data().resource_metrics
+            for resource_metrics in (data.resource_metrics if data else [])
             for scope_metrics in resource_metrics.scope_metrics
             for metric in scope_metrics.metrics
         ]
@@ -273,6 +276,7 @@ class OTelSetupExtraTests(TestCase):
             "opentelemetry.exporter.otlp.proto.grpc.trace_exporter",
             "opentelemetry.sdk.metrics",
             "opentelemetry.sdk.metrics.export",
+            "opentelemetry.sdk.metrics.view",
             "opentelemetry.sdk.resources",
             "opentelemetry.sdk.trace",
             "opentelemetry.sdk.trace.export",
