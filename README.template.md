@@ -384,38 +384,29 @@ Traditional unit/integration testing is also present, see under integration-test
 
 ## 📊 Benchmarks
 
+The [benchmarking methodology](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking) describes the procedure, and the [architecture decisions](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/) explain why the results are comparable.
+
+- **Parity:** every service performs the same work and exports the same telemetry. An automated contract checks this for all 25 services.
+- **Verification:** the output of the load generator is compared with the metrics that each service exported to Mimir. Results that do not agree are not published.
+- **Transparency:** framework-specific settings are listed in a [tuning register](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#tuning-register), and results state how much telemetry was delivered under load.
+
 ### Running Benchmarks
 
-#### Manual Benchmark Execution
-
-You can run custom benchmarks using wrk2 directly:
+Start the observability stack and the services, then run the load and verify its result:
 
 ```bash
-# Example: 10 threads, 100 connections, 50000 requests/sec for 60 seconds
-wrk -t10 -c100 -d60s -R50000 --latency http://localhost:8080/api/endpoint
+docker compose --project-directory compose --profile=RAIN_FIRE up -d --force-recreate wrk2
+docker logs -f wrk2
+node scripts/benchmarks/verify-run.mjs
 ```
 
-#### Automated Benchmarking
-
-The repository includes pre-configured load generation scripts accessible via Docker Compose profiles.
-
-**Configuration**: Edit the `.env` file to adjust benchmark parameters:
-- `WRK_THREADS`: Number of worker threads
-- `WRK_CONNECTIONS`: Number of concurrent connections
-- `WRK_RATE`: Target requests per second
-- `WRK_DURATION`: Test duration
-
-**Best Practices**:
-- **Warm-up period**: Run for ~30 seconds before collecting data
-- **JVM workloads**: Run for at least 3 minutes to allow JIT compilation
-- **CPU affinity**: For mixed P/E core CPUs, consider process affinity tools (e.g., Process Lasso on Windows)
-- **Avoid saturation**: Monitor host CPU/memory to ensure the host isn't the bottleneck
+`compose/.env` contains the load settings (`WRK_*`). Its defaults suit a quick check; published results require the longer [procedure](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#procedure).
 
 ### Results
 
-The numbers below are a curated summary of a representative run.
-
 #### Requests Per Second (RPS) — 17/05/2026 (to the closest thousand)
+
+> These figures were recorded before the parity contract, the warm-up, and the verification were introduced. They are kept for reference and will be replaced by a verified run.
 
 | Framework  | Runtime | Mode       | RPS  | Peak Mem (MB) | Image Size (MB) |
 |------------|---------|------------|------|---------------|-----------------|
@@ -453,35 +444,6 @@ The numbers below are a curated summary of a representative run.
 | Django     | CPython | Platform   | 1k   | 161           | 320             |
 | Django     | CPython | Reactive   | 0.7k | 200           | 323             |
 
-> Note: The GitHub Pages landing page may show a “top RPS” number; the table above is the most up-to-date reference.
-
-> For ranking, methodology and how to reproduce see also:
-> - https://george-c-odes.github.io/Observability-Benchmarking/#results
-> - https://george-c-odes.github.io/Observability-Benchmarking/benchmarking
-
-#### Fairness Notes
-- Helidon 4 is virtual-thread–first; reactive HTTP server mode was removed in v4 → other modes are N/A by design.
-- Helidon JVM builds have been optimized with jlink, which reduces image size significantly.
-- Helidon MP adds MicroProfile CDI/JAX-RS overhead on top of the SE engine.
-- Micronaut somewhat combines reactive and virtual threads with its experimental loom carrier property (in-use for jvm, not supported in native).
-- Javalin supports virtual threads (blocking on VT) but does not provide a reactive HTTP model.
-- Spark Java is blocking-only in its official latest version, with also virtual threads support via its Zoomba fork.
-- Dropwizard 5.x runs on Jetty 12 + Jersey 3; thread mode (platform or virtual) is selected at startup via `THREAD_MODE` env var. No reactive HTTP model.
-- Vert.x 5.x is a fully reactive, event-loop–based framework (Netty); only the reactive endpoint is benchmarked — platform and virtual thread modes are N/A by design.
-- Pekko {{PEKKO_VERSION}} is a fully reactive HTTP toolkit running on the Pekko actor system's ForkJoin dispatcher; only the reactive endpoint is benchmarked — platform and virtual thread modes are N/A by design. The module uses direct Pekko HTTP.
-- Django {{DJANGO_VERSION}} runs on CPython {{PYTHON_VERSION}} behind Gunicorn. The platform module uses `gthread` (threaded WSGI) workers; the reactive module uses `UvicornWorker` (ASGI). Python's GIL limits true parallelism; throughput is significantly lower than JVM and Go implementations — included for cross-language comparison.
-- Reactive means true non-blocking HTTP pipelines (event loop and backpressure), not "blocking code wrapped in reactive types."
-- Native builds use GraalVM Native Image with framework-recommended settings.
-- All tests:
-  - same endpoint logic
-  - similar payload sizes
-  - keep-alive enabled
-  - no TLS
-  - identical load profiles
-  - inside the same docker network
-- Go without tracing
-  - In short local runs, turning traces off made the same Go service about 1.8 times faster. Numbers without equivalent instrumentation are therefore not listed.
-
 ### Test Environment
 
 #### Hardware & Platform
@@ -493,7 +455,7 @@ The numbers below are a curated summary of a representative run.
 
 #### Container Configuration
 - **CPU Limit**: 2 vCPUs per service container
-- **Memory**: Dynamically allocated
+- **Memory Limit**: 832 MB per service container
 - **Network**: Docker bridge network
 
 #### Software Versions
@@ -964,9 +926,8 @@ The documentation includes portfolio-oriented content highlighting the skills de
 **Cause**: JVM JIT compilation, container initialization, cache warming.
 
 **Workaround**: 
-- Run a 30-60-second warm-up before collecting benchmark data
-- For JVM workloads, allow 2–3 minutes for optimal JIT compilation
-- Always cross-reference `/results` data with Grafana metrics
+- Set `WRK_WARMUP`; the slowest JVM services needed about 150 seconds to reach a stable rate
+- Verify each run with `node scripts/benchmarks/verify-run.mjs`
 
 ### Connectivity Errors on Startup
 **Issue**: Services may log connection errors immediately after stack startup.

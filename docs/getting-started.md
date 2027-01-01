@@ -173,8 +173,12 @@ WRK_SLEEP_INIT: 20
 WRK_THREADS: 5
 # wrk2 client number of concurrent open connections
 WRK_CONNECTIONS: 200
+# Load before each measurement, with a discarded result
+WRK_WARMUP: 30s
+# Seconds without load after each warm-up and measurement, so that telemetry can arrive
+WRK_SETTLE: 30
 # wrk2 client test duration (per endpoint)
-WRK_DURATION: 3m
+WRK_DURATION: 30s
 # wrk2 client target rate of requests per second, total across all threads
 WRK_RATE: 120000
 # If true, exports the wrk2 benchmark log to file
@@ -391,53 +395,21 @@ docker compose --project-directory compose --profile=OBS --profile=SERVICES up -
 - macOS/Linux:
   - `sleep 30`
 
-### 2. Manual Benchmark with wrk2
+### 2. Run the load
 
 ```bash
-# Install wrk2 (if not using Docker)
-# On Ubuntu/Debian:
-sudo apt-get install build-essential libssl-dev git
-git clone https://github.com/giltene/wrk2.git
-cd wrk2
-make
-sudo cp wrk /usr/local/bin/
-
-# Run benchmark
-wrk2 -t 8 -c 200 -d 180s -R 80000 --latency \
-  http://localhost:8080/hello/platform
-```
-
-### 3. Automated Benchmark (Docker)
-
-```bash
-# Use the pre-configured load generator
+# Benchmarks every endpoint in config/benchmark-targets.txt
 docker compose --project-directory compose --profile=RAIN_FIRE up --force-recreate -d
-
-# Monitor in Grafana
-# Results saved to ./results/
+docker logs -f wrk2
 ```
 
-### 4. Analyze Results
-
-#### Windows (PowerShell)
-
-```powershell
-# View wrk2 output (adjust file name/path to your run)
-Get-Content results\latest-benchmark.txt
-
-# Check Docker stats
-docker stats --no-stream
-```
-
-#### macOS / Linux
+### 3. Verify the result
 
 ```bash
-# View wrk2 output
-cat results/latest-benchmark.txt
-
-# Check Docker stats
-docker stats --no-stream
+node scripts/benchmarks/verify-run.mjs
 ```
+
+The command compares the wrk2 logs with the metrics that the services exported to Mimir, and writes `summary.md` to the run directory in `results/benchmarks`. The [methodology](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#verification) explains the verdicts and the settings for publishable results.
 
 ## Screenshots and reporting
 

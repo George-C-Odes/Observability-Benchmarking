@@ -43,7 +43,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                 <div class="feature-card">
                     <i class="fas fa-rocket" aria-hidden="true"></i>
                     <h3>High Performance</h3>
-                    <p>Benchmark results up to 65,000 RPS on CPU-limited containers (2 vCPUs)</p>
+                    <p>Frameworks compared under equal conditions on CPU-limited containers (2 vCPUs)</p>
                 </div>
                 <div class="feature-card">
                     <i class="fas fa-eye" aria-hidden="true"></i>
@@ -149,6 +149,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
         <div class="container">
             <h2 id="results-heading">Benchmark Results</h2>
             <p class="lead"><strong>At-a-glance results [17/05/2026] [2 vCPUs] </strong>Performance comparison of different frameworks and concurrency models on CPU-limited containers ordered by RPS, Peak Mem, and Image Size.</p>
+            <p class="results-methodology">These figures were recorded before the <a href="{{ '/docs/adr/0002-define-benchmark-parity' | relative_url }}">parity contract</a> and the <a href="{{ '/docs/adr/0006-verify-results-with-server-side-telemetry' | relative_url }}">verification of results</a> were introduced. They will be replaced by a verified run.</p>
 
             <div class="tier-legend">
                 <span class="tier-badge tier-elite"><i class="fas fa-bolt" aria-hidden="true"></i> Elite (40k+)</span>
@@ -496,7 +497,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
             </div>
 
             <p class="results-methodology">
-                See <a href="{{ '/docs/benchmarking' | relative_url }}">Benchmarking Methodology</a> for reproducibility details and interpretation.
+                See <a href="{{ '/docs/benchmarking' | relative_url }}">Benchmarking Methodology</a> for the procedure and interpretation, and <a href="{{ '/docs/adr/' | relative_url }}">Architecture Decisions</a> for the reasons behind it.
             </p>
 
             <div class="results-insights">

@@ -23,6 +23,8 @@ apply_tz
 TARGETS_FILE="${WRK_TARGETS_FILE:-/workspace/config/benchmark-targets.txt}"
 THREADS="${WRK_THREADS:-4}"
 CONNECTIONS="${WRK_CONNECTIONS:-200}"
+WARMUP="${WRK_WARMUP:-0}"
+SETTLE="${WRK_SETTLE:-30}"
 DURATION="${WRK_DURATION:-30s}"
 RATE="${WRK_RATE:-500}"
 SLEEP_BETWEEN="${WRK_SLEEP_BETWEEN:-10}"
@@ -32,14 +34,15 @@ SAVE_LOGS="${WRK_SAVE_LOGS:-true}"
 EXPORT_DIR="${WRK_EXPORT_DIR:-}"
 
 BASE_DIR="${WRK_BENCH_DIR:-/benchmarks}"
-DATE_DIR="$(now_date_dir)"
-BENCH_DIR="${BASE_DIR}/${DATE_DIR}"
+# One directory per run, so that its settings and its logs cannot be mixed with another run's.
+RUN_ID="$(now_date_dir)_$(now_time_stamp)"
+BENCH_DIR="${BASE_DIR}/${RUN_ID}"
 
 mkdir -p "${BENCH_DIR}" || true
 
 if ! can_write_dir "${BENCH_DIR}"; then
   fallback_base="${WRK_BENCH_FALLBACK_DIR:-/tmp/benchmarks}"
-  fallback="${fallback_base}/${DATE_DIR}_uid$(id -u)_$(now_time_stamp)"
+  fallback="${fallback_base}/${RUN_ID}_uid$(id -u)"
   echo "[wrk2] WARN: ${BENCH_DIR} is not writable; using ${fallback} instead"
   BENCH_DIR="${fallback}"
   mkdir -p "${BENCH_DIR}" || true
@@ -80,7 +83,7 @@ export_log() {
     return 0
   fi
   local dest_dir
-  dest_dir="${EXPORT_DIR}/$(now_date_dir)"
+  dest_dir="${EXPORT_DIR}/${RUN_ID}"
   mkdir -p "${dest_dir}" 2>/dev/null || true
 
   local dest_file
@@ -130,6 +133,54 @@ url_label() {
   local url=$1
   # Strip only the HTTP prefix; retain the HTTPS scheme to distinguish target labels.
   echo "${url#http://}" | sed 's|[/:.]|_|g'
+}
+
+# ========================
+# Machine-readable record of the run
+# ========================
+
+json_string() {
+  local value=${1//\\/\\\\}
+  printf '"%s"' "${value//\"/\\\"}"
+}
+
+# Settings that apply to every measurement of this run.
+write_run_record() {
+  local file="${BENCH_DIR}/run.json"
+  {
+    printf '{"schema":1,"runId":%s,"startedAt":%s,' "$(json_string "${RUN_ID}")" "$(epoch_seconds)"
+    printf '"threads":%s,"connections":%s,"rate":%s,' "${THREADS}" "${CONNECTIONS}" "${RATE}"
+    printf '"warmup":%s,"settle":%s,"duration":%s,' \
+      "$(json_string "${WARMUP}")" "${SETTLE}" "$(json_string "${DURATION}")"
+    printf '"iterations":%s,"targets":%s}\n' "${ITERATIONS}" "${ITER_BENCH_TOTAL}"
+  } > "${file}"
+  export_log "${file}"
+}
+
+# One line per measurement. Between "start" and "settled" the service served this measurement
+# and nothing else, and its telemetry has arrived, so its counters can be compared with the log.
+append_measurement() {
+  local url=$1 iter=$2 log=$3 start=$4 end=$5 settled=$6 status=$7
+  local file="${BENCH_DIR}/measurements.ndjson"
+  printf '{"url":%s,"iteration":%s,"log":%s,"start":%s,"end":%s,"settled":%s,"exitCode":%s}\n' \
+    "$(json_string "${url}")" "${iter}" "$(json_string "${log}")" \
+    "${start}" "${end}" "${settled}" "${status}" >> "${file}"
+  export_log "${file}"
+}
+
+warmup_enabled() {
+  [[ ! "${WARMUP}" =~ ^0*[smh]?$ ]]
+}
+
+run_load() {
+  "${WRK_BIN:-/wrk2/wrk}" -t"${THREADS}" -c"${CONNECTIONS}" -d"$1" -R"${RATE}" --timeout 10s --latency "$2" 2>&1
+}
+
+settle() {
+  if [[ "${SETTLE}" != "0" ]]; then
+    echo "[wrk2] settling ${SETTLE}s ($1)"
+    sleep "${SETTLE}"
+  fi
 }
 
 # Enhanced run printout:
@@ -183,21 +234,34 @@ run_wrk_one() {
   echo "  url:         ${url}"
   echo "  threads:     ${THREADS}"
   echo "  connections: ${CONNECTIONS}"
+  echo "  warm-up:     ${WARMUP}"
   echo "  duration:    ${DURATION}"
   echo "  rate:        ${RATE}"
   if [[ "${SAVE_LOGS}" = "true" ]]; then
     echo "  output:      ${outfile}"
   fi
 
-  local wrk_bin
-  wrk_bin="${WRK_BIN:-/wrk2/wrk}"
+  if warmup_enabled; then
+    echo "[wrk2] warming up for ${WARMUP} (result discarded)"
+    run_load "${WARMUP}" "${url}" > /dev/null || echo "[wrk2] WARN: the warm-up failed"
+    settle "the telemetry of the warm-up arrives"
+  fi
+
+  local start end status=0
+  start="$(epoch_seconds)"
+  if [[ "${SAVE_LOGS}" = "true" ]]; then
+    run_load "${DURATION}" "${url}" | tee "${outfile}" || status=$?
+  else
+    run_load "${DURATION}" "${url}" || status=$?
+  fi
+  end="$(epoch_seconds)"
 
   if [[ "${SAVE_LOGS}" = "true" ]]; then
-    "${wrk_bin}" -t"${THREADS}" -c"${CONNECTIONS}" -d"${DURATION}" -R"${RATE}" --timeout 10s "${url}" 2>&1 | tee "${outfile}"
     export_log "${outfile}"
-  else
-    "${wrk_bin}" -t"${THREADS}" -c"${CONNECTIONS}" -d"${DURATION}" -R"${RATE}" --timeout 10s "${url}" 2>&1
+    settle "the telemetry of the measurement arrives"
+    append_measurement "${url}" "${iter}" "${filename}" "${start}" "${end}" "$(epoch_seconds)" "${status}"
   fi
+  return "${status}"
 }
 
 # ========================
@@ -229,6 +293,11 @@ if [[ "${ITER_BENCH_TOTAL}" -eq 0 ]]; then
 fi
 
 echo "[wrk2] loaded ${ITER_BENCH_TOTAL} benchmark target(s) from ${TARGETS_FILE}"
+
+if [[ "${SAVE_LOGS}" = "true" ]]; then
+  write_run_record
+  echo "[wrk2] run ${RUN_ID}"
+fi
 
 # Totals for progress printout:
 TOTAL_ITER="${ITERATIONS}"

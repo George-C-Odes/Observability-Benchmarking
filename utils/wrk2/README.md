@@ -71,6 +71,35 @@ The script also supports help output:
 docker compose --project-directory compose -f compose/utils.yml exec wrk2 /script/benchmark.sh --help
 ```
 
+## Verifying a run
+
+The wrk2 output alone is not accepted as evidence for a published result ([ADR-0006](../../docs/adr/0006-verify-results-with-server-side-telemetry.md)). After a run, compare it with the metrics that the services exported to Mimir:
+
+```bash
+# Latest run in results/benchmarks
+node scripts/benchmarks/verify-run.mjs
+# A specific run
+node scripts/benchmarks/verify-run.mjs results/benchmarks/20270101_120000
+```
+
+The command needs Node.js 24 or later and the running observability stack. Run it before restarting any service, because it also records which containers were measured. It writes `summary.json` and `summary.md` to the run directory.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | Every measurement is verified |
+| 1 | At least one measurement is disputed, unverified, or failed |
+| 2 | The check could not run, for example because Mimir is not reachable |
+
+`MIMIR_URL` selects another Mimir instance (default `http://127.0.0.1:9009`), and `DOCKER_CLI` another Docker executable.
+
+A published run needs the protocol in [ADR-0007](../../docs/adr/0007-separate-warm-up-and-measurement.md):
+
+```bash
+WRK_WARMUP=180s WRK_DURATION=180s WRK_ITERATIONS=3 \
+  docker compose --project-directory compose --profile=RAIN_FIRE up -d --force-recreate wrk2
+docker logs -f wrk2
+```
+
 ## Output locations & filenames
 
 The benchmark script can write logs to:
@@ -81,7 +110,9 @@ The benchmark script can write logs to:
 2. **Export to host** under `WRK_EXPORT_DIR` (default empty).
    - In compose, this is `/exports` and is bind-mounted to `results/benchmarks` in the repository.
    - Each completed benchmark log is immediately copied to:
-     - `/exports/YYYYMMDD/<same_filename>`
+     - `/exports/<run-id>/<same_filename>`
+
+Each run has its own directory, named after its start time (`YYYYMMDD_HHMMSS`). It also contains `run.json` with the load settings and `measurements.ndjson` with the time window of each measurement. Both are needed to verify the run.
 
 ### Filename format
 
@@ -132,6 +163,8 @@ The `wrk2` service in `compose/utils.yml` wires these (you can override via `.en
 - Load shape:
   - `WRK_THREADS`
   - `WRK_CONNECTIONS`
+  - `WRK_WARMUP` (load before each measurement with a discarded result, `0` = none)
+  - `WRK_SETTLE` (seconds without load after each warm-up and measurement, so that telemetry can arrive)
   - `WRK_DURATION` (e.g. `30s`, `3m`)
   - `WRK_RATE` (required for wrk2 `-R`)
 

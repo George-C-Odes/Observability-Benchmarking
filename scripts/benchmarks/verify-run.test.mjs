@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { temporaryDirectory } from '../test-helpers.mjs';
+import { describeContainer, readEnvironment } from './environment.mjs';
+import { growth, judge, median, parseTarget, parseWrkLog, publicationProblems, quantileLimit, queries, serverEvidence, summarize } from './evidence.mjs';
+import { collect, latestRun, mimirClient, renderSummary, verify } from './verify-run.mjs';
+
+const url = 'http://go:8080/hello/virtual';
+const log = `Running 30s test @ ${url}
+  Thread Stats   Avg      Stdev     Max   +/- Stdev
+    Latency    15.18s     2.99s   22.02s    64.62%
+  Latency Distribution (HdrHistogram - Recorded Latency)
+ 50.000%  500.00us
+ 90.000%    1.50ms
+ 99.000%   15.18s
+ 99.900%    1.20m
+100.000%    1.30m
+  300000 requests in 30.00s, 142.19MB read
+Requests/sec:  10000.00
+Transfer/sec:      4.74MB
+`;
+const client = { requests: 300_000, seconds: 30, requestsPerSecond: 10_000, errors: 0, latencyMs: {} };
+const server = { requests: 300_150, applicationRequests: 300_150, errors: 0, decreased: false, complete: true, spans: 150_000, meanMs: 1, p99LimitMs: 2 };
+const context = { exitCode: 0, connections: 200, wallSeconds: 30 };
+const sample = (value, metric = {}) => ({ metric, value: [0, String(value)] });
+
+test('reads the totals, errors, and latency of a wrk2 log', () => {
+  assert.deepEqual(parseWrkLog(log), { ...client, latencyMs: { p50: 0.5, p90: 1.5, p99: 15_180, p999: 72_000 } });
+  const failed = log.replace('Requests/sec', '  Socket errors: connect 1, read 2, write 3, timeout 4\n  Non-2xx or 3xx responses: 5\nRequests/sec');
+  assert.equal(parseWrkLog(failed).errors, 15);
+  assert.equal(parseWrkLog('unable to connect to go:8080 Connection refused\n'), null);
+});
+
+test('accepts only benchmark routes, because the URL reaches PromQL', () => {
+  assert.deepEqual(parseTarget(url), { service: 'go', mode: 'virtual' });
+  for (const invalid of ['http://go:8080/ready', 'http://go"}:8080/hello/virtual', `${url}"}`, 'https://go:8080/hello/virtual']) {
+    assert.throws(() => parseTarget(invalid), /Not a benchmark target/);
+  }
+  assert.match(queries({ service: 'go', mode: 'virtual' }).spans, /service_name="go".*span_name=~"GET \/\?hello\/virtual"/);
+});
+
+test('adds the growth of every series, including one that appeared during the load', () => {
+  const grown = growth([sample(10, { a: '1', b: '2' })], [sample(15, { b: '2', a: '1' }), sample(7, { a: '9' })]);
+  assert.deepEqual(grown.map(({ value }) => value), [5, 7]);
+});
+
+test('reports the bucket limit of a quantile instead of an interpolated value', () => {
+  const buckets = [['0.01', 50], ['0.005', 20], ['+Inf', 100], ['0.1', 99]].map(([le, value]) => ({ metric: { le }, value }));
+  assert.deepEqual([0.1, 0.5, 0.51, 0.99].map((share) => quantileLimit(buckets, share)), [0.005, 0.01, 0.1, 0.1]);
+  assert.equal(quantileLimit(buckets, 0.999), null);
+  assert.equal(quantileLimit([], 0.5), null);
+});
+
+test('separates the evidence of the load from earlier requests', () => {
+  const snapshot = (count, failed, seconds) => ({
+    count: [sample(count, { http_response_status_code: '200' }), sample(failed, { http_response_status_code: '500' })],
+    sum: [sample(seconds)], buckets: [sample(count, { le: '0.01' }), sample(count, { le: '+Inf' })],
+    application: [sample(count)], spans: [sample(count / 2)],
+  });
+  const evidence = serverEvidence({ before: snapshot(100, 1, 1), after: snapshot(300, 3, 3), newest: { count: 50, spans: 50 } }, 50);
+  assert.equal(evidence.requests, 202);
+  assert.equal(evidence.errors, 2);
+  assert.equal(evidence.applicationRequests, 200);
+  assert.equal(evidence.spans, 100);
+  assert.equal(evidence.meanMs.toFixed(3), '9.901');
+  assert.equal(evidence.complete, true);
+  const noBuckets = { ...snapshot(300, 3, 3), buckets: [] };
+  assert.equal(serverEvidence({ before: snapshot(100, 1, 1), after: noBuckets, newest: { count: 50, spans: 50 } }, 50).p99LimitMs, null);
+  const late = serverEvidence({ before: snapshot(1, 0, 1), after: snapshot(0, 0, 1), newest: { count: 49, spans: 49 } }, 50);
+  assert.deepEqual([late.complete, late.spans, late.decreased], [false, null, true]);
+});
+
+test('verifies a result only when both counters agree with wrk2', () => {
+  assert.deepEqual(judge(client, server, context), { verdict: 'verified', reasons: [] });
+  // 200 requests in flight and 0.1% of 300,000.
+  assert.equal(judge(client, { ...server, requests: 300_500 }, context).verdict, 'verified');
+  for (const [changes, options, reason] of [
+    [{ requests: 300_501 }, {}, /HTTP metric counted 300501 requests, wrk2 300000/],
+    [{ applicationRequests: 290_000 }, {}, /application counter counted 290000/],
+    [{ decreased: true }, {}, /restarted/],
+    [{}, { wallSeconds: 33 }, /took 33 s, wrk2 reports 30 s/],
+  ]) {
+    const { verdict, reasons } = judge(client, { ...server, ...changes }, { ...context, ...options });
+    assert.equal(verdict, 'disputed');
+    assert.match(reasons.join(), reason);
+  }
+});
+
+test('does not verify a failed load or missing telemetry', () => {
+  assert.equal(judge(null, server, context).verdict, 'failed');
+  assert.equal(judge(client, server, { ...context, exitCode: 1 }).verdict, 'failed');
+  assert.equal(judge({ ...client, errors: 1 }, server, context).verdict, 'failed');
+  assert.equal(judge(client, { ...server, errors: 1 }, context).verdict, 'failed');
+  assert.equal(judge(client, { ...server, complete: false }, context).verdict, 'unverified');
+});
+
+test('publishes the median of at least three verified iterations', () => {
+  const iteration = (requestsPerSecond, verdict = 'verified') => ({ url, client: { ...client, requestsPerSecond }, server, verdict });
+  const [target] = summarize([iteration(9000), iteration(12_000), iteration(10_000)], []);
+  assert.equal(target.requestsPerSecond, 10_000);
+  assert.equal(target.spread, 0.3);
+  assert.equal(target.serverRequestsPerSecond, 10_005);
+  assert.equal(target.publishable, true);
+  assert.equal(summarize([iteration(1), iteration(1)], [])[0].publishable, false);
+  const [disputed] = summarize([iteration(1), iteration(1), iteration(1), iteration(1, 'disputed')], []);
+  assert.deepEqual([disputed.verdict, disputed.publishable], ['disputed', false]);
+  assert.equal(summarize([iteration(1), iteration(1), iteration(1)], ['a problem'])[0].publishable, false);
+  assert.equal(median([4, 1, 3, 2]), 2.5);
+});
+
+test('withholds a run that does not follow the protocol or cannot be traced', () => {
+  const settings = { warmup: '3m', duration: '180s' };
+  const environment = { commit: 'abc', uncommittedChanges: false, containers: { go: { measured: true } } };
+  assert.deepEqual(publicationProblems(settings, environment), []);
+  for (const [changedSettings, changedEnvironment, reason] of [
+    [{ warmup: '0' }, {}, /warm-up is shorter/],
+    [{ warmup: '179s' }, {}, /warm-up is shorter/],
+    [{ duration: '30s' }, {}, /measurement is shorter/],
+    [{}, { commit: null }, /commit is unknown/],
+    [{}, { uncommittedChanges: true }, /uncommitted changes/],
+    [{}, { uncommittedChanges: null }, /uncommitted changes/],
+    [{}, { containers: { go: null } }, /gone or has restarted: go/],
+    [{}, { containers: { go: { measured: false } } }, /gone or has restarted: go/],
+  ]) {
+    const problems = publicationProblems({ ...settings, ...changedSettings }, { ...environment, ...changedEnvironment });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], reason);
+  }
+});
+
+test('asks Mimir for a vector and reports every other answer', async () => {
+  const requests = [];
+  const answer = (body, ok = true) => async (target, options) => {
+    requests.push([target.href, String(options.body), options.redirect]);
+    return { ok, status: ok ? 200 : 500, json: async () => body };
+  };
+  const vector = { status: 'success', data: { resultType: 'vector', result: [sample(1)] } };
+  assert.deepEqual(await mimirClient('http://127.0.0.1:9009', answer(vector))('up', 5), [sample(1)]);
+  assert.deepEqual(requests, [['http://127.0.0.1:9009/prometheus/api/v1/query', 'query=up&time=5', 'error']]);
+  await assert.rejects(mimirClient('http://mimir', answer({}, false))('up', 5), /answered 500/);
+  await assert.rejects(mimirClient('http://mimir', answer({ status: 'success', data: {} }))('up', 5), /no vector/);
+  const unreachable = mimirClient('http://mimir:9009', async () => { throw new TypeError('fetch failed'); });
+  await assert.rejects(unreachable('up', 5), { message: 'Mimir is not reachable at http://mimir:9009' });
+  assert.throws(() => mimirClient('file:///etc/passwd'), /Unsupported Mimir URL/);
+});
+
+test('reads the counters at the start and after the settle time', async () => {
+  const times = [];
+  const query = async (selector, time) => {
+    times.push(time);
+    return selector.startsWith('max(timestamp') ? [sample(140)] : [sample(time)];
+  };
+  const { before, after, newest } = await collect(query, { url, start: 100, settled: 160 });
+  assert.deepEqual([before.count[0].value[1], after.spans[0].value[1], newest.count, newest.spans], ['100', '160', 140, 140]);
+  assert.deepEqual([...new Set(times)].toSorted((a, b) => a - b), [100, 160]);
+  const nothing = await collect(async () => [], { url, start: 1, settled: 2 });
+  assert.deepEqual(nothing.newest, { count: 0, spans: 0 });
+});
+
+const container = {
+  Image: 'sha256:0123456789abcdef', State: { StartedAt: '2027-01-01T00:00:00Z' },
+  Config: { Image: 'go:1', Env: ['OTEL_TRACES_SAMPLER=parentbased_always_on', 'OTEL_EXPORTER_OTLP_HEADERS=secret', 'QUARKUS_OTEL_BSP_SCHEDULE_DELAY=5000ms'] },
+  HostConfig: { NanoCpus: 2e9, Memory: 832 * 1024 ** 2, CpusetCpus: '0-15' },
+};
+const startedAt = Date.parse('2027-01-01T01:00:00Z') / 1000;
+
+test('records the measured container without its credentials', () => {
+  const described = describeContainer(container, startedAt);
+  assert.deepEqual(described.telemetry, { OTEL_TRACES_SAMPLER: 'parentbased_always_on', QUARKUS_OTEL_BSP_SCHEDULE_DELAY: '5000ms' });
+  assert.deepEqual([described.cpus, described.memoryMb, described.measured], [2, 832, true]);
+  assert.equal(describeContainer(container, startedAt - 7200).measured, false);
+  assert.doesNotMatch(JSON.stringify(described), /secret/);
+});
+
+test('keeps going when a container or the repository cannot be read', (t) => {
+  const before = process.env.DOCKER_CLI;
+  process.env.DOCKER_CLI = process.execPath;
+  t.after(() => (before === undefined ? delete process.env.DOCKER_CLI : Object.assign(process.env, { DOCKER_CLI: before })));
+  const { commit, containers, uncommittedChanges } = readEnvironment(['go'], startedAt, () => null);
+  assert.deepEqual([commit, uncommittedChanges, containers], [null, null, { go: null }]);
+  const found = readEnvironment(['go'], startedAt, (_, [command]) => (command === 'container' ? JSON.stringify([container]) : 'value'));
+  assert.equal(found.containers.go.image, 'go:1');
+});
+
+test('verifies a recorded run from its files and renders it', async (t) => {
+  const root = temporaryDirectory(t, 'verify-run-');
+  assert.throws(() => latestRun(root), /No run found/);
+  for (const name of ['20270101_000000', '20270102_000000', 'notes']) mkdirSync(path.join(root, name));
+  const directory = latestRun(root);
+  assert.equal(path.basename(directory), '20270102_000000');
+  const settings = { schema: 1, runId: '20270102_000000', startedAt, threads: 5, connections: 200, rate: 120_000, warmup: '120s', settle: 30, duration: '30s', iterations: 1, targets: 1 };
+  const measurement = { url, iteration: 1, log: 'a.log', start: 1000, end: 1030, settled: 1060, exitCode: 0 };
+  const save = (name, text) => writeFileSync(path.join(directory, name), text);
+  save('run.json', JSON.stringify(settings));
+  save('measurements.ndjson', `${JSON.stringify(measurement)}\n`);
+  save('a.log', log);
+  const query = (counted) => async (selector, time) => {
+    if (selector.startsWith('max(timestamp')) return [sample(1045)];
+    return [sample(time === 1000 ? 5 : counted + 5, { http_response_status_code: '200', le: '0.01' })];
+  };
+  const environment = () => ({ commit: 'abc', uncommittedChanges: true, docker: '29', host: { cpu: 'CPU', threads: 32, memoryGb: 32, os: 'Linux' },
+    containers: { go: describeContainer(container, startedAt), gone: null } });
+  const report = await verify(directory, query(300_100), environment);
+  assert.equal(report.targets[0].verdict, 'verified');
+  const text = renderSummary(report);
+  assert.match(text, /\| go \| virtual \| 1 \| 10,000 \| 10,003 \| 0\.0% \|.*\| 100\.0% \| verified \| no \|/);
+  assert.match(text, /with uncommitted changes/);
+  assert.match(text, /\| gone \| not found \|/);
+  assert.match(text, /cannot be published[^]*measurement is shorter than 180 s[^]*restarted: gone/);
+  assert.doesNotMatch(text, /need attention/);
+  assert.match(renderSummary(await verify(directory, query(200_000), environment)), /need attention[^]*disputed: the HTTP metric counted 200000/);
+  save('measurements.ndjson', JSON.stringify({ ...measurement, log: '../a.log' }));
+  await assert.rejects(verify(directory, query(1), environment), /Unexpected log name/);
+  save('run.json', JSON.stringify({ ...settings, schema: 2 }));
+  await assert.rejects(verify(directory, query(1), environment), /Unsupported run schema/);
+});

@@ -128,11 +128,11 @@ otelcol.exporter.otlp "tempo" {
 			insecure = true
 		}
 	}
-    // Optimisations for 100k req/s
+    // Counts batches of 4096 spans or more, so the queue must stay short to fit in memory.
     sending_queue {
         enabled = true
         num_consumers = 10
-        queue_size = 10000
+        queue_size = 200
     }
     retry_on_failure {
         enabled = true
@@ -341,9 +341,10 @@ otelcol.receiver.otlp "ingest" {
 
 // =================== Processors ===================
 otelcol.processor.memory_limiter "limit" {
-  limit          = "12GiB"
-  spike_limit    = "2048MiB"
-  check_interval = "3s"
+  // Must leave room for the rest of the stack in Docker's memory (17 GB on the reference host).
+  limit          = "4GiB"
+  spike_limit    = "1GiB"
+  check_interval = "1s"
   output {
     logs    = [otelcol.processor.transform.normalize_service.input]
     traces  = [otelcol.processor.transform.normalize_service.input]
@@ -422,6 +423,8 @@ loki.process "otlp_logs" {
 
 // Generate span metrics with exemplars to enable metrics↔traces correlation
 otelcol.connector.spanmetrics "spanmetrics" {
+  // Same interval as the services' own metrics, so that both can be compared after a benchmark.
+  metrics_flush_interval = "15s"
   histogram {
     explicit {
       buckets = ["1ms", "5ms", "10ms", "25ms", "50ms", "100ms", "250ms", "500ms", "1s", "2.5s", "5s", "10s"]

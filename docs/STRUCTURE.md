@@ -83,8 +83,8 @@ Integration test harness and logs.
 
 Benchmark outputs and run summaries.
 
-- `results/benchmarks/…` contains timestamped runs.
-- See `results/README.md` for the recommended per-run folder structure and metadata.
+- `results/benchmarks/<run-id>/` contains local runs (not tracked), `results/published/<run-id>/` the runs behind published figures.
+- See `results/README.md` for the files of a run and the publishing steps.
 
 ### `scripts/`
 

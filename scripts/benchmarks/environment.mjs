@@ -1,0 +1,54 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import os from 'node:os';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { findDocker } from '../ci/django-image-smoke.mjs';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+
+// Fixed install locations, so that PATH cannot substitute another executable.
+const gitLocations = process.platform === 'win32'
+  ? [String.raw`C:\Program Files\Git\cmd\git.exe`]
+  : ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'];
+
+// Only these variables are copied: a container's environment can also hold credentials.
+const telemetrySetting = /^(QUARKUS_)?OTEL_(TRACES_SAMPLER(_ARG)?|METRIC_EXPORT_INTERVAL|(BSP|BLRP)_(SCHEDULE_DELAY|MAX_QUEUE_SIZE|MAX_EXPORT_BATCH_SIZE))=/;
+
+export function run(executable, args) {
+  const { status, stdout } = spawnSync(executable, args, { cwd: root, encoding: 'utf8', timeout: 30_000, windowsHide: true });
+  return status === 0 ? stdout.trim() : null;
+}
+
+export function describeContainer(details, startedAt) {
+  const settings = details.Config.Env.filter((entry) => telemetrySetting.test(entry)).toSorted((a, b) => a.localeCompare(b));
+  return {
+    image: details.Config.Image,
+    imageId: details.Image,
+    cpus: details.HostConfig.NanoCpus / 1e9,
+    memoryMb: details.HostConfig.Memory / 1024 ** 2,
+    cpuset: details.HostConfig.CpusetCpus,
+    // A container that started later is not the one that was measured.
+    measured: Date.parse(details.State.StartedAt) / 1000 <= startedAt,
+    telemetry: Object.fromEntries(settings.map((entry) => entry.split(/=(.*)/s, 2))),
+  };
+}
+
+// Returns null for what cannot be determined; a missing detail must not stop the comparison.
+export function readEnvironment(services, startedAt, execute = run) {
+  const git = gitLocations.find((location) => existsSync(location));
+  const docker = findDocker();
+  const containers = {};
+  for (const service of services) {
+    const output = execute(docker, ['container', 'inspect', service]);
+    containers[service] = output ? describeContainer(JSON.parse(output)[0], startedAt) : null;
+  }
+  const changes = git ? execute(git, ['status', '--porcelain', '--untracked-files=no']) : null;
+  return {
+    commit: git ? execute(git, ['rev-parse', 'HEAD']) : null,
+    uncommittedChanges: changes === null ? null : changes !== '',
+    docker: execute(docker, ['version', '--format', '{{.Server.Version}}']),
+    host: { cpu: os.cpus()[0]?.model.trim() ?? null, threads: os.cpus().length, memoryGb: Math.round(os.totalmem() / 1024 ** 3), os: `${os.type()} ${os.release()}` },
+    containers,
+  };
+}

@@ -32,6 +32,10 @@ now_time_stamp() {
   date +"%H%M%S"
 }
 
+epoch_seconds() {
+  date +%s
+}
+
 bool_is_true() {
   case "${1:-}" in
     1|true|TRUE|yes|YES|y|Y|on|ON) return 0 ;;
@@ -59,6 +63,8 @@ print_common_vars() {
 
   local DEFAULT_THREADS="4"
   local DEFAULT_CONNECTIONS="200"
+  local DEFAULT_WARMUP="0"
+  local DEFAULT_SETTLE="30"
   local DEFAULT_DURATION="30s"
   local DEFAULT_RATE="500"
 
@@ -77,6 +83,8 @@ print_common_vars() {
 
   local threads_val="${WRK_THREADS:-$DEFAULT_THREADS}"
   local conns_val="${WRK_CONNECTIONS:-$DEFAULT_CONNECTIONS}"
+  local warmup_val="${WRK_WARMUP:-$DEFAULT_WARMUP}"
+  local settle_val="${WRK_SETTLE:-$DEFAULT_SETTLE}"
   local dur_val="${WRK_DURATION:-$DEFAULT_DURATION}"
   local rate_val="${WRK_RATE:-$DEFAULT_RATE}"
 
@@ -99,13 +107,15 @@ Common variables:
 
   WRK_THREADS               wrk client threads
   WRK_CONNECTIONS           wrk client connections
+  WRK_WARMUP                Duration of a discarded run before each measurement (e.g. 60s, 0 = none)
+  WRK_SETTLE                Seconds without load after each warm-up and measurement, for telemetry to arrive
   WRK_DURATION              wrk client duration (e.g. 30s, 3m)
   WRK_RATE                  wrk client target request rate
 
   WRK_SAVE_LOGS             Save each benchmark log produced by wrk client (true, false, auto)
   WRK_BENCH_DIR             Internal temp benchmark dir
   WRK_EXPORT_DIR            Export dir mount for benchmarks. When set and writable, each log is copied to:
-                            ${WRK_EXPORT_DIR}/YYYYMMDD/<timestamped_filename_with_service_name_and_run_params>.log
+                            ${WRK_EXPORT_DIR}/YYYYMMDD_HHMMSS/<timestamped_filename_with_service_name_and_run_params>.log
 EOF
 
     cat <<EOF
@@ -122,6 +132,8 @@ Defaults and current values:
 
   WRK_THREADS               current:${threads_val}, default:${DEFAULT_THREADS}
   WRK_CONNECTIONS           current:${conns_val}, default:${DEFAULT_CONNECTIONS}
+  WRK_WARMUP                current:${warmup_val}, default:${DEFAULT_WARMUP}
+  WRK_SETTLE                current:${settle_val}, default:${DEFAULT_SETTLE}
   WRK_DURATION              current:${dur_val}, default:${DEFAULT_DURATION}
   WRK_RATE                  current:${rate_val}, default:${DEFAULT_RATE}
 
@@ -144,6 +156,8 @@ EOF
   echo "  WRK_SLEEP_INIT:           ${sleep_init_val} (default: ${DEFAULT_SLEEP_INIT})" >&2
   echo "  WRK_THREADS:              ${threads_val} (default: ${DEFAULT_THREADS})" >&2
   echo "  WRK_CONNECTIONS:          ${conns_val} (default: ${DEFAULT_CONNECTIONS})" >&2
+  echo "  WRK_WARMUP:               ${warmup_val} (default: ${DEFAULT_WARMUP})" >&2
+  echo "  WRK_SETTLE:               ${settle_val} (default: ${DEFAULT_SETTLE})" >&2
   echo "  WRK_DURATION:             ${dur_val} (default: ${DEFAULT_DURATION})" >&2
   echo "  WRK_RATE:                 ${rate_val} (default: ${DEFAULT_RATE})" >&2
   echo "  WRK_SAVE_LOGS:            ${save_logs_val} (default: ${DEFAULT_SAVE_LOGS})" >&2
