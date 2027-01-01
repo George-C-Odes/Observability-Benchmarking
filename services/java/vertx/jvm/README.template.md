@@ -37,7 +37,9 @@ Follows clean architecture / hexagonal principles:
 ## Configuration (env)
 - `SERVICE_PORT` (default `8080`)
 - `CACHE_SIZE` (default `50000`)
-- `VERTX_EVENT_LOOP_SIZE` (default `0` → 2 × available processors)
+- `VERTX_EVENT_LOOP_SIZE` (default `0` → 2 × available processors; Compose sets it to `CORES_LIMIT`)
+- `METRIC_MM_JVM` (default `false`) – registers Micrometer `jvm.*` metrics
+- `METRIC_MM_HTTP` (default `false`) – registers the Micrometer `vertx.*` metrics, a second set next to the agent's `http.server.request.duration`
 
 ## Docker
 
@@ -79,7 +81,7 @@ Defines a Micrometer counter:
 - `hello.request.count{endpoint="/hello/reactive"}`
 
 Also binds `ProcessMemoryMetrics`, `ProcessThreadMetrics` (micrometer-jvm-extras),
-and standard JVM metrics (GC, memory, threads, classloader, processor).
+and processor metrics. `METRIC_MM_JVM=true` adds JVM metrics (GC, memory, threads, classloader).
 
 Export is handled by the OpenTelemetry Java agent in the benchmark stack.
 

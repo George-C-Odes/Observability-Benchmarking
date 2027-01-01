@@ -48,7 +48,7 @@ The shared [HelloController](jvm/src/main/java/io/github/georgecodes/benchmarkin
 | `/hello/reactive`           | Reactor `Mono.fromSupplier` on the event loop            | `@NonBlocking`                                                  |
 | `/hello/virtual-event-loop` | Event loop; virtual carrier only when enabled on the JVM | `@NonBlocking`; experimental, excluded from headline benchmarks |
 
-All routes accept `sleep` (integer, default `0`; delay in seconds when positive) and `log` (boolean, default `false`; logs the executing thread and its virtual status). Responses use `application/json` and follow `Hello from Micronaut {mode} REST {value}`, where `{value}` is read from the Caffeine cache at key `"1"`.
+All routes accept `sleep` (integer, default `0`; delay in seconds when positive) and `log` (boolean, default `false`; logs the executing thread and its virtual status). Responses are JSON strings (`application/json`) and follow `"Hello from Micronaut {mode} REST {value}"`, where `{value}` is read from the Caffeine cache at key `"1"`.
 
 Every route calls the same service: record `hello.request.count`, optionally sleep, then read the cache. The reactive route wraps this work in `Mono.fromSupplier`; its positive `sleep` still calls the blocking sleep adapter rather than a reactive timer. Consider this when interpreting event-loop results.
 

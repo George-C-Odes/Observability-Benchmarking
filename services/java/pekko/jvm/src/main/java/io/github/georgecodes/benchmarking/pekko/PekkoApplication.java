@@ -7,13 +7,10 @@ import io.github.georgecodes.benchmarking.pekko.config.ServiceConfig;
 import io.github.georgecodes.benchmarking.pekko.domain.HelloMode;
 import io.github.georgecodes.benchmarking.pekko.domain.HelloService;
 import io.github.georgecodes.benchmarking.pekko.infra.CacheProvider;
+import io.github.georgecodes.benchmarking.pekko.infra.JvmMetrics;
 import io.github.georgecodes.benchmarking.pekko.infra.MetricsProvider;
 import io.github.georgecodes.benchmarking.pekko.web.HelloRoutes;
 import io.micrometer.core.instrument.Metrics;
-import io.micrometer.core.instrument.binder.jvm.ClassLoaderMetrics;
-import io.micrometer.core.instrument.binder.jvm.JvmGcMetrics;
-import io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics;
-import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics;
 import io.micrometer.core.instrument.binder.system.ProcessorMetrics;
 import org.apache.pekko.actor.ActorSystem;
 import org.apache.pekko.http.javadsl.Http;
@@ -56,8 +53,10 @@ public final class PekkoApplication {
         Cache<@NonNull String, String> cache = CacheProvider.create(config.cacheSize());
         HelloService helloService = new HelloService(cache);
 
-        // Bind standard JVM metrics to Micrometer global registry
-        bindJvmMetrics();
+        new ProcessorMetrics().bindTo(Metrics.globalRegistry);
+        if (config.jvmMetrics()) {
+            JvmMetrics.bindTo(Metrics.globalRegistry);
+        }
 
         LOG.info("Init thread: {}", Thread.currentThread());
         Runtime runtime = Runtime.getRuntime();
@@ -101,16 +100,6 @@ public final class PekkoApplication {
         }
 
         LOG.info("Pekko HTTP service started on port {}", config.port());
-    }
-
-    @SuppressWarnings("resource") // JvmGcMetrics lives for the entire application lifetime
-    private static void bindJvmMetrics() {
-        var registry = Metrics.globalRegistry;
-        new ClassLoaderMetrics().bindTo(registry);
-        new JvmMemoryMetrics().bindTo(registry);
-        new JvmGcMetrics().bindTo(registry);
-        new JvmThreadMetrics().bindTo(registry);
-        new ProcessorMetrics().bindTo(registry);
     }
 
     private static void configureOpenTelemetryLogNoise() {

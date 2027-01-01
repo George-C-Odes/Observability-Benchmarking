@@ -7,7 +7,7 @@ quarkus:
     accept-backlog: 10000
     http2: false
     idle-timeout: 60s
-    io-threads: 16
+    io-threads: 2
     limits:
       max-connections: 10000
       max-concurrent-streams: 1024
@@ -80,7 +80,7 @@ quarkus:
   thread-pool:
     max-threads: 32
   vertx:
-    event-loops-pool-size: 16
+    event-loops-pool-size: 2
   virtual-threads:
     enabled: true
     name-prefix: "vthread-"

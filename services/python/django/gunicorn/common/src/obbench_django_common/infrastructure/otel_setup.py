@@ -310,6 +310,7 @@ def configure_sdk_providers() -> None:
     )
     from opentelemetry.sdk.metrics import MeterProvider
     from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+    from opentelemetry.sdk.metrics.view import DropAggregation, View
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -329,7 +330,16 @@ def configure_sdk_providers() -> None:
     reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(),  # reads OTEL_METRIC_EXPORT_INTERVAL env var
     )
-    meter_provider = MeterProvider(resource=resource, metric_readers=[reader])
+    # No other service records this gauge.
+    no_active_requests = View(
+        instrument_name="http.server.active_requests",
+        aggregation=DropAggregation(),
+    )
+    meter_provider = MeterProvider(
+        resource=resource,
+        metric_readers=[reader],
+        views=[no_active_requests],
+    )
     metrics.set_meter_provider(meter_provider)
 
     # --- Logs (optional — fail gracefully) ---

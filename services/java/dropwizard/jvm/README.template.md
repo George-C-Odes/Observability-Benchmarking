@@ -15,8 +15,10 @@ This module mirrors the `/hello/*` contracts used by the existing Javalin JVM, S
 - `log` (boolean, default `false`) – logs the current thread
 
 ### Responses
-- `Hello from Dropwizard platform REST value-1`
-- `Hello from Dropwizard virtual REST value-1`
+JSON strings (`application/json`):
+
+- `"Hello from Dropwizard platform REST value-1"`
+- `"Hello from Dropwizard virtual REST value-1"`
 
 ## Health Check
 

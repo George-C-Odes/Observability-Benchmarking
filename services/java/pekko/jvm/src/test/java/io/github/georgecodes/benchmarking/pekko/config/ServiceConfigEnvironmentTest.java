@@ -17,14 +17,14 @@ class ServiceConfigEnvironmentTest {
     @NullAndEmptySource
     @ValueSource(strings = {" ", "\t"})
     void missingAndBlankValuesUseDefaults(String value) {
-        assertEquals(new ServiceConfig(8080, 50000L),
+        assertEquals(new ServiceConfig(8080, 50000L, false),
                 ServiceConfig.fromEnvironment(_ -> value));
     }
 
     @Test
     void numericValuesAreTrimmedAndLongSettingsDoNotTruncateToInt() {
         Map<String, String> environment = Map.of("SERVICE_PORT", " 9091 ", "CACHE_SIZE", " 3000000000 ");
-        assertEquals(new ServiceConfig(9091, 3000000000L), ServiceConfig.fromEnvironment(environment::get));
+        assertEquals(new ServiceConfig(9091, 3000000000L, false), ServiceConfig.fromEnvironment(environment::get));
     }
 
     @ParameterizedTest
@@ -42,5 +42,11 @@ class ServiceConfigEnvironmentTest {
     @Test
     void nullEnvironmentReaderIsRejected() {
         assertThrows(NullPointerException.class, () -> ServiceConfig.fromEnvironment(null));
+    }
+
+    @Test
+    void jvmMetricsFollowTheirSwitch() {
+        assertEquals(new ServiceConfig(8080, 50000L, true), ServiceConfig.fromEnvironment(Map.of("METRIC_MM_JVM", "true")::get));
+        assertEquals(new ServiceConfig(8080, 50000L, false), ServiceConfig.fromEnvironment(Map.of("METRIC_MM_JVM", "false")::get));
     }
 }

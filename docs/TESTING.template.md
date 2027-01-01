@@ -1163,9 +1163,9 @@ jvm_memory_used_bytes{area="heap"} 134217728
 jvm_gc_pause_seconds_count 5
 jvm_threads_states_threads{state="runnable"} 8
 
-# HTTP server metrics (Micrometer)
-http_server_requests_seconds_count{uri="/hello/platform"} 42
-http_server_requests_seconds_sum 0.523
+# HTTP server metrics
+http_server_request_duration_seconds_count{http_route="/hello/platform"} 42
+http_server_request_duration_seconds_sum 0.523
 
 # Process metrics
 process_cpu_usage 0.25

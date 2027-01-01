@@ -132,6 +132,9 @@ class OTelSetupExtraTests(TestCase):
             "opentelemetry.sdk.metrics.export": types.SimpleNamespace(
                 PeriodicExportingMetricReader=mock.Mock(return_value=metric_reader)
             ),
+            "opentelemetry.sdk.metrics.view": types.SimpleNamespace(
+                DropAggregation=mock.Mock(), View=mock.Mock()
+            ),
             "opentelemetry.sdk.resources": types.SimpleNamespace(Resource=resource_cls),
             "opentelemetry.sdk.trace": types.SimpleNamespace(
                 TracerProvider=mock.Mock(return_value=tracer_provider)
@@ -200,6 +203,39 @@ class OTelSetupExtraTests(TestCase):
         hello_logger.addHandler.assert_called_once_with(otel_handler)
         django_logger.addHandler.assert_called_once_with(otel_handler)
 
+    def test_active_requests_are_not_exported(self) -> None:
+        from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+
+        reader = InMemoryMetricReader()
+        with (
+            # The image build runs the tests with the SDK switched off.
+            mock.patch.dict(os.environ, {"OTEL_SDK_DISABLED": "false"}),
+            mock.patch(
+                "opentelemetry.sdk.metrics.export.PeriodicExportingMetricReader",
+                return_value=reader,
+            ),
+            mock.patch("opentelemetry.metrics.set_meter_provider") as set_meter_provider,
+            mock.patch("opentelemetry.trace.set_tracer_provider") as set_tracer_provider,
+            mock.patch.object(otel_setup, "configure_log_export"),
+        ):
+            otel_setup.configure_sdk_providers()
+        self.addCleanup(set_tracer_provider.call_args.args[0].shutdown)
+        provider = set_meter_provider.call_args.args[0]
+        self.addCleanup(provider.shutdown)
+
+        meter = provider.get_meter("test")
+        meter.create_up_down_counter("http.server.active_requests").add(1)
+        meter.create_histogram("http.server.request.duration").record(1)
+
+        data = reader.get_metrics_data()
+        exported = [
+            metric.name
+            for resource_metrics in (data.resource_metrics if data else [])
+            for scope_metrics in resource_metrics.scope_metrics
+            for metric in scope_metrics.metrics
+        ]
+        self.assertEqual(["http.server.request.duration"], exported)
+
     def test_configure_log_export_works_with_the_installed_otel_packages(self) -> None:
         # No fake modules: an OTel upgrade that moves or removes an API must fail here.
         from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
@@ -240,6 +276,7 @@ class OTelSetupExtraTests(TestCase):
             "opentelemetry.exporter.otlp.proto.grpc.trace_exporter",
             "opentelemetry.sdk.metrics",
             "opentelemetry.sdk.metrics.export",
+            "opentelemetry.sdk.metrics.view",
             "opentelemetry.sdk.resources",
             "opentelemetry.sdk.trace",
             "opentelemetry.sdk.trace.export",

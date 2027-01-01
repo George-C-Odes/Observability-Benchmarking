@@ -397,12 +397,37 @@ def compose_anchors(header, resolve):
     return anchors
 
 
+def compose_blocks(header, resolve):
+    """Return the anchored top-level mappings, such as the batching settings, by anchor name."""
+    blocks, current = {}, {}
+    for line in header.splitlines():
+        anchored = re.match(r"[\w-]+: &([\w-]+)$", line)
+        if anchored:
+            current = blocks.setdefault(anchored[1], {})
+        elif line[:1].strip():
+            current = {}
+        for indent, key, value in compose_entries(line):
+            if indent == 2:
+                current[key] = resolve(value)
+    return blocks
+
+
 def compose_entries(body):
     """Yield the indentation, key, and value of each one-line mapping entry."""
     for line in body.splitlines():
-        found = re.match(r"( *)([\w-]+):(?: (.*))?$", line)
+        found = re.match(r"( *)([\w-]+|<<):(?: (.*))?$", line)
         if found:
             yield len(found[1]), found[2], (found[3] or "").strip()
+
+
+def add_variable(environment, key, value, anchors, blocks):
+    if key == "<<":
+        # A merge never replaces a key that the service sets itself.
+        for name, shared in blocks[value[1:]].items():
+            environment.setdefault(name, shared)
+    else:
+        # An alias takes the value of its anchor.
+        environment[key] = anchors.get(value[1:], "") if value[:1] == "*" else value
 
 
 def compose_services(text=None):
@@ -414,6 +439,7 @@ def compose_services(text=None):
     header, body = (text or compose_text()).split("\nservices:\n", 1)
     resolve = compose_resolver()
     anchors = compose_anchors(header, resolve)
+    blocks = compose_blocks(header, resolve)
     services, current, section = {}, {}, ""
     for indent, key, value in compose_entries(body):
         if indent == 2:
@@ -423,9 +449,7 @@ def compose_services(text=None):
             if key == "image":
                 current["image"] = resolve(value)
         elif indent == 6 and section == "environment":
-            final = resolve(value)
-            # An alias takes the value of its anchor.
-            current["environment"][key] = anchors.get(final[1:], "") if final[:1] == "*" else final
+            add_variable(current["environment"], key, resolve(value), anchors, blocks)
     return services
 
 

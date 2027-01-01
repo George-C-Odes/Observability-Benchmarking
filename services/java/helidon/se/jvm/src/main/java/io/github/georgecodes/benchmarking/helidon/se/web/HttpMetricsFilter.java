@@ -4,81 +4,74 @@ import io.helidon.webserver.http.Filter;
 import io.helidon.webserver.http.FilterChain;
 import io.helidon.webserver.http.RoutingRequest;
 import io.helidon.webserver.http.RoutingResponse;
-import io.micrometer.core.instrument.Metrics;
-import io.micrometer.core.instrument.Timer;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.metrics.DoubleHistogram;
 
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * Helidon SE HTTP filter that records Micrometer {@code http.server.requests}
- * Timer metrics for every request, matching the metric name used by
- * Spring Boot / Quarkus / Micronaut for consistency across benchmarks.
+ * Records {@code http.server.request.duration}, the metric that the other benchmark services get
+ * from their OpenTelemetry instrumentation.
  * <p>
- * Tags:
- * <ul>
- *   <li>{@code method}  – HTTP method (GET, POST, …)</li>
- *   <li>{@code uri}     – request path</li>
- *   <li>{@code status}  – HTTP response status code</li>
- * </ul>
- * <p>
- * <b>Throughput optimization:</b> Common HTTP status codes are pre-interned
- * to avoid {@code String.valueOf()} per request. Timers are lazily cached by
- * a {@link TimerKey} record so only the first request per method+uri+status
- * pays the registration cost.
+ * Micrometer is not used here, because its timers always add a second metric for the maximum.
+ * The attributes are built once for each method, route, and status.
  */
 public final class HttpMetricsFilter implements Filter {
 
-    /** Pre-interned status code strings (covers ~99 % of traffic). */
-    private static final String[] STATUS_STRINGS = new String[600];
-    static {
-        for (int i = 100; i < STATUS_STRINGS.length; i++) {
-            STATUS_STRINGS[i] = String.valueOf(i);
-        }
-    }
+    /** Bucket boundaries in seconds that the OpenTelemetry HTTP conventions recommend. */
+    private static final List<Double> BUCKETS =
+            List.of(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0);
 
     /**
-     * Type-safe composite key for the timer cache.
+     * Identifies one set of attributes.
      *
-     * @param method HTTP method tag value.
-     * @param uri request path tag value.
-     * @param status HTTP response status tag value.
+     * @param method HTTP method
+     * @param route matched route, or {@code null} if none matched; never the path, which has no limit
+     * @param status HTTP response status code
      */
-    private record TimerKey(String method, String uri, String status) {
-        private TimerKey {
-            if (method == null || uri == null || status == null) {
-                throw new IllegalArgumentException("TimerKey values must not be null");
-            }
-        }
-    }
+    private record Key(String method, String route, int status) { }
 
-    /** Cache of pre-registered Timers keyed by method+uri+status. */
-    private final ConcurrentMap<TimerKey, Timer> timers = new ConcurrentHashMap<>(16);
+    /** Attributes of the requests seen so far. */
+    private final ConcurrentMap<Key, Attributes> attributes = new ConcurrentHashMap<>(16);
+    /** Request durations in seconds. */
+    private final DoubleHistogram duration;
+
+    public HttpMetricsFilter(OpenTelemetry openTelemetry) {
+        this.duration = createHistogram(openTelemetry);
+    }
 
     @Override
     public void filter(FilterChain chain, RoutingRequest req, RoutingResponse res) {
-        Timer.Sample sample = Timer.start(Metrics.globalRegistry);
-
+        long start = System.nanoTime();
         try {
             chain.proceed();
         } finally {
-            String method = req.prologue().method().text();
-            String uri = req.path().path();
-            int code = res.status().code();
-            String status = (code >= 100 && code < STATUS_STRINGS.length)
-                    ? STATUS_STRINGS[code]
-                    : String.valueOf(code);
-
-            var key = new TimerKey(method, uri, status);
-            Timer timer = timers.computeIfAbsent(key, k ->
-                    Timer.builder("http.server.requests")
-                            .description("HTTP server request duration")
-                            .tag("method", k.method())
-                            .tag("uri", k.uri())
-                            .tag("status", k.status())
-                            .register(Metrics.globalRegistry));
-
-            sample.stop(timer);
+            var key = new Key(req.prologue().method().text(), req.matchingPattern().orElse(null), res.status().code());
+            duration.record((System.nanoTime() - start) / 1e9,
+                    attributes.computeIfAbsent(key, HttpMetricsFilter::createAttributes));
         }
+    }
+
+    private static Attributes createAttributes(Key key) {
+        var builder = Attributes.builder()
+                .put("http.request.method", key.method())
+                .put("http.response.status_code", key.status())
+                .put("url.scheme", "http");
+        if (key.route() != null) {
+            builder.put("http.route", key.route());
+        }
+        return builder.build();
+    }
+
+    private static DoubleHistogram createHistogram(OpenTelemetry openTelemetry) {
+        return openTelemetry.getMeter("io.github.georgecodes.benchmarking.helidon")
+                .histogramBuilder("http.server.request.duration")
+                .setUnit("s")
+                .setDescription("Duration of HTTP server requests.")
+                .setExplicitBucketBoundariesAdvice(BUCKETS)
+                .build();
     }
 }

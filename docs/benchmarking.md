@@ -57,7 +57,7 @@ The table below is a curated summary (RPS rounded to the closest thousand) for C
 - Helidon 4 is virtual-thread–first; reactive HTTP server mode was removed in v4 → other modes are N/A by design.
 - Helidon JVM builds have been optimized with jlink which reduces image size significantly.
 - Helidon MP adds MicroProfile CDI/JAX-RS overhead on top of the SE engine.
-- Micronaut somewhat combines reactive and virtual threads with its experimental loom carrier property (in-use for jvm, not supported in native).
+- Micronaut somewhat combines reactive and virtual threads with its experimental loom carrier property (in-use for jvm; the native image does not start with it).
 - Javalin supports virtual threads (blocking on VT) but does not provide a reactive HTTP model.
 - Spark Java is blocking-only in its official latest version, with also virtual threads support via its Zoomba fork.
 - Dropwizard 5.x runs on Jetty 12 + Jersey 3; thread mode (platform or virtual) is selected at startup via `THREAD_MODE` env var. No reactive HTTP model.
@@ -147,6 +147,31 @@ memory: 2GB        # Maximum memory
 This repository is Apache-2.0 licensed.
 
 However, native builds may use Oracle GraalVM container images (for example: `container-registry-frankfurt.oracle.com/graalvm/native-image:25.0.5.0.3-ol9`). If you build or run those images, you are responsible for reviewing and complying with Oracle’s license terms.
+
+### Tuning Register
+
+Every service has the same CPU limit, memory limit, and telemetry. Thread counts and similar settings may differ, because each framework needs its own to work well. This table is the only place that lists these differences; a new one needs a row here with its reason. `N` is `CORES_LIMIT` (2).
+
+| Services                              | Setting                                                                        | Reason                                                                                                                                                                              |
+|---------------------------------------|--------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Spring Tomcat, platform               | 20 worker threads (`N` followed by `0`), minimum and maximum                   | One thread per request; more than `N`, so that a blocked thread does not idle a CPU                                                                                                 |
+| Spring, Helidon, and Quarkus, virtual | One virtual thread per request, `N` carrier threads                            | JDK default for the CPU limit                                                                                                                                                       |
+| Spring Netty                          | `N` Reactor Netty I/O threads, epoll transport                                 | One event loop per CPU; JVM and native use the same transport                                                                                                                       |
+| Quarkus                               | `N` event loops, up to 32 platform worker threads                              | One event loop per CPU: 16 loops served 42% (reactive), 52% (platform), and 44% (virtual) fewer requests                                                                            |
+| Micronaut                             | `N` event loops, `N` platform threads                                          | One event loop per CPU                                                                                                                                                              |
+| Micronaut JVM                         | Virtual threads run on the event loops (`loom-carrier: true`)                  | Experimental, and needs access to JDK internals; the native image stays at `false`, because it does not start with this setting                                                     |
+| Helidon                               | At most 512 concurrent requests, backlog 8192                                  | The load uses fewer connections, so the limit is never reached                                                                                                                      |
+| Spark, Javalin, Dropwizard, platform  | Jetty pool of 4 to 32 threads                                                  | One thread per request, the same pool for all three                                                                                                                                 |
+| Spark, Javalin, Dropwizard, virtual   | Jetty pool of 2 to 8 threads                                                   | Jetty only accepts and dispatches; virtual threads run the handler                                                                                                                  |
+| Vert.x                                | `N` event loops                                                                | One event loop per CPU: 16 loops served 29% fewer requests                                                                                                                          |
+| Pekko                                 | Fork-join dispatcher with 2 to 8 threads (2 per CPU)                           | Actors share these threads; a blocked one does not idle a CPU                                                                                                                       |
+| Go                                    | `GOMAXPROCS` = `N`, `GOGC=200`                                                 | Go has no maximum pause setting; a higher `GOGC` trades memory for fewer collections, as the heap limit does for the JVM                                                            |
+| Django, platform                      | 3 `gthread` workers with 8 threads each                                        | The interpreter lock allows one running thread per process, so throughput needs processes                                                                                           |
+| Django, reactive                      | `N` Uvicorn workers                                                            | One event loop per CPU                                                                                                                                                              |
+| All JVM services                      | G1, 200 ms pause goal, heap from `HEAP_MIN` to `HEAP_MAX`, 32 MB direct memory | Same options for every framework                                                                                                                                                    |
+| All native services                   | G1 (Oracle GraalVM), same pause goal and heap limits                           | Same as the JVM services                                                                                                                                                            |
+| Quarkus native                        | Also built with `--link-at-build-time=ALL` and `--future-defaults=all`         | Quarkus works with both. Spring Tomcat does not start with them (a reflective call in Tomcat is not registered), and Micronaut is no faster with them (13,732 against 13,836 req/s) |
+| Cache                                 | Caffeine for Java, `theine` for Go, a `dict` for Django                        | The closest bounded cache of each language; Python has no equivalent in its standard library, and the benchmark reads one key                                                       |
 
 ## Workload Design
 

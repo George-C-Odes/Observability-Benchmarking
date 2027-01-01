@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import spark.Request;
+import spark.Response;
 
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
@@ -21,6 +22,9 @@ public final class HelloRoutes {
 
     /** Logger. */
     private static final Logger LOG = LoggerFactory.getLogger(HelloRoutes.class);
+
+    /** Content-Type header value. */
+    private static final String APPLICATION_JSON = "application/json";
 
     /** Service configuration. */
     private final ServiceConfig config;
@@ -106,7 +110,7 @@ public final class HelloRoutes {
     }
 
     private void registerPlatform() {
-        get("/hello/platform", (req, _) -> {
+        get("/hello/platform", (req, res) -> {
             metrics.incrementHello();
             HelloParams params = HelloParams.from(req);
             if (params.log()) {
@@ -115,15 +119,16 @@ public final class HelloRoutes {
             }
 
             if (config.handlerExecutionMode() == ServiceConfig.HandlerExecutionMode.DIRECT) {
-                return helloService.handle("Hello from Spark platform REST ", params.sleepSeconds());
+                return json(res, helloService.handle("Hello from Spark platform REST ", params.sleepSeconds()));
             }
 
-            return submitAndJoin(() -> helloService.handle("Hello from Spark platform REST ", params.sleepSeconds()));
+            return json(res, submitAndJoin(
+                () -> helloService.handle("Hello from Spark platform REST ", params.sleepSeconds())));
         });
     }
 
     private void registerVirtual() {
-        get("/hello/virtual", (req, _) -> {
+        get("/hello/virtual", (req, res) -> {
             metrics.incrementHello();
             HelloParams params = HelloParams.from(req);
             if (params.log()) {
@@ -135,11 +140,18 @@ public final class HelloRoutes {
                 || config.virtualExecutionMode() == ServiceConfig.VirtualExecutionMode.OFFLOAD;
 
             if (!mustOffload) {
-                return helloService.handle("Hello from Spark virtual REST ", params.sleepSeconds());
+                return json(res, helloService.handle("Hello from Spark virtual REST ", params.sleepSeconds()));
             }
 
-            return submitAndJoin(() -> helloService.handle("Hello from Spark virtual REST ", params.sleepSeconds()));
+            return json(res, submitAndJoin(
+                () -> helloService.handle("Hello from Spark virtual REST ", params.sleepSeconds())));
         });
+    }
+
+    /** Sets the type only after success, because Spark's error page is HTML. */
+    private static String json(Response response, String body) {
+        response.type(APPLICATION_JSON);
+        return body;
     }
 
     private String submitAndJoin(ThrowingSupplier<String> supplier) throws Exception {

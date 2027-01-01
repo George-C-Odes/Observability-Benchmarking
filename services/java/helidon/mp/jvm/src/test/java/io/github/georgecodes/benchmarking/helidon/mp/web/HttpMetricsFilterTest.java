@@ -1,124 +1,82 @@
 package io.github.georgecodes.benchmarking.helidon.mp.web;
 
-import io.micrometer.core.instrument.Metrics;
-import io.micrometer.core.instrument.Timer;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.metrics.SdkMeterProvider;
+import io.opentelemetry.sdk.metrics.data.HistogramPointData;
+import io.opentelemetry.sdk.metrics.data.MetricData;
+import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HttpMetricsFilterTest {
 
-    @BeforeEach
+    private final InMemoryMetricReader reader = InMemoryMetricReader.create();
+    private final OpenTelemetrySdk sdk = OpenTelemetrySdk.builder()
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(reader).build())
+            .build();
+
     @AfterEach
-    void clearMeters() {
-        Metrics.globalRegistry.getMeters().forEach(Metrics.globalRegistry::remove);
+    void tearDown() {
+        sdk.close();
     }
 
     @Test
-    void requestFilterSkipsSampleWhenDisabled() {
-        HttpMetricsFilter filter = new HttpMetricsFilter(false);
-        RequestContextHandler handler = new RequestContextHandler("GET");
+    void recordsNothingWhenDisabled() {
+        ContainerRequestContext request = new RequestContextHandler("GET").proxy();
+        new HttpMetricsFilter(sdk, false).filter(request);
+        new HttpMetricsFilter(sdk, false).filter(request, responseContext(200));
+        // A start time from an enabled filter makes no difference.
+        new HttpMetricsFilter(sdk, true).filter(request);
+        new HttpMetricsFilter(sdk, false).filter(request, responseContext(200));
 
-        filter.filter(handler.proxy());
-
-        assertNull(handler.sampleProperty());
+        assertTrue(reader.collectAllMetrics().isEmpty());
     }
 
     @Test
-    void responseFilterIgnoresRequestsWithoutRecordedSample() {
-        HttpMetricsFilter filter = new HttpMetricsFilter(true);
-        RequestContextHandler handler = new RequestContextHandler("GET");
+    void ignoresAResponseWithoutAStartTime() {
+        new HttpMetricsFilter(sdk, true).filter(new RequestContextHandler("GET").proxy(), responseContext(200));
 
-        filter.filter(handler.proxy(), responseContext(200));
-
-        Timer timer = Metrics.globalRegistry.find("http.server.requests")
-                .tag("method", "GET")
-                .tag("uri", "/hello/virtual")
-                .tag("status", "200")
-                .timer();
-        assertNull(timer);
+        assertTrue(reader.collectAllMetrics().isEmpty());
     }
 
     @Test
-    void responseFilterRecordsTimersForCommonAndUncommonStatusCodes() {
-        HttpMetricsFilter filter = new HttpMetricsFilter(true);
-
-        RequestContextHandler okRequest = new RequestContextHandler("GET");
-        filter.filter(okRequest.proxy());
-        filter.filter(okRequest.proxy(), responseContext(200));
-
-        RequestContextHandler uncommonRequest = new RequestContextHandler("GET");
-        filter.filter(uncommonRequest.proxy());
-        filter.filter(uncommonRequest.proxy(), responseContext(777));
-
-        Timer okTimer = Metrics.globalRegistry.find("http.server.requests")
-                .tag("method", "GET")
-                .tag("uri", "/hello/virtual")
-                .tag("status", "200")
-                .timer();
-        Timer uncommonTimer = Metrics.globalRegistry.find("http.server.requests")
-                .tag("method", "GET")
-                .tag("uri", "/hello/virtual")
-                .tag("status", "777")
-                .timer();
-
-        assertNotNull(okTimer);
-        assertNotNull(uncommonTimer);
-    }
-
-    @Test
-    void disabledResponseFilterDoesNotRecordAnExistingSample() {
-        SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        Metrics.addRegistry(registry);
-        try {
-            RequestContextHandler request = new RequestContextHandler("GET");
-            new HttpMetricsFilter(true).filter(request.proxy());
-            assertNotNull(request.sampleProperty());
-
-            new HttpMetricsFilter(false).filter(request.proxy(), responseContext(200));
-
-            assertEquals(0, registry.getMeters().size());
-        } finally {
-            Metrics.removeRegistry(registry);
-            registry.close();
+    void recordsEachStatusWithTheStandardBuckets() {
+        HttpMetricsFilter filter = new HttpMetricsFilter(sdk, true);
+        for (int status : new int[]{200, 200, 404}) {
+            ContainerRequestContext request = new RequestContextHandler("GET").proxy();
+            filter.filter(request);
+            filter.filter(request, responseContext(status));
         }
-    }
 
-    @Test
-    void recordsStatusBoundariesAndReusesTimerForRepeatedRequests() {
-        SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        Metrics.addRegistry(registry);
-        try {
-            HttpMetricsFilter filter = new HttpMetricsFilter(true);
-            for (int status : new int[]{99, 100, 599, 600}) {
-                for (int i = 0; i < 2; i++) {
-                    RequestContextHandler request = new RequestContextHandler("GET");
-                    filter.filter(request.proxy());
-                    filter.filter(request.proxy(), responseContext(status));
-                }
-                Timer timer = registry.get("http.server.requests")
-                        .tags("method", "GET", "uri", "/hello/virtual", "status", String.valueOf(status))
-                        .timer();
-                assertEquals(2, timer.count());
-            }
-            assertEquals(4, registry.getMeters().size());
-        } finally {
-            Metrics.removeRegistry(registry);
-            registry.close();
-        }
+        var metrics = reader.collectAllMetrics();
+        assertEquals(1, metrics.size());
+        MetricData metric = metrics.iterator().next();
+        assertEquals("http.server.request.duration", metric.getName());
+        assertEquals("s", metric.getUnit());
+        assertEquals(Map.of(200L, 2L, 404L, 1L),
+                metric.getHistogramData().getPoints().stream().collect(Collectors.toMap(
+                        point -> point.getAttributes().get(AttributeKey.longKey("http.response.status_code")),
+                        HistogramPointData::getCount)));
+        var point = metric.getHistogramData().getPoints().iterator().next();
+        assertEquals(List.of(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0),
+                point.getBoundaries());
+        assertEquals("GET", point.getAttributes().get(AttributeKey.stringKey("http.request.method")));
+        assertEquals("/hello/virtual", point.getAttributes().get(AttributeKey.stringKey("http.route")));
+        assertEquals("http", point.getAttributes().get(AttributeKey.stringKey("url.scheme")));
     }
 
     private static ContainerResponseContext responseContext(int status) {
@@ -147,10 +105,6 @@ class HttpMetricsFilterTest {
                     ContainerRequestContext.class.getClassLoader(),
                     new Class<?>[]{ContainerRequestContext.class},
                     this);
-        }
-
-        private Object sampleProperty() {
-            return properties.get("http.metrics.sample");
         }
 
         @Override

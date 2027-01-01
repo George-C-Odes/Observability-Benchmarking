@@ -1,7 +1,8 @@
 package io.github.georgecodes.benchmarking.helidon.mp.web;
 
-import io.micrometer.core.instrument.Metrics;
-import io.micrometer.core.instrument.Timer;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.metrics.DoubleHistogram;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -10,100 +11,85 @@ import jakarta.ws.rs.container.ContainerResponseFilter;
 import jakarta.ws.rs.ext.Provider;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * JAX-RS filter that records Micrometer {@code http.server.requests}
- * Timer metrics for every request, matching the metric name used by
- * Spring Boot / Quarkus / Micronaut for consistency across benchmarks.
+ * Records {@code http.server.request.duration}, the metric that the other benchmark services get
+ * from their OpenTelemetry instrumentation.
  * <p>
- * Tags: method, uri, status.
- * <p>
- * <b>Throughput optimization:</b> Common HTTP status codes are pre-interned
- * to avoid {@code String.valueOf()} per request. Timers are lazily cached by
- * a {@link TimerKey} record so only the first request per method+uri+status
- * pays the registration cost.
+ * Micrometer is not used here, because its timers always add a second metric for the maximum.
+ * The attributes are built once for each method and status.
  */
 @Provider
 public class HttpMetricsFilter implements ContainerRequestFilter, ContainerResponseFilter {
 
-    /** RequestContext property name used to store the in-flight {@link Timer.Sample}. */
-    private static final String SAMPLE_PROPERTY = "http.metrics.sample";
+    /** Request property that holds the start time in nanoseconds. */
+    private static final String START_PROPERTY = "http.metrics.start";
+
+    /** Route of this benchmark's single endpoint. */
+    private static final String ROUTE = "/hello/virtual";
+
+    /** Bucket boundaries in seconds that the OpenTelemetry HTTP conventions recommend. */
+    private static final List<Double> BUCKETS =
+            List.of(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0);
 
     /**
-     * Tag value for this benchmark's single enabled endpoint ({@code /hello/virtual}).
-     * Hardcoded to avoid {@code getUriInfo()} allocation on the hot path.
-     * If multi-endpoint support is needed, replace with a dynamic lookup.
-     */
-    private static final String URI_TAG_VALUE = "/hello/virtual";
-
-    /** Pre-interned status code strings (covers ~99 % of traffic). */
-    private static final String[] STATUS_STRINGS = new String[600];
-    static {
-        for (int i = 100; i < STATUS_STRINGS.length; i++) {
-            STATUS_STRINGS[i] = String.valueOf(i);
-        }
-    }
-
-    /**
-     * Type-safe composite key for the timer cache.
+     * Identifies one set of attributes.
      *
-     * @param method HTTP method (GET, POST, …)
-     * @param uri    request path
+     * @param method HTTP method
      * @param status HTTP response status code
      */
-    private record TimerKey(String method, String uri, String status) { }
+    private record Key(String method, int status) { }
 
-    /** Whether HTTP metrics collection is enabled via config/environment. */
+    /** Attributes of the requests seen so far. */
+    private final ConcurrentMap<Key, Attributes> attributes = new ConcurrentHashMap<>(16);
+    /** Whether HTTP metrics are recorded. */
     private final boolean enabled;
-
-    /** Cache of per-tag Timer instances to avoid per-request meter registration overhead. */
-    private final ConcurrentMap<TimerKey, Timer> timers = new ConcurrentHashMap<>(16);
+    /** Request durations in seconds. */
+    private final DoubleHistogram duration;
 
     @Inject
     public HttpMetricsFilter(
+            OpenTelemetry openTelemetry,
             @SuppressWarnings("DuplicateStringLiteralInspection")
             @ConfigProperty(name = "HELIDON_MICROMETER_ENABLED", defaultValue = "true") boolean enabled) {
         this.enabled = enabled;
+        this.duration = createHistogram(openTelemetry);
     }
 
     @Override
-    public void filter(ContainerRequestContext requestContext) {
-        if (!enabled) {
-            return;
+    public void filter(ContainerRequestContext request) {
+        if (enabled) {
+            request.setProperty(START_PROPERTY, System.nanoTime());
         }
-
-        Timer.Sample sample = Timer.start(Metrics.globalRegistry);
-        requestContext.setProperty(SAMPLE_PROPERTY, sample);
     }
 
     @Override
-    public void filter(ContainerRequestContext requestContext, ContainerResponseContext responseContext) {
-        if (!enabled) {
-            return;
+    public void filter(ContainerRequestContext request, ContainerResponseContext response) {
+        if (enabled && request.getProperty(START_PROPERTY) instanceof Long start) {
+            var key = new Key(request.getMethod(), response.getStatus());
+            duration.record((System.nanoTime() - start) / 1e9,
+                    attributes.computeIfAbsent(key, HttpMetricsFilter::createAttributes));
         }
-        Object sampleObj = requestContext.getProperty(SAMPLE_PROPERTY);
-        if (!(sampleObj instanceof Timer.Sample sample)) {
-            return;
-        }
+    }
 
-        String method = requestContext.getMethod();
-        int code = responseContext.getStatus();
-        String status = (code >= 100 && code < STATUS_STRINGS.length)
-                ? STATUS_STRINGS[code]
-                : String.valueOf(code);
+    private static Attributes createAttributes(Key key) {
+        return Attributes.builder()
+                .put("http.request.method", key.method())
+                .put("http.route", ROUTE)
+                .put("http.response.status_code", key.status())
+                .put("url.scheme", "http")
+                .build();
+    }
 
-        var key = new TimerKey(method, URI_TAG_VALUE, status);
-
-        Timer timer = timers.computeIfAbsent(key, k ->
-                Timer.builder("http.server.requests")
-                        .description("HTTP server request duration")
-                        .tag("method", k.method())
-                        .tag("uri", k.uri())
-                        .tag("status", k.status())
-                        .register(Metrics.globalRegistry));
-
-        sample.stop(timer);
+    private static DoubleHistogram createHistogram(OpenTelemetry openTelemetry) {
+        return openTelemetry.getMeter("io.github.georgecodes.benchmarking.helidon")
+                .histogramBuilder("http.server.request.duration")
+                .setUnit("s")
+                .setDescription("Duration of HTTP server requests.")
+                .setExplicitBucketBoundariesAdvice(BUCKETS)
+                .build();
     }
 }

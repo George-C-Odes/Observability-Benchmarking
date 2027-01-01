@@ -44,9 +44,6 @@ public final class HelidonApplication {
         SLF4JBridgeHandler.removeHandlersForRootLogger();
         SLF4JBridgeHandler.install();
 
-        // Make OTEL_* env vars visible to OTel SDK autoconfigure and Helidon's tracing provider.
-        OtelConfig.configureSystemPropertiesFromEnvironment();
-
         // Load Helidon config (classpath application.yaml)
         Config config = Config.create();
         String serviceName = resolveServiceName(System.getenv());
@@ -62,7 +59,7 @@ public final class HelidonApplication {
         var helloService = new HelloService(cachePort, metricsPort, sleepPort);
 
         // ── Observability: OTel SDK autoconfigure ──
-        OpenTelemetry openTelemetry = OtelConfig.initialize();
+        OpenTelemetry openTelemetry = OtelConfig.initialize(serviceName);
         OtelConfig.bridgeMicrometer(openTelemetry);
         OpenTelemetryAppender.install(openTelemetry);
 
@@ -75,15 +72,15 @@ public final class HelidonApplication {
         }
 
         // ── Health check & observability feature ──
-        ObserveFeature observe = ObservabilityFeatureFactory.create(serviceName, config);
+        ObserveFeature observe = ObservabilityFeatureFactory.create(serviceName, config, openTelemetry);
 
-        // ── Micrometer HTTP metrics (http.server.requests Timer) ──
+        // ── HTTP metrics (http.server.request.duration) ──
         // Enabled via HELIDON_MICROMETER_ENABLED env var (default: true).
         @SuppressWarnings("DuplicateStringLiteralInspection")
         boolean micrometerEnabled = config.get("HELIDON_MICROMETER_ENABLED").asBoolean().orElse(true);
 
         if (micrometerEnabled) {
-            log.info("HTTP metrics filter enabled — http.server.requests metrics active");
+            log.info("HTTP metrics filter enabled — http.server.request.duration metrics active");
         }
 
         // ── Start WebServer ──
@@ -92,7 +89,7 @@ public final class HelidonApplication {
                 .addFeature(observe)
                 .routing(routing -> {
                     if (micrometerEnabled) {
-                        routing.addFilter(new HttpMetricsFilter());
+                        routing.addFilter(new HttpMetricsFilter(openTelemetry));
                     }
                     HelloRouting.register(routing, helloService);
                 })

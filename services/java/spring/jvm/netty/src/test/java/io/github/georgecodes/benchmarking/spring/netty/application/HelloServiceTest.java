@@ -26,7 +26,7 @@ class HelloServiceTest {
                 String response = service.reactiveHello(1, false);
 
                 assertThat(Thread.currentThread().isInterrupted()).isTrue();
-                assertThat(response).isEqualTo("Hello from Boot reactive REST value-1");
+                assertThat(response).isEqualTo("\"Hello from Boot reactive REST value-1\"");
                 assertThat(counter.count()).isEqualTo(1);
             } finally {
                 // Do not leak interrupt state into the test runner or other tests.

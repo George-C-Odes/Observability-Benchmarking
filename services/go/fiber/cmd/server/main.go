@@ -190,6 +190,8 @@ func setupHTTPInstrumentation(app *fiber.App, cfg config.Config, logger *slog.Lo
 			otelfiber.WithClientIP(cfg.HTTPCollectClientIP),
 			otelfiber.WithSpanNameFormatter(spanNameFn),
 			otelfiber.WithPropagators(propagators),
+			// No other service returns the trace context to the client.
+			otelfiber.WithResponsePropagators(propagation.NewCompositeTextMapPropagator()),
 		}
 
 		if !cfg.HTTPTracesEnabled {
@@ -224,6 +226,7 @@ func setupHTTPInstrumentation(app *fiber.App, cfg config.Config, logger *slog.Lo
 				otelfiber.WithClientIP(cfg.HTTPCollectClientIP),
 				otelfiber.WithSpanNameFormatter(spanNameFn),
 				otelfiber.WithPropagators(propagators),
+				otelfiber.WithResponsePropagators(propagation.NewCompositeTextMapPropagator()),
 				otelfiber.WithTracerProvider(tracenoop.NewTracerProvider()),
 			}
 			app.Use(otelfiber.New(opts...))

@@ -16,7 +16,7 @@ class ServiceConfigTest {
 
     @Test
     void recordFieldsAreAccessible() {
-        ServiceConfig config = new ServiceConfig(9090, 200, 8);
+        ServiceConfig config = new ServiceConfig(9090, 200, 8, false, false);
 
         assertEquals(9090, config.port());
         assertEquals(200, config.cacheSize());
@@ -25,20 +25,20 @@ class ServiceConfigTest {
 
     @Test
     void resolvedEventLoopSizeReturnsExplicitValue() {
-        ServiceConfig config = new ServiceConfig(8080, 50000, 6);
+        ServiceConfig config = new ServiceConfig(8080, 50000, 6, false, false);
         assertEquals(6, config.resolvedEventLoopSize());
     }
 
     @Test
     void resolvedEventLoopSizeComputesDefault() {
-        ServiceConfig config = new ServiceConfig(8080, 50000, 0);
+        ServiceConfig config = new ServiceConfig(8080, 50000, 0, false, false);
         int expected = Math.max(2, Runtime.getRuntime().availableProcessors() * 2);
         assertEquals(expected, config.resolvedEventLoopSize());
     }
 
     @Test
     void resolvedEventLoopSizeFallsBackForNegativeValue() {
-        ServiceConfig config = new ServiceConfig(8080, 50000, -1);
+        ServiceConfig config = new ServiceConfig(8080, 50000, -1, false, false);
         int expected = Math.max(2, Runtime.getRuntime().availableProcessors() * 2);
         assertEquals(expected, config.resolvedEventLoopSize());
     }
@@ -48,7 +48,7 @@ class ServiceConfigTest {
         ServiceConfig config = ServiceConfig.fromEnvironment(key -> switch (key) {
             case "SERVICE_PORT" -> "   ";
             case "CACHE_SIZE" -> null;
-            case "VERTX_EVENT_LOOP_SIZE" -> "";
+            case "VERTX_EVENT_LOOP_SIZE", "METRIC_MM_JVM", "METRIC_MM_HTTP" -> "";
             default -> throw new IllegalArgumentException("Unexpected key: " + key);
         });
 
@@ -91,12 +91,12 @@ class ServiceConfigTest {
 
     @Test
     void fromEnvironmentUsesDefaultsForAllMissingValues() {
-        assertEquals(new ServiceConfig(8080, 50000L, 0), ServiceConfig.fromEnvironment(_ -> null));
+        assertEquals(new ServiceConfig(8080, 50000L, 0, false, false), ServiceConfig.fromEnvironment(_ -> null));
     }
 
     @Test
     void fromEnvironmentUsesDefaultsForAllBlankValues() {
-        assertEquals(new ServiceConfig(8080, 50000L, 0), ServiceConfig.fromEnvironment(_ -> " "));
+        assertEquals(new ServiceConfig(8080, 50000L, 0, false, false), ServiceConfig.fromEnvironment(_ -> " "));
     }
 
     @Test
@@ -113,5 +113,13 @@ class ServiceConfigTest {
                 Map.of("VERTX_EVENT_LOOP_SIZE", "not-a-number"))) {
             assertThrows(NumberFormatException.class, () -> ServiceConfig.fromEnvironment(environment::get));
         }
+    }
+
+    @Test
+    void metricSwitchesAreReadSeparately() {
+        assertEquals(new ServiceConfig(8080, 50000L, 0, true, false),
+            ServiceConfig.fromEnvironment(Map.of("METRIC_MM_JVM", "true")::get));
+        assertEquals(new ServiceConfig(8080, 50000L, 0, false, true),
+            ServiceConfig.fromEnvironment(Map.of("METRIC_MM_HTTP", "true", "METRIC_MM_JVM", "false")::get));
     }
 }

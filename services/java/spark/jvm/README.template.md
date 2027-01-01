@@ -16,8 +16,10 @@ This module mirrors the `/hello/*` contracts used by the existing Quarkus and Sp
 - `log` (boolean, default `false`) – logs the current thread
 
 ### Responses
-- `Hello from Spark platform REST value-1`
-- `Hello from Spark virtual REST value-1`
+JSON strings (`application/json`):
+
+- `"Hello from Spark platform REST value-1"`
+- `"Hello from Spark virtual REST value-1"`
 
 ## Thread modes
 This service can run in either mode (one mode per deployment), controlled via env var:

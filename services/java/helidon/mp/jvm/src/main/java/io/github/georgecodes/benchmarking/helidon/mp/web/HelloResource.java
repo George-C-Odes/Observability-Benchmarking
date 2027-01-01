@@ -4,7 +4,6 @@ import io.github.georgecodes.benchmarking.helidon.mp.application.HelloService;
 import io.github.georgecodes.benchmarking.helidon.mp.application.port.HelloMode;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.json.Json;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -55,6 +54,7 @@ public class HelloResource {
                     currentThread.getName(), currentThread.isVirtual());
         }
 
-        return Json.createValue(helloService.hello(HelloMode.VIRTUAL, sleep)).toString();
+        // Quoted here, so that the body is a JSON string without running a serializer per request.
+        return "\"" + helloService.hello(HelloMode.VIRTUAL, sleep) + "\"";
     }
 }

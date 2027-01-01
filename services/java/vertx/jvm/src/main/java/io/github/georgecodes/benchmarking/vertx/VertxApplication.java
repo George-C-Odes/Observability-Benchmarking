@@ -7,20 +7,16 @@ import io.github.georgecodes.benchmarking.vertx.config.ServiceConfig;
 import io.github.georgecodes.benchmarking.vertx.domain.HelloMode;
 import io.github.georgecodes.benchmarking.vertx.domain.HelloService;
 import io.github.georgecodes.benchmarking.vertx.infra.CacheProvider;
+import io.github.georgecodes.benchmarking.vertx.infra.JvmMetrics;
 import io.github.georgecodes.benchmarking.vertx.infra.MetricsProvider;
+import io.github.georgecodes.benchmarking.vertx.infra.VertxMetrics;
 import io.github.georgecodes.benchmarking.vertx.web.HttpServerVerticle;
 import io.micrometer.core.instrument.Metrics;
-import io.micrometer.core.instrument.binder.jvm.ClassLoaderMetrics;
-import io.micrometer.core.instrument.binder.jvm.JvmGcMetrics;
-import io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics;
-import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics;
 import io.micrometer.core.instrument.binder.system.ProcessorMetrics;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.http.HttpServerOptions;
-import io.vertx.micrometer.MicrometerMetricsFactory;
-import io.vertx.micrometer.MicrometerMetricsOptions;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,8 +57,10 @@ public final class VertxApplication {
         Cache<@NonNull String, String> cache = CacheProvider.create(config.cacheSize());
         HelloService helloService = new HelloService(cache);
 
-        // Bind standard JVM metrics to Micrometer global registry
-        bindJvmMetrics();
+        new ProcessorMetrics().bindTo(Metrics.globalRegistry);
+        if (config.jvmMetrics()) {
+            JvmMetrics.bindTo(Metrics.globalRegistry);
+        }
 
         LOG.info("Init thread: {}", Thread.currentThread());
         Runtime runtime = Runtime.getRuntime();
@@ -73,17 +71,15 @@ public final class VertxApplication {
         LOG.info("Available Processors:{}", runtime.availableProcessors());
         LOG.info("SERVICE_PORT={} EVENT_LOOP_SIZE={}", config.port(), config.resolvedEventLoopSize());
 
-        // Configure Vert.x with Micrometer metrics and tuned event-loop pool
+        // Configure Vert.x with a tuned event-loop pool
         int eventLoopSize = config.resolvedEventLoopSize();
         VertxOptions vertxOptions = new VertxOptions()
             .setEventLoopPoolSize(eventLoopSize)
-            .setPreferNativeTransport(true)
-            .setMetricsOptions(new MicrometerMetricsOptions()
-                .setEnabled(true));
+            .setPreferNativeTransport(true);
 
-        Vertx vertx = Vertx.builder()
-            .with(vertxOptions)
-            .withMetrics(new MicrometerMetricsFactory(Metrics.globalRegistry))
+        // http.server.request.duration comes from the OpenTelemetry agent, not from Vert.x.
+        Vertx vertx = VertxMetrics
+            .addTo(Vertx.builder().with(vertxOptions), config.vertxMetrics(), Metrics.globalRegistry)
             .build();
 
         // Native epoll transport is available only on Linux (Docker runtime).
@@ -134,16 +130,6 @@ public final class VertxApplication {
 
         LOG.info("Vert.x service started on port {} with {} event-loop threads",
             config.port(), config.resolvedEventLoopSize());
-    }
-
-    @SuppressWarnings("resource") // JvmGcMetrics lives for the entire application lifetime
-    private static void bindJvmMetrics() {
-        var registry = Metrics.globalRegistry;
-        new ClassLoaderMetrics().bindTo(registry);
-        new JvmMemoryMetrics().bindTo(registry);
-        new JvmGcMetrics().bindTo(registry);
-        new JvmThreadMetrics().bindTo(registry);
-        new ProcessorMetrics().bindTo(registry);
     }
 
     private static void configureOpenTelemetryLogNoise() {

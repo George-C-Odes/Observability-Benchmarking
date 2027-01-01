@@ -20,6 +20,7 @@ public final class HelloService {
             Thread.sleep(sleepSeconds * 1000L);
         }
         String v = cache.getIfPresent("1");
-        return prefix + v;
+        // Quoted here, so that the body is a JSON string without running a serializer per request.
+        return "\"" + prefix + v + "\"";
     }
 }

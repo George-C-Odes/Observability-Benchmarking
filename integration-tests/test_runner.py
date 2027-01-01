@@ -447,11 +447,20 @@ class ParityPayloadTests(unittest.TestCase):
             self.evaluate("metrics", payload)
 
     def test_known_metric_differences_follow_the_switches(self):
-        document = PARITY.load_contract()
         clean = {"missing metrics": [], "unexpected metrics": []}
-        entries = [d for d in document["deviations"] if d["check"] == "metrics"]
-        known = {s: {**clean, **d["actual"]} for d in entries for s in d["services"]}
-        self.assertIn("pekko-jvm", known)
+        entry = {"check": "metrics", "reason": "known difference", "item": "4.2"}
+        known = {
+            "pekko-jvm": {**clean, "unexpected metrics": ["jvm_*"]},
+            "vertx-jvm": {**clean, "unexpected metrics": ["http_server_requests_seconds", "jvm_*"]},
+            "django-platform": {
+                "missing metrics": ["http_server_request_duration_seconds_bucket"],
+                "unexpected metrics": ["http_server_active_requests"],
+            },
+        }
+        document = PARITY.load_contract()
+        document["deviations"] = [
+            {**entry, "services": [service], "actual": actual} for service, actual in known.items()
+        ]
         switches = {"METRIC_MM_JVM": "jvm_", "METRIC_OTEL_RUNTIME": "jvm_", "METRIC_MM_HTTP": "http_"}
         for switch, drop in switches.items():
             with mock.patch.dict(os.environ, {switch: "true"}):
@@ -683,6 +692,85 @@ services:
             {"go": {"image": "go:1", "environment": {"A": "15s", "B": "two words"}}},
         )
 
+    def test_event_loops_follow_the_cpu_limit(self):
+        with mock.patch.dict(os.environ, {"CORES_LIMIT": "7"}):
+            services = PARITY.compose_services()
+        for service, name in {
+            "vertx-jvm": "VERTX_EVENT_LOOP_SIZE",
+            "quarkus-jvm": "QUARKUS_VERTX_EVENT_LOOPS_POOL_SIZE",
+            "quarkus-native": "QUARKUS_VERTX_EVENT_LOOPS_POOL_SIZE",
+            "micronaut-jvm": "MICRONAUT_NETTY_EVENT_LOOPS_DEFAULT_NUM_THREADS",
+            "micronaut-native": "MICRONAUT_NETTY_EVENT_LOOPS_DEFAULT_NUM_THREADS",
+            "go": "GOMAXPROCS",
+            "django-reactive": "DJANGO_REACTIVE_WORKERS",
+        }.items():
+            with self.subTest(service=service):
+                self.assertEqual(services[service]["environment"][name], "7")
+
+    def test_spring_netty_io_threads_follow_the_cpu_limit(self):
+        header, body = PARITY.compose_text().split("\nservices:\n", 1)
+        for service, anchor in {
+            "spring-jvm-netty": "default_spring_java_tool_options",
+            "spring-native-netty": "default_native_java_options",
+        }.items():
+            with self.subTest(service=service):
+                options = header.split(f"&{anchor}", 1)[1]
+                options = re.split(r"\n  \w|\n\S", options, maxsplit=1)[0]
+                self.assertRegex(
+                    options,
+                    r"(?m)^ +(- \")?-Dreactor\.netty\.ioWorkerCount=\$\{CORES_LIMIT:-2\}",
+                )
+                definition = body.split(f"\n  {service}:\n", 1)[1]
+                definition = re.split(r"\n  [\w-]+:\n", definition, maxsplit=1)[0]
+                self.assertRegex(definition, rf"(?m)^ +\w+: \*{anchor}$")
+
+    def test_extra_http_metrics_are_off_unless_requested(self):
+        with mock.patch.dict(os.environ, {"METRIC_MM_HTTP": ""}):
+            services = PARITY.compose_services()
+        for name, expected in {
+            "MANAGEMENT_METRICS_ENABLE_HTTP_SERVER_REQUESTS": 6,
+            "MICRONAUT_METRICS_BINDERS_WEB_ENABLED": 2,
+            "METRIC_MM_HTTP": 1,
+        }.items():
+            with self.subTest(name=name):
+                values = [s["environment"][name] for s in services.values() if name in s["environment"]]
+                self.assertEqual(values, ["false"] * expected)
+
+    def test_compose_reader_merges_shared_settings(self):
+        text = """x-shared: &shared
+  # comment
+  A: 5000
+  B: ${NOT_SET:-512}
+x-other:
+  C: 1
+services:
+  go:
+    environment:
+      B: own
+      <<: *shared
+  java:
+    environment:
+      <<: *shared
+      A: later
+    <<: *ignored
+"""
+        services = PARITY.compose_services(text)
+        self.assertEqual(services["go"]["environment"], {"A": "5000", "B": "own"})
+        self.assertEqual(services["java"]["environment"], {"A": "later", "B": "512"})
+
+    def test_a_wrong_shared_batch_delay_is_detected(self):
+        for name, value, message in [
+            ("  OTEL_BSP_SCHEDULE_DELAY", "5000", "go: span delay ms: 7"),
+            ("  QUARKUS_OTEL_BLRP_SCHEDULE_DELAY", "1000ms", "quarkus-jvm: log delay ms: 7"),
+        ]:
+            text = PARITY.compose_text().replace(f"\n{name}: {value}\n", f"\n{name}: 7\n")
+            service = message.split(":", 1)[0]
+            environment = PARITY.compose_services(text)[service]["environment"]
+            files = self.document["contract"]["compose"]["sampler_files"]
+            actual = PARITY.compose_settings(service, environment, files)
+            with self.subTest(service=service), self.assertRaisesRegex(ValueError, message):
+                PARITY.compare(self.document, "compose", service, actual)
+
     # Deviations and command line
 
     def test_accepted_deviation_passes_with_a_note(self):
@@ -805,21 +893,13 @@ class BashSelectionTests(unittest.TestCase):
             self.assertIsNone(find_bash())
 
 
-def parity_mock(**changes):
+def parity_mock(extra_metrics=(), **changes):
     """Shell functions that answer the parity requests for Go like the real stack does."""
     requests = 60
     sent = requests + 1 + 5
-    document = PARITY.load_contract()
-    accepted = {
-        d["check"]: d["actual"] for d in document["deviations"] if "go" in d["services"]
-    }
-    required = document["contract"]["attributes"]["required"]
-    metrics = document["contract"]["metrics"]["required"] + accepted.get("metrics", {}).get(
-        "unexpected metrics", []
-    )
-    headers = "".join(
-        f"{name}: x\n" for name in accepted.get("response", {}).get("unexpected headers", [])
-    )
+    contract = PARITY.load_contract()["contract"]
+    required = contract["attributes"]["required"]
+    metrics = contract["metrics"]["required"] + list(extra_metrics)
     # Timestamps far in the future are fresh whenever the test runs.
     series = {name: ParityPayloadTests.series(name, (9999999999, sent)) for name in metrics}
     expected = PARITY.expected_container("go")
@@ -871,7 +951,7 @@ def parity_mock(**changes):
     )
     return (
         assignments
-        + f"\nPARITY_HEADERS={shlex.quote('Content-Type: application/json' + chr(10) + headers)}\n"
+        + f"\nPARITY_HEADERS={shlex.quote('Content-Type: application/json' + chr(10))}\n"
         + f"export PARITY_REQUESTS={requests}\n"
         + """
 PARITY_SETTLE=0 PARITY_EXPORT_DELAY=0
@@ -1326,9 +1406,39 @@ main --services go --groups deployment
             if test["group"] == "parity"
         }
 
-    def test_parity_group_accepts_the_known_differences(self):
+    def test_parity_group_passes_for_a_matching_service(self):
         tests = self.run_parity_group()
         self.assertEqual(set(tests), {"load", *PARITY.CHECKS} - {"compose"})
+        self.assertEqual({test["status"] for test in tests.values()}, {"passed"})
+
+    def test_parity_group_reports_an_accepted_deviation(self):
+        deviation = {
+            "services": ["go"],
+            "check": "metrics",
+            "item": "4.4",
+            "reason": "known difference",
+            "actual": {"unexpected metrics": ["http_server_active_requests"]},
+        }
+        # Runs parity.py with this deviation, so that the test needs no real one.
+        planted = f"""
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+import parity
+document = parity.load_contract()
+document["deviations"] = [{deviation!r}]
+parity.load_contract = lambda: document
+sys.exit(parity.main(sys.argv[1:]))
+"""
+        body = (
+            f"REAL_PYTHON=$PYTHON PYTHON=planted_python PLANTED={shlex.quote(planted)}\n"
+            """
+planted_python() {
+    if [[ $1 == */parity.py ]]; then "$REAL_PYTHON" -c "$PLANTED" "${1%/*}" "${@:2}"
+    else "$REAL_PYTHON" "$@"; fi
+}
+"""
+        )
+        tests = self.run_parity_group(body, extra_metrics=["http_server_active_requests"])
         self.assertEqual({test["status"] for test in tests.values()}, {"passed"})
         self.assertIn("Accepted deviation", tests["metrics"]["message"])
 

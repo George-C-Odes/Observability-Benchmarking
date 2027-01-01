@@ -87,7 +87,7 @@ quarkus:
     port: 8080
     accept-backlog: 10000
     idle-timeout: 60s
-    io-threads: 16
+    io-threads: 2
     read-timeout: 1s
     limits:
       max-connections: 10000
@@ -97,9 +97,9 @@ quarkus:
 ```yaml
 quarkus:
   thread-pool:
-    max-threads: 200
+    max-threads: 32
   vertx:
-    event-loops-pool-size: 40
+    event-loops-pool-size: 2
   virtual-threads:
     enabled: true
     name-prefix: "vthread-"
@@ -355,11 +355,11 @@ Visible effect in `/q/metrics/json`:
 #### Expected interaction with this service's limits (deductions, not measured)
 
 The compose defaults for this service are `-XX:MaxDirectMemorySize=${OFF_HEAP_MAX:-32M}`,
-`-XX:ActiveProcessorCount=${CORES_LIMIT:-2}`, and `quarkus.http.io-threads: 16`.
+`-XX:ActiveProcessorCount=${CORES_LIMIT:-2}`, and two event loops.
 
 1. **`pooled` would get one direct arena.** Netty sizes direct arenas as
    `min(2 × cores, maxDirectMemory / chunkSize / 2 / 3)`. With 4 MiB chunks that is
-   `min(4, 32 / 4 / 2 / 3) = 1`, so all 16 event loops would compete for a single arena lock under load.
+   `min(4, 32 / 4 / 2 / 3) = 1`, so both event loops would compete for a single arena lock under load.
 2. **`adaptive` probably fits the 32M off-heap cap better.** A few 4 MiB pooled chunks use a large share of
    32M, which raises the risk of direct-memory exhaustion or slowdown near the cap.
 3. **Throughput and p99 latency may move either way.** There may be a small hot-path cost, or a gain

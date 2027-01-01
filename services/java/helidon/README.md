@@ -71,8 +71,8 @@ The native POMs reuse their corresponding JVM sources and resources through `bui
 
 The services export traces, metrics, and logs over OTLP/gRPC to Alloy. Compose supplies `OTEL_*` settings and a distinct `service.name` for each variant.
 
-- **Traces:** SE uses WebServer observe tracing with `OtelConfig`; MP uses `helidon-microprofile-telemetry` for SDK initialization and JAX-RS tracing.
-- **Metrics:** Micrometer meters bridge to the OTel SDK. `MicrometerMetricsAdapter` records `hello.request.count`; `HttpMetricsFilter` records `http.server.requests`. Additional runtime metrics depend on configuration and runtime support.
+- **Traces:** SE uses WebServer observe tracing with the SDK that `OtelConfig` creates, and `HttpSpanConventions` gives the server span the current OpenTelemetry attribute names; MP uses `helidon-microprofile-telemetry` for SDK initialization and JAX-RS tracing. MP hard-codes the older HTTP attribute names (`http.method`, `http.status_code`), so its spans differ from those of the other services.
+- **Metrics:** Micrometer meters bridge to the OTel SDK. `MicrometerMetricsAdapter` records `hello.request.count`; `HttpMetricsFilter` records `http.server.request.duration` with the OpenTelemetry API. Additional runtime metrics depend on configuration and runtime support.
 - **Logs:** JUL bridges to SLF4J/Logback, and the OTel Logback appender exports correlated log records. MP native installs the appender at runtime.
 
 SE's `OtelConfig` selects the OkHttp gRPC sender provider and logs discovered providers at startup. MP native promotes `OTEL_*` environment settings into `otel.*` system properties before starting Helidon. These details matter when diagnosing transport or initialization changes after a framework upgrade.

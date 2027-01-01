@@ -247,6 +247,23 @@ class HelloRoutesTest {
     }
 
     @Test
+    void onlySuccessfulResponsesAreJson() throws Exception {
+        int sparkPort = startRoutes(
+            config(ServiceConfig.ThreadMode.PLATFORM, ServiceConfig.HandlerExecutionMode.DIRECT),
+            newExecutor(),
+            new HelloService(CacheProvider.create(10)),
+            registry
+        );
+
+        HttpResponse<String> success = get(sparkPort, "/hello/platform");
+        HttpResponse<String> failure = get(sparkPort, "/hello/platform?sleep=abc");
+
+        assertEquals("application/json", success.headers().firstValue("Content-Type").orElse(""));
+        assertEquals(500, failure.statusCode());
+        assertTrue(failure.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
+    }
+
+    @Test
     void platformEndpointReturnsResponseAndIncrementsCounter() throws Exception {
         MeterRegistry meterRegistry = new SimpleMeterRegistry();
         int sparkPort = startRoutes(
@@ -259,7 +276,7 @@ class HelloRoutesTest {
         HttpResponse<String> response = get(sparkPort, "/hello/platform?log=true&sleep=0");
 
         assertEquals(200, response.statusCode());
-        assertEquals("Hello from Spark platform REST value-1", response.body());
+        assertEquals("\"Hello from Spark platform REST value-1\"", response.body());
         Counter counter = meterRegistry.find("hello.request.count")
             .tag("endpoint", "/hello/platform")
             .counter();
@@ -282,7 +299,7 @@ class HelloRoutesTest {
         HttpResponse<String> response = get(sparkPort, "/hello/virtual");
 
         assertEquals(200, response.statusCode());
-        assertEquals("Hello from Spark virtual REST value-1", response.body());
+        assertEquals("\"Hello from Spark virtual REST value-1\"", response.body());
         Counter counter = meterRegistry.find("hello.request.count")
             .tag("endpoint", "/hello/virtual")
             .counter();
@@ -318,7 +335,7 @@ class HelloRoutesTest {
         HttpResponse<String> response = get(sparkPort, "/hello/platform?log=true&sleep=%200%20");
 
         assertEquals(200, response.statusCode());
-        assertEquals("Hello from Spark platform REST value-1", response.body());
+        assertEquals("\"Hello from Spark platform REST value-1\"", response.body());
     }
 
     @Test
@@ -337,7 +354,7 @@ class HelloRoutesTest {
         HttpResponse<String> response = get(sparkPort, "/hello/virtual?log=true&sleep=%20%20");
 
         assertEquals(200, response.statusCode());
-        assertEquals("Hello from Spark virtual REST value-1", response.body());
+        assertEquals("\"Hello from Spark virtual REST value-1\"", response.body());
     }
 
     @Test

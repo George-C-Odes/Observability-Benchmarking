@@ -23,13 +23,15 @@ public class HelloService {
     public @NonNull String platformHello(int sleepSeconds) {
         requestCounter.increment();
         sleep(sleepSeconds);
-        return "Hello from Boot platform REST " + cache.get("1");
+        // Quoted here, so that the body is a JSON string without running a serializer per request.
+        return "\"Hello from Boot platform REST " + cache.get("1") + "\"";
     }
 
     public @NonNull String virtualHello(int sleepSeconds) {
         requestCounter.increment();
         sleep(sleepSeconds);
-        return "Hello from Boot virtual REST " + cache.get("1");
+        // Quoted here, so that the body is a JSON string without running a serializer per request.
+        return "\"Hello from Boot virtual REST " + cache.get("1") + "\"";
     }
 
     private void sleep(int sleepSeconds) {

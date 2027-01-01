@@ -8,10 +8,12 @@ import java.util.function.Function;
  *
  * @param port      listening port
  * @param cacheSize max entries for the in-memory cache
+ * @param jvmMetrics whether to register Micrometer {@code jvm.*} metrics
  */
 public record ServiceConfig(
     int port,
-    long cacheSize
+    long cacheSize,
+    boolean jvmMetrics
 ) {
 
     /** Creates a {@link ServiceConfig} from environment variables. */
@@ -23,7 +25,9 @@ public record ServiceConfig(
         Objects.requireNonNull(environmentProvider, "environmentProvider");
         int port = parseInt(environmentProvider.apply("SERVICE_PORT"), 8080);
         long cacheSize = parseLong(environmentProvider.apply("CACHE_SIZE"), 50000L);
-        return new ServiceConfig(port, cacheSize);
+        // Off unless set, because the other services do not collect these metrics.
+        boolean jvmMetrics = Boolean.parseBoolean(environmentProvider.apply("METRIC_MM_JVM"));
+        return new ServiceConfig(port, cacheSize, jvmMetrics);
     }
 
     private static String getEnv(String key) {

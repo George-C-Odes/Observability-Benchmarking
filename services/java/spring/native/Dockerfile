@@ -22,7 +22,7 @@ ENV MAVEN_OPTS="-Duser.home=${HOME} -Dmaven.repo.local=${HOME}/.m2 -Dmaven.artif
 
 # Memory allocated to the GraalVM native-image compiler (default ~8 GB shown; adjust as needed)
 ARG NATIVE_IMAGE_MAX_HEAP=8g
-ENV NATIVE_IMAGE_OPTS="-J-Xmx${NATIVE_IMAGE_MAX_HEAP}"
+ENV NATIVE_IMAGE_OPTIONS="-J-Xmx${NATIVE_IMAGE_MAX_HEAP}"
 
 ARG YQ_VERSION=4.55.1
 # Reviewed SHA-256 of yq_linux_amd64 for YQ_VERSION, from the GitHub release asset

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -74,7 +75,8 @@ func captureStartup(t *testing.T) func() string {
 		_ = output.Close()
 	})
 	return func() string {
-		logs, err := os.ReadFile(output.Name())
+		// Reads from the start without moving the position at which main writes.
+		logs, err := io.ReadAll(io.NewSectionReader(output, 0, math.MaxInt64))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,13 +119,13 @@ func TestMainExitsWithAnErrorCode(t *testing.T) {
 			t.Setenv("OTEL_HTTP_TRACES_MODE", traceMode)
 			logs := captureStartup(t)
 			slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-			var codes []int
-			exitProcess = func(code int) { codes = append(codes, code) }
+			var exitCodes []int
+			exitProcess = func(code int) { exitCodes = append(exitCodes, code) }
 			t.Cleanup(func() { exitProcess = os.Exit })
 
 			main()
-			if !slices.Equal(codes, []int{1}) {
-				t.Errorf("exit codes = %v, want one exit with 1", codes)
+			if !slices.Equal(exitCodes, []int{1}) {
+				t.Errorf("exit codes = %v, want one exit with 1", exitCodes)
 			}
 			if !strings.Contains(logs(), `"msg":"service failed"`) {
 				t.Errorf("the failure is not logged: %s", logs())
@@ -331,6 +333,9 @@ func testHTTPInstrumentation(t *testing.T, cfg config.Config, wantSpans int, wan
 		t.Fatalf("unexpected response: status=%d body=%q", resp.StatusCode, body)
 	}
 
+	if got := resp.Header.Get("traceparent"); got != "" {
+		t.Errorf("response has a traceparent header: %q", got)
+	}
 	assertHTTPSpans(t, recorder.Ended(), wantSpans, cfg.HTTPPropagationEnabled)
 	var collected metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &collected); err != nil {

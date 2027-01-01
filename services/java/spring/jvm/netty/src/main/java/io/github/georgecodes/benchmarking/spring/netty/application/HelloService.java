@@ -34,6 +34,7 @@ public class HelloService {
                 Thread.currentThread().interrupt();
             }
         }
-        return "Hello from Boot reactive REST " + cache.get("1");
+        // Quoted here, so that the body is a JSON string without running a serializer per request.
+        return "\"Hello from Boot reactive REST " + cache.get("1") + "\"";
     }
 }

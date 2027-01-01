@@ -26,7 +26,7 @@ class HelloServiceTest {
 
         String response = service.hello(HelloMode.PLATFORM, 0);
 
-        assertEquals("Hello from Quarkus platform REST value-1", response);
+        assertEquals("\"Hello from Quarkus platform REST value-1\"", response);
         assertEquals("1", cachePort.lastRequestedKey);
         assertEquals(List.of("/hello/platform"), metricsPort.incrementedEndpoints);
         assertEquals(0, sleepPort.calls);
@@ -41,7 +41,7 @@ class HelloServiceTest {
 
         String response = service.hello(HelloMode.VIRTUAL, 2);
 
-        assertEquals("Hello from Quarkus virtual REST value-99", response);
+        assertEquals("\"Hello from Quarkus virtual REST value-99\"", response);
         assertEquals(List.of("/hello/virtual"), metricsPort.incrementedEndpoints);
         assertEquals(1, sleepPort.calls);
         assertEquals(2L, sleepPort.lastAmount);
