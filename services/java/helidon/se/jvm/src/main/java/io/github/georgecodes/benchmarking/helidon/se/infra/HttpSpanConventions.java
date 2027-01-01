@@ -30,8 +30,8 @@ final class HttpSpanConventions implements TracingSemanticConventions {
 
     @Override
     public String spanName() {
-        // Helidon knows the route only after routing. The hello routes have no path parameters.
-        return request.prologue().method().text() + " " + request.path().path();
+        // Helidon knows the route only after routing; addRoute completes the name.
+        return request.prologue().method().text();
     }
 
     @Override
@@ -56,7 +56,7 @@ final class HttpSpanConventions implements TracingSemanticConventions {
     public void beforeEnd(Span span) {
         int status = response.status().code();
         span.tag("http.response.status_code", status);
-        request.matchingPattern().ifPresent(route -> span.tag("http.route", route));
+        addRoute(span);
         if (status >= 500) {
             span.status(Span.Status.ERROR);
             span.tag("error.type", Integer.toString(status));
@@ -65,7 +65,15 @@ final class HttpSpanConventions implements TracingSemanticConventions {
 
     @Override
     public void beforeEnd(Span span, Exception failure) {
-        request.matchingPattern().ifPresent(route -> span.tag("http.route", route));
+        addRoute(span);
         span.tag("error.type", failure.getClass().getName());
+    }
+
+    /** Uses the matched route and never the path, because span names become metric labels. */
+    private void addRoute(Span span) {
+        request.matchingPattern().ifPresent(route -> {
+            span.tag("http.route", route);
+            span.unwrap(io.opentelemetry.api.trace.Span.class).updateName(spanName() + " " + route);
+        });
     }
 }

@@ -707,6 +707,35 @@ services:
             with self.subTest(service=service):
                 self.assertEqual(services[service]["environment"][name], "7")
 
+    def test_spring_netty_io_threads_follow_the_cpu_limit(self):
+        header, body = PARITY.compose_text().split("\nservices:\n", 1)
+        for service, anchor in {
+            "spring-jvm-netty": "default_spring_java_tool_options",
+            "spring-native-netty": "default_native_java_options",
+        }.items():
+            with self.subTest(service=service):
+                options = header.split(f"&{anchor}", 1)[1]
+                options = re.split(r"\n  \w|\n\S", options, maxsplit=1)[0]
+                self.assertRegex(
+                    options,
+                    r"(?m)^ +(- \")?-Dreactor\.netty\.ioWorkerCount=\$\{CORES_LIMIT:-2\}",
+                )
+                definition = body.split(f"\n  {service}:\n", 1)[1]
+                definition = re.split(r"\n  [\w-]+:\n", definition, maxsplit=1)[0]
+                self.assertRegex(definition, rf"(?m)^ +\w+: \*{anchor}$")
+
+    def test_extra_http_metrics_are_off_unless_requested(self):
+        with mock.patch.dict(os.environ, {"METRIC_MM_HTTP": ""}):
+            services = PARITY.compose_services()
+        for name, expected in {
+            "MANAGEMENT_METRICS_ENABLE_HTTP_SERVER_REQUESTS": 6,
+            "MICRONAUT_METRICS_BINDERS_WEB_ENABLED": 2,
+            "METRIC_MM_HTTP": 1,
+        }.items():
+            with self.subTest(name=name):
+                values = [s["environment"][name] for s in services.values() if name in s["environment"]]
+                self.assertEqual(values, ["false"] * expected)
+
     def test_compose_reader_merges_shared_settings(self):
         text = """x-shared: &shared
   # comment

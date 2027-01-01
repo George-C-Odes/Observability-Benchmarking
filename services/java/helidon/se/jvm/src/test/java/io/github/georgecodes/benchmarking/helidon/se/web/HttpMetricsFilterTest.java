@@ -2,7 +2,6 @@ package io.github.georgecodes.benchmarking.helidon.se.web;
 
 import io.helidon.http.HttpPrologue;
 import io.helidon.http.Method;
-import io.helidon.http.RoutedPath;
 import io.helidon.http.Status;
 import io.helidon.webserver.http.RoutingRequest;
 import io.helidon.webserver.http.RoutingResponse;
@@ -18,9 +17,11 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -66,6 +67,19 @@ class HttpMetricsFilterTest {
         assertEquals(Map.of(500L, 1L), counts(onlyMetric()));
     }
 
+    @Test
+    void unmatchedPathsShareOneSeriesWithoutRoute() {
+        for (String path : List.of("/unknown/1", "/unknown/2")) {
+            filter.filter(() -> { }, request(path, Optional.empty()), response(404));
+        }
+
+        var points = onlyMetric().getHistogramData().getPoints();
+        assertEquals(1, points.size());
+        var point = points.iterator().next();
+        assertEquals(2, point.getCount());
+        assertNull(point.getAttributes().get(AttributeKey.stringKey("http.route")));
+    }
+
     private MetricData onlyMetric() {
         var metrics = reader.collectAllMetrics();
         assertEquals(1, metrics.size());
@@ -79,21 +93,17 @@ class HttpMetricsFilterTest {
     }
 
     private static RoutingRequest request() {
+        return request("/hello/virtual", Optional.of("/hello/virtual"));
+    }
+
+    private static RoutingRequest request(String path, Optional<String> route) {
         HttpPrologue prologue = HttpPrologue.create(
-                "HTTP/1.1", "HTTP", "1.1", Method.GET, "/hello/virtual", false);
-        RoutedPath path = (RoutedPath) Proxy.newProxyInstance(
-                RoutedPath.class.getClassLoader(), new Class<?>[]{RoutedPath.class},
-                (_, method, _) -> {
-                    if ("path".equals(method.getName())) {
-                        return "/hello/virtual";
-                    }
-                    throw new AssertionError("Unexpected path method: " + method);
-                });
+                "HTTP/1.1", "HTTP", "1.1", Method.GET, path, false);
         return (RoutingRequest) Proxy.newProxyInstance(
                 RoutingRequest.class.getClassLoader(), new Class<?>[]{RoutingRequest.class},
                 (_, method, _) -> switch (method.getName()) {
                     case "prologue" -> prologue;
-                    case "path" -> path;
+                    case "matchingPattern" -> route;
                     default -> throw new AssertionError("Unexpected request method: " + method);
                 });
     }

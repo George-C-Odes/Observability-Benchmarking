@@ -29,7 +29,7 @@ public final class HttpMetricsFilter implements Filter {
      * Identifies one set of attributes.
      *
      * @param method HTTP method
-     * @param route request path; the hello route has no parameters
+     * @param route matched route, or {@code null} if none matched; never the path, which has no limit
      * @param status HTTP response status code
      */
     private record Key(String method, String route, int status) { }
@@ -49,19 +49,21 @@ public final class HttpMetricsFilter implements Filter {
         try {
             chain.proceed();
         } finally {
-            var key = new Key(req.prologue().method().text(), req.path().path(), res.status().code());
+            var key = new Key(req.prologue().method().text(), req.matchingPattern().orElse(null), res.status().code());
             duration.record((System.nanoTime() - start) / 1e9,
                     attributes.computeIfAbsent(key, HttpMetricsFilter::createAttributes));
         }
     }
 
     private static Attributes createAttributes(Key key) {
-        return Attributes.builder()
+        var builder = Attributes.builder()
                 .put("http.request.method", key.method())
-                .put("http.route", key.route())
                 .put("http.response.status_code", key.status())
-                .put("url.scheme", "http")
-                .build();
+                .put("url.scheme", "http");
+        if (key.route() != null) {
+            builder.put("http.route", key.route());
+        }
+        return builder.build();
     }
 
     private static DoubleHistogram createHistogram(OpenTelemetry openTelemetry) {

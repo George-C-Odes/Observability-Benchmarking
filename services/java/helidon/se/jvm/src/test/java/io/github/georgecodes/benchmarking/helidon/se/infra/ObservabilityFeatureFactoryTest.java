@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ObservabilityFeatureFactoryTest {
@@ -115,9 +116,21 @@ class ObservabilityFeatureFactoryTest {
         get("/broken", "01");
         SpanData broken = exporter.spans.poll(5, TimeUnit.SECONDS);
         assertNotNull(broken);
+        assertEquals("GET /broken", broken.getName());
         assertEquals(StatusCode.ERROR, broken.getStatus().getStatusCode());
         assertEquals("500",
                 broken.getAttributes().get(AttributeKey.stringKey("error.type")));
+    }
+
+    @Test
+    void unmatchedPathsStayOutOfTheSpanName() throws Exception {
+        get("/unknown/1", "01");
+
+        SpanData span = exporter.spans.poll(5, TimeUnit.SECONDS);
+        assertNotNull(span);
+        assertEquals("GET", span.getName());
+        assertNull(span.getAttributes().get(AttributeKey.stringKey("http.route")));
+        assertEquals("/unknown/1", span.getAttributes().get(AttributeKey.stringKey("url.path")));
     }
 
     private String get(String path, String flags) throws IOException, InterruptedException {

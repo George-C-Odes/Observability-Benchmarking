@@ -43,7 +43,7 @@ x-default-environment:
   performance_cores: &default_performance_cores ${CORES_PRIMARY:-}
   ulimit: &default_ulimit ${ULIMIT:-1048576}
   pyroscope_agent_enabled: &default_pyroscope_agent_enabled ${PROFILING_AGENT:-false}
-  metric_mm_http: &default_metric_mm_http ${METRIC_MM_HTTP:-true}
+  metric_mm_http: &default_metric_mm_http ${METRIC_MM_HTTP:-false}
   metric_mm_jvm: &default_metric_mm_jvm ${METRIC_MM_JVM:-false}
   metric_mm_tomcat: &default_metric_mm_tomcat ${METRIC_MM_TOMCAT:-false}
   metric_otel_http: &default_metric_otel_http ${METRIC_OTEL_HTTP:-true}
@@ -191,6 +191,7 @@ x-default-environment:
     - "-Xms${HEAP_MIN:-64M}"
     - "-Xmx${HEAP_MAX:-640M}"
     - "-XX:ActiveProcessorCount=${CORES_LIMIT:-2}"
+    - "-Dreactor.netty.ioWorkerCount=${CORES_LIMIT:-2}"  # Spring Netty only; its own default is at least 4
     - "-XX:MaxGCPauseMillis=200"                      #Enterprise
     - "-XX:MaxDirectMemorySize=${OFF_HEAP_MAX:-32M}"  #Enterprise
     - "-XX:+ExitOnOutOfMemoryError"
