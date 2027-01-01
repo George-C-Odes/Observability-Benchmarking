@@ -11,4 +11,6 @@ server:
   write-queue-length: 0
 telemetry:
   span:
+    # Deprecated, but Helidon 4 leaves the method out of the span name without it, and warns either way.
+    # Helidon 5 always adds the method; remove this setting then.
     name-includes-method: true
