@@ -1,431 +1,193 @@
 ---
 layout: default
-title: Getting Started Guide
+title: Getting Started
 permalink: /docs/getting-started
 ---
 
-# Getting Started Guide
+# Getting Started
 
-This guide helps you set up and run the Observability Benchmarking environment on your local machine.
+This guide explains how to start the environment, send load to a service, and verify the result. It also lists all profiles, services, and ports, and describes common problems.
 
-It’s designed for **reproducible, like-for-like performance testing** under a consistent observability pipeline (OpenTelemetry + Grafana LGTM + profiling).
+## Requirements
 
-## Prerequisites
+| Requirement | Minimum | Recommended |
+|-------------|---------|-------------|
+| CPU | 8 cores | 16 cores |
+| Memory | 16 GB | 32 GB |
+| Free disk space | 20 GB | |
+| Docker | Engine 24 with Compose v2 | |
+| Node.js | 24, only to verify results | |
 
-### Required Software
+Windows with Docker Desktop and WSL 2, macOS, and Linux are supported. The [reference host](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#results-17052026) of the published figures runs Windows with WSL 2.
 
-1. **Docker Desktop** (or Docker Engine + Docker Compose)
-   - Version: 24.0.0 or higher
-   - Docker Compose v2 (included in Docker Desktop)
-   - Download: [https://www.docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop)
+Each service may use 2 CPUs and 832 MB of memory. Start only the services that you want to measure, two to four at a time on a host of the recommended size.
 
-2. **Node.js** 24 or higher
-   - Needed on the host only to verify benchmark results
+## First run
 
-3. **System Requirements**
-   - CPU: Minimum 8 cores (16 recommended for full stack)
-   - RAM: Minimum 16 GB (32 GB recommended)
-   - Storage: 20 GB free space
-   - OS: Windows 10/11 (WSL2), macOS, or Linux
-
-### Native-image build time & stability notes
-
-Native-image builds are **CPU intensive** and can take **up to ~10 minutes per service**. A first-time build of the full set of services can take **30+ minutes**.
-
-On Windows + WSL2 / Docker Desktop, building native images in parallel can exhaust system resources and has been observed to crash Docker Engine.
-
-For stability, the repository defaults to serial image builds:
-
-- `COMPOSE_PARALLEL_LIMIT=1`
-
-### Verify Installation
-
-```bash
-# Check Docker version
-docker --version
-# Expected: Docker version 24.0.0 or higher
-
-# Check Docker Compose version
-docker compose version
-# Expected: Docker Compose version v2.x.x
-
-# Verify Docker is running
-docker ps
-# Should list containers (or show empty list if none running)
-```
-
-## Getting started options
-
-There are three supported ways to run the stack. All of them ultimately use Docker Compose in `compose/`.
-
-1. **IntelliJ IDEA Run/Debug workflow** (recommended for development)
-   - Uses pre-configured run configurations under `.run/` to build and orchestrate repeatable tasks.
-
-2. **Docker Compose from your terminal**
-   - Best if you want to be explicit and scriptable.
-
-3. **Dashboard/orchestrator-driven workflow**
-   - Start the stack once, then use the Next.js dashboard (port `3001`) as a control plane to run scripts and adjust runtime configuration.
-
-## Quick Start (5 Minutes)
-
-### Step 1: Clone the Repository
+### 1. Start the observability stack and a service
 
 ```bash
 git clone https://github.com/George-C-Odes/Observability-Benchmarking.git
 cd Observability-Benchmarking
+docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d --build quarkus-jvm
 ```
 
-### Step 2: Start the Observability Stack
-
-This launches Grafana, Loki, Tempo, Mimir, Pyroscope, and Alloy:
+The command starts one service and the components on which it depends. The first build takes several minutes. Check that the service responds:
 
 ```bash
-docker compose --project-directory compose --profile=OBS up --no-recreate --build -d
+curl http://localhost:8086/hello/virtual
 ```
 
-Expected output:
-```
-[+] Running 6/6
- ✔ Container grafana    Started
- ✔ Container loki       Started
- ✔ Container tempo      Started
- ✔ Container mimir      Started
- ✔ Container pyroscope  Started
- ✔ Container alloy      Started
-```
+### 2. Examine the telemetry
 
-**Wait 60 seconds** for all services to initialize before proceeding.
+Open Grafana at [http://localhost:3000](http://localhost:3000) and sign in with the user `a` and the password `a`. Select **Drilldown** to browse metrics, logs, traces, and profiles, or **Explore** to enter a query. The [tools page](https://george-c-odes.github.io/Observability-Benchmarking/docs/tools-technologies#useful-queries) contains examples.
 
-### Step 3: Access Grafana
+Data sources and the links between signals are provisioned. Dashboards are not.
 
-1. Open browser: [http://localhost:3000](http://localhost:3000)
-2. Default credentials: Username `a`, Password `a`
-3. Explore the pre-configured dashboards and data sources
+### 3. Run a benchmark
 
-### Step 4: Start a Service
-
-Launch the Quarkus JVM service:
-```bash
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d quarkus-jvm
-```
-
-Wait 30 seconds for service startup and JVM initialization.
-
-### Step 5: Run a Benchmark
+Edit `config/benchmark-targets.txt` so that it contains only the endpoints of running services. Requests to any other endpoint fail.
 
 ```bash
-docker compose --project-directory compose --profile=RAIN_FIRE up --force-recreate -d
-```
-
-This starts wrk2 load generators targeting all running services.
-
-### Step 6: View Results
-
-- **Grafana**: [http://localhost:3000](http://localhost:3000) - Dashboards, metrics, logs, traces
-- **Service Metrics**: Navigate to Explore → Prometheus
-- **Logs**: Explore → Loki
-- **Traces**: Explore → Tempo
-- **Profiles**: Explore → Pyroscope
-
-## Detailed Setup
-
-### Configuration with .env File
-
-Create a `.env` file in the project root for custom configuration:
-
-#### Windows (PowerShell)
-
-```powershell
-# Copy example configuration
-Copy-Item .env.example .env
-
-# Edit with your preferred editor
-notepad .env
-```
-
-#### macOS / Linux
-
-```bash
-# Copy example configuration
-cp .env.example .env
-
-# Edit with your preferred editor
-nano .env
-```
-
-Example `.env` settings:
-
-```env
-# Benchmark target URLs file — managed via Dashboard 'Benchmark Targets' tab or by editing config/benchmark-targets.txt directly.
-# Contains one full URL per line (e.g. http://quarkus-jvm:8080/hello/platform). Comments/blanks are ignored.
-WRK_TARGETS_FILE: /workspace/config/benchmark-targets.txt
-
-# If false, wrk2 container still boots and available to docker exec benchmarks on demand
-WRK_AUTORUN: true
-# If true, wrk2 container stops after autorun completion
-WRK_EXIT_AFTER_AUTORUN: false
-# 0 means indefinitely
-WRK_ITERATIONS: 1
-# Sleep in seconds between endpoints / iterations
-WRK_SLEEP_BETWEEN: 10
-# Sleep in seconds on boot
-WRK_SLEEP_INIT: 20
-
-# wrk2 client number of concurrent threads
-WRK_THREADS: 5
-# wrk2 client number of concurrent open connections
-WRK_CONNECTIONS: 200
-# Load before each measurement, with a discarded result
-WRK_WARMUP: 30s
-# Seconds without load after each warm-up and measurement, so that telemetry can arrive
-WRK_SETTLE: 30
-# wrk2 client test duration (per endpoint)
-WRK_DURATION: 30s
-# wrk2 client target rate of requests per second, total across all threads
-WRK_RATE: 120000
-# If true, exports the wrk2 benchmark log to file
-WRK_SAVE_LOGS: true
-
-# Specific max number of CPU core and Memory TOTAL allocations to be used in every container of benchmarked services
-CORES_LIMIT: 2
-MEM_LIMIT: 832M
-HEAP_MIN: 64M
-HEAP_MAX: 704M
-OFF_HEAP_MAX: 32M
-```
-
-### Profile-Based Deployment
-
-The project uses Docker Compose profiles for modular deployment:
-
-#### Profile: OBS (Observability Stack)
-```bash
-docker compose --project-directory compose --profile=OBS up -d
-```
-
-Includes:
-- Grafana (visualization)
-- Loki (logs)
-- Tempo (traces)
-- Mimir (metrics)
-- Pyroscope (profiles)
-- Alloy (collector)
-
-#### Profile: CONTROL (Dashboard + Orchestrator)
-```bash
-docker compose --project-directory compose --profile=OBS --profile=CONTROL up --no-recreate --build -d
-```
-
-Includes the control-plane services:
-- Next.js Dashboard (port 3001) — environment editor, benchmark targets selector, script runner
-- Quarkus Orchestrator (port 3002) — Docker control plane with SSE streaming
-
-See [Control Plane](https://george-c-odes.github.io/Observability-Benchmarking/docs/control-plane) for details.
-
-#### Profile: SERVICES (REST Services)
-```bash
-docker compose --project-directory compose --profile=SERVICES up -d
-```
-
-Includes all service implementations:
-- Spring Boot (JVM: platform, virtual, reactive)
-- Spring Boot (Native: platform, virtual, reactive)
-- Quarkus (JVM: platform, virtual, reactive)
-- Quarkus (Native: platform, virtual, reactive)
-- Micronaut (JVM: platform, virtual, reactive)
-- Micronaut (Native: platform, virtual, reactive)
-- Helidon SE (JVM & Native: virtual)
-- Helidon MP (JVM & Native: virtual)
-- Spark (JVM: platform, virtual)
-- Javalin (JVM: platform, virtual)
-- Dropwizard (JVM: platform, virtual)
-- Vert.x (JVM: reactive)
-- Pekko (JVM: reactive)
-- Go
-- Django (CPython: platform, reactive)
-
-#### Profile: RAIN_FIRE (Load Generators)
-```bash
-docker compose --project-directory compose --profile=RAIN_FIRE up -d
-```
-
-Includes wrk2 load generators for each service.
-
-#### Combined Profiles
-```bash
-# Run everything
-docker compose --project-directory compose \
-  --profile=OBS --profile=SERVICES --profile=RAIN_FIRE \
-  up --no-recreate --build -d
-```
-
-### Starting Individual Services
-
-```bash
-# Spring Boot JVM with platform threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-jvm-tomcat-platform
-
-# Spring Boot JVM with virtual threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-jvm-tomcat-virtual
-
-# Spring Boot JVM with reactive
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-jvm-netty
-
-# Spring Boot Native with platform threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-native-tomcat-platform
-
-# Spring Boot Native with virtual threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-native-tomcat-virtual
-
-# Spring Boot Native with reactive
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-native-netty
-
-# Quarkus JVM
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d quarkus-jvm
-
-# Quarkus Native
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d quarkus-native
-
-# Micronaut JVM
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d micronaut-jvm
-
-# Micronaut Native
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d micronaut-native
-
-# Helidon SE JVM (only virtual threads applicable)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d helidon-se-jvm
-
-# Helidon SE Native (only virtual threads applicable)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d helidon-se-native
-
-# Helidon MP JVM (only virtual threads applicable)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d helidon-mp-jvm
-
-# Helidon MP Native (only virtual threads applicable)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d helidon-mp-native
-
-# Spark JVM with platform threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spark-jvm-platform
-
-# Spark JVM with virtual threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spark-jvm-virtual
-
-# Javalin JVM with platform threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d javalin-jvm-platform
-
-# Javalin JVM with virtual threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d javalin-jvm-virtual
-
-# Dropwizard JVM with platform threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d dropwizard-jvm-platform
-
-# Dropwizard JVM with virtual threads
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d dropwizard-jvm-virtual
-
-# Vert.x JVM (reactive)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d vertx-jvm
-
-# Pekko JVM (reactive)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d pekko-jvm
-
-# Go
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d go
-
-# Django Platform (Python WSGI)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d django-platform
-
-# Django Reactive (Python ASGI)
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d django-reactive
-```
-
-### Service Endpoints
-
-Once services are running:
-
-- **Spring JVM (Platform)**: http://localhost:8080/hello/platform
-- **Spring JVM (Virtual)**: http://localhost:8081/hello/virtual
-- **Spring JVM (Reactive)**: http://localhost:8082/hello/reactive
-- **Spring Native (Platform)**: http://localhost:8083/hello/platform
-- **Spring Native (Virtual)**: http://localhost:8084/hello/virtual
-- **Spring Native (Reactive)**: http://localhost:8085/hello/reactive
-- **Quarkus JVM (Platform)**: http://localhost:8086/hello/platform
-- **Quarkus JVM (Virtual)**: http://localhost:8086/hello/virtual
-- **Quarkus JVM (Reactive)**: http://localhost:8086/hello/reactive
-- **Quarkus Native (Platform)**: http://localhost:8087/hello/platform
-- **Quarkus Native (Virtual)**: http://localhost:8087/hello/virtual
-- **Quarkus Native (Reactive)**: http://localhost:8087/hello/reactive
-- **Micronaut JVM (Platform)**: http://localhost:8088/hello/platform
-- **Micronaut JVM (Virtual)**: http://localhost:8088/hello/virtual
-- **Micronaut JVM (Reactive)**: http://localhost:8088/hello/reactive
-- **Micronaut Native (Platform)**: http://localhost:8089/hello/platform
-- **Micronaut Native (Virtual)**: http://localhost:8089/hello/virtual
-- **Micronaut Native (Reactive)**: http://localhost:8089/hello/reactive
-- **Helidon SE JVM (Virtual)**: http://localhost:8090/hello/virtual
-- **Helidon SE Native (Virtual)**: http://localhost:8091/hello/virtual
-- **Helidon MP JVM (Virtual)**: http://localhost:8092/hello/virtual
-- **Helidon MP Native (Virtual)**: http://localhost:8093/hello/virtual
-- **Spark JVM (Platform)**: http://localhost:8094/hello/platform
-- **Spark JVM (Virtual)**: http://localhost:8095/hello/virtual
-- **Javalin JVM (Platform)**: http://localhost:8096/hello/platform
-- **Javalin JVM (Virtual)**: http://localhost:8097/hello/virtual
-- **Dropwizard JVM (Platform)**: http://localhost:8098/hello/platform
-- **Dropwizard JVM (Virtual)**: http://localhost:8099/hello/virtual
-- **Vert.x JVM (Reactive)**: http://localhost:8100/hello/reactive
-- **Pekko JVM (Reactive)**: http://localhost:8101/hello/reactive
-- **Go**: http://localhost:9080/hello/virtual
-- **Django WSGI (Platform)**: http://localhost:9090/hello/platform
-- **Django ASGI (Reactive)**: http://localhost:9091/hello/reactive
-
-Health checks available at `/q/health` (Quarkus), `/actuator/health` (Spring), `/ready` (Spark, Javalin, Dropwizard, Vert.x, Pekko), or `/hello/healthz` (Django).
-
-## Running Your First Benchmark
-
-### 1. Prepare the Environment
-
-```bash
-# Ensure observability stack is running
-docker compose --project-directory compose --profile=OBS up --no-recreate -d
-
-# Start the service you want to benchmark
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d quarkus-jvm
-```
-
-#### Wait / warm up (cross-platform)
-
-- Windows PowerShell:
-  - `Start-Sleep -Seconds 30`
-- macOS/Linux:
-  - `sleep 30`
-
-### 2. Run the load
-
-First edit `config/benchmark-targets.txt` so that it contains only the endpoints of the services you started. Every other endpoint would fail.
-
-```bash
-# Benchmarks every endpoint in config/benchmark-targets.txt
 WRK_EXIT_AFTER_AUTORUN=true docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
-# Returns when the benchmark has finished
 docker logs -f wrk2
 ```
 
-### 3. Verify the result
+In PowerShell:
+
+```powershell
+$env:WRK_EXIT_AFTER_AUTORUN = 'true'
+docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
+docker logs -f wrk2
+```
+
+The last command returns when the benchmark has finished.
+
+### 4. Verify the result
 
 ```bash
 node scripts/benchmarks/verify-run.mjs
 ```
 
-The command compares the wrk2 logs with the metrics that the services exported to Mimir, and writes `summary.md` to the run directory in `results/benchmarks`. The [methodology](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#verification) explains the verdicts and the settings for publishable results.
+The command compares the wrk2 logs with the metrics that the services exported to Mimir, and writes `summary.md` to the run directory in `results/benchmarks`. The [method](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#verification) explains the verdicts, and the [procedure](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#procedure) the settings for a result that can be published.
 
-## Screenshots and reporting
+### 5. Stop the environment
 
-Screenshots (for Grafana dashboards, traces, logs, and flame graphs) are kept under `docs/images/screenshots/`.
+```bash
+docker compose --project-directory compose --profile=OBS --profile=SERVICES --profile=RAIN_FIRE --profile=CONTROL down
+```
 
-See `docs/images/README.md` for naming and inclusion guidance.
+Add `-v` to delete the stored traces as well.
 
-## Next steps
+## Ways to control the environment
 
-- Read **Benchmarking Methodology**: `benchmarking.html`
-- Review **Tools & Technologies**: `tools-technologies.html`
-- If you’re adding a new benchmark target: `adding-a-service.html`
-- When you publish results, store raw outputs and summaries under `results/` (see `results/README.md`).
+| Method | Use |
+|--------|-----|
+| Docker Compose in a terminal | Scripts and individual services, as shown above |
+| [Dashboard](https://george-c-odes.github.io/Observability-Benchmarking/docs/control-plane) | Settings, selection of endpoints, builds, and benchmarks in a browser |
+| IntelliJ IDEA | Run configurations in `.run` for builds, tests, and Compose |
+
+All of them run the same Compose files.
+
+## Profiles
+
+| Profile | Content |
+|---------|---------|
+| `OBS` | Alloy, Grafana, Loki, Mimir, Pyroscope, and Tempo |
+| `SERVICES` | All 25 services |
+| `RAIN_FIRE` | The load generator wrk2 |
+| `CONTROL` | Dashboard and orchestrator |
+
+`compose/.env` assigns each container to its profile. To leave a service out of `SERVICES`, change its `DOCKER_PROF_*` entry there.
+
+Starting the whole `SERVICES` profile builds all images, including seven native ones. See [native images](#native-images) first.
+
+## Services
+
+Every service provides `GET /hello/<variant>` on the following port of the host. Inside the Compose network, each service listens on port 8080 under its own name.
+
+| Service | Port | Variants | Health check |
+|---------|------|----------|--------------|
+| `spring-jvm-tomcat-platform` | 8080 | platform | `/actuator/health/readiness` |
+| `spring-jvm-tomcat-virtual` | 8081 | virtual | `/actuator/health/readiness` |
+| `spring-jvm-netty` | 8082 | reactive | `/actuator/health/readiness` |
+| `spring-native-tomcat-platform` | 8083 | platform | `/actuator/health/readiness` |
+| `spring-native-tomcat-virtual` | 8084 | virtual | `/actuator/health/readiness` |
+| `spring-native-netty` | 8085 | reactive | `/actuator/health/readiness` |
+| `quarkus-jvm` | 8086 | platform, virtual, reactive | `/q/health/ready` |
+| `quarkus-native` | 8087 | platform, virtual, reactive | `/q/health/ready` |
+| `micronaut-jvm` | 8088 | platform, virtual, reactive | `/health` |
+| `micronaut-native` | 8089 | platform, virtual, reactive | `/health` |
+| `helidon-se-jvm` | 8090 | virtual | `/observe/health` |
+| `helidon-se-native` | 8091 | virtual | `/observe/health` |
+| `helidon-mp-jvm` | 8092 | virtual | `/health` |
+| `helidon-mp-native` | 8093 | virtual | `/health` |
+| `spark-jvm-platform` | 8094 | platform | `/ready` |
+| `spark-jvm-virtual` | 8095 | virtual | `/ready` |
+| `javalin-jvm-platform` | 8096 | platform | `/ready` |
+| `javalin-jvm-virtual` | 8097 | virtual | `/ready` |
+| `dropwizard-jvm-platform` | 8098 | platform | `/ready` |
+| `dropwizard-jvm-virtual` | 8099 | virtual | `/ready` |
+| `vertx-jvm` | 8100 | reactive | `/ready` |
+| `pekko-jvm` | 8101 | reactive | `/ready` |
+| `go` | 9080 | virtual | `/readyz` |
+| `django-platform` | 9090 | platform | `/readyz` |
+| `django-reactive` | 9091 | reactive | `/readyz` |
+
+Two optional parameters are available for functional tests: `sleep` delays the response by a number of seconds, and `log=true` writes a log entry for the request. Benchmarks use neither.
+
+## Ports of the stack
+
+| Component | Port | Reachable from |
+|-----------|------|----------------|
+| Grafana | 3000 | All interfaces |
+| Dashboard | 3001 | This host only |
+| Orchestrator | 3002 | This host only |
+| Loki | 3100 | All interfaces |
+| Tempo | 3200 | All interfaces |
+| Pyroscope | 4040 | All interfaces |
+| Alloy (OTLP) | 4317 | All interfaces |
+| Mimir | 9009 | All interfaces |
+| Alloy (user interface) | 12345 | All interfaces |
+
+The ports of the services are also published on all interfaces. The [security guide](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/docs/SECURITY.md) describes the consequences for a shared network.
+
+## Settings
+
+All settings are in `compose/.env`, which is part of the repository and explains each entry. A variable in the shell takes precedence over the file. The most important groups are:
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `WRK_THREADS`, `WRK_CONNECTIONS` | 5, 200 | Threads and open connections of wrk2 |
+| `WRK_RATE` | 120000 | Requests per second that wrk2 attempts to send |
+| `WRK_WARMUP`, `WRK_DURATION` | 30s, 30s | Length of the warm-up and the measurement |
+| `CORES_LIMIT`, `MEM_LIMIT` | 2, 832M | Resources of each service |
+| `HEAP_MIN`, `HEAP_MAX` | 64M, 704M | Heap of the Java services |
+| `PROFILING_AGENT` | false | Language-specific profiling agents |
+| `COMPOSE_PARALLEL_LIMIT` | 1 | Number of images that are built at the same time |
+
+Framework and runtime versions are also defined there. Run `node scripts/versions/sync-framework-versions.mjs` after changing one.
+
+## Native images
+
+A native build uses all available CPU cores and can take about 10 minutes for each service. Parallel native builds have exhausted the memory of Docker Desktop on Windows, so images are built one after another by default (`COMPOSE_PARALLEL_LIMIT=1`).
+
+## Common problems
+
+**A service logs export errors directly after its start.** The service started before Alloy was ready. The errors stop once Alloy accepts connections. Wait for that before you start a measurement.
+
+**The first requests are slow.** JVM services compile their code during the first requests. Each benchmark begins with a warm-up, whose result is discarded.
+
+**wrk2 reports connection errors or an unknown host.** `config/benchmark-targets.txt` contains an endpoint whose service is not running.
+
+**A native build stops without an error, or Docker restarts.** The build ran out of memory. Increase the memory of Docker Desktop, stop running services, and build one image at a time.
+
+**Profiles are missing after an update of Alloy on WSL 2.** The eBPF profiler does not work on WSL 2 from Alloy 1.11 on. The version is therefore held below 1.11.
+
+**A port is already in use.** Stop the program that uses it, or change the published port in the Compose file.
+
+## Further reading
+
+- [Architecture](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture): components, data flow, and limits
+- [Method](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking): how results are measured and verified
+- [Adding a service](https://george-c-odes.github.io/Observability-Benchmarking/docs/adding-a-service): how to add a framework

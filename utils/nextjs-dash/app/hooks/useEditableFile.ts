@@ -76,8 +76,12 @@ export function useEditableFile<T, Draft>(file: EditableFile<T, Draft>) {
     try {
       const { version } = await file.write({ data, version: content.saved.version });
       // Without a new version, keep the old one: a needless refusal is safer than no check.
-      const saved = { data, version: version ?? content.saved.version };
-      setContent((latest) => latest && { ...latest, saved });
+      const savedVersion = version ?? content.saved.version;
+      setContent((latest) => {
+        if (!latest) return latest;
+        const held = file.afterSave?.(data, latest.draft) ?? { data, draft: latest.draft };
+        return { saved: { data: held.data, version: savedVersion }, draft: held.draft };
+      });
       setMessage({ type: 'success', text: successText });
       return true;
     } catch (error) {

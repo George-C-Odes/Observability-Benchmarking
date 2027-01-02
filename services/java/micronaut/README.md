@@ -41,12 +41,12 @@ Compose reads the framework version and supplies the image tag, build argument, 
 
 The shared [HelloController](jvm/src/main/java/io/github/georgecodes/benchmarking/micronaut/web/HelloController.java) defines all four routes:
 
-| GET endpoint                | Execution model                                          | Controller declaration                                          |
-|-----------------------------|----------------------------------------------------------|-----------------------------------------------------------------|
-| `/hello/platform`           | Fixed platform-thread executor                           | `@Blocking`, `@ExecuteOn("platform")`                           |
-| `/hello/virtual`            | Virtual-thread executor                                  | `@ExecuteOn("virtual")`                                         |
-| `/hello/reactive`           | Reactor `Mono.fromSupplier` on the event loop            | `@NonBlocking`                                                  |
-| `/hello/virtual-event-loop` | Event loop; virtual carrier only when enabled on the JVM | `@NonBlocking`; experimental, excluded from headline benchmarks |
+| GET endpoint                | Execution model                                          | Controller declaration                                  |
+|-----------------------------|----------------------------------------------------------|---------------------------------------------------------|
+| `/hello/platform`           | Fixed platform-thread executor                           | `@Blocking`, `@ExecuteOn("platform")`                   |
+| `/hello/virtual`            | Virtual-thread executor                                  | `@ExecuteOn("virtual")`                                 |
+| `/hello/reactive`           | Reactor `Mono.fromSupplier` on the event loop            | `@NonBlocking`                                          |
+| `/hello/virtual-event-loop` | Event loop; virtual carrier only when enabled on the JVM | `@NonBlocking`; experimental, not part of the benchmark |
 
 All routes accept `sleep` (integer, default `0`; delay in seconds when positive) and `log` (boolean, default `false`; logs the executing thread and its virtual status). Responses are JSON strings (`application/json`) and follow `"Hello from Micronaut {mode} REST {value}"`, where `{value}` is read from the Caffeine cache at key `"1"`.
 

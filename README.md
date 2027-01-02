@@ -2,398 +2,98 @@
 
 # Observability Benchmarking
 
-[![📊 Benchmark Results](https://img.shields.io/badge/%F0%9F%93%8A_Benchmark_Results-Online-blue?style=for-the-badge&logo=githubpages&logoColor=white&labelColor=0D1117&color=58A6FF)](https://george-c-odes.github.io/Observability-Benchmarking/#results)
-
 [![License](https://img.shields.io/badge/License-Apache%202.0-6E7781.svg)](LICENSE)
-[![Docker](https://img.shields.io/badge/Docker-Compose-0A84FF.svg)](https://www.docker.com/)
 [![Java](https://img.shields.io/badge/Java-25-ED8B00.svg)](https://www.oracle.com/java/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.1-6DB33F.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-4.0.2.1-6C63FF.svg)](https://quarkus.io/)
-[![Micronaut](https://img.shields.io/badge/Micronaut-5.3.3-1A1A2E.svg)](https://micronaut.io/)
-[![Helidon](https://img.shields.io/badge/Helidon-4.5.8-008F6B.svg)](https://helidon.io/)
-[![SparkJava](https://img.shields.io/badge/SparkJava-3.0.5-FF7043.svg)](https://sparkjava.com/)
-[![Javalin](https://img.shields.io/badge/Javalin-7.3.0-00AFCF.svg)](https://javalin.io/)
-[![Dropwizard](https://img.shields.io/badge/Dropwizard-5.0.3-C9A200.svg)](https://www.dropwizard.io/)
-[![Vert.x](https://img.shields.io/badge/Vert.x-5.2.5-782A90.svg)](https://vertx.io/)
-[![Pekko](https://img.shields.io/badge/Pekko%20HTTP-1.5.0-DB2777.svg)](https://pekko.apache.org/)
-[![Go](https://img.shields.io/badge/Go-1.27.5-38BDF8.svg)](https://golang.org/)
-[![Python](https://img.shields.io/badge/Python-3.13.18-2F5D8C.svg)](https://www.python.org/)
-[![Django](https://img.shields.io/badge/Django-6.1.4-8B2C3D.svg)](https://www.djangoproject.com/)
-[![pages-build-deployment](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages/pages-build-deployment)
-[![Deploy GitHub Pages](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages.yml)
-[![Dependency review](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/dependency-review.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/dependency-review.yml)
-[![Qodana](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/qodana_code_quality.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/qodana_code_quality.yml)
-[![SonarQube Cloud](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml)
 [![CodeQL](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/codeql.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/codeql.yml)
-[![pmd](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pmd.yml/badge.svg?branch=main)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pmd.yml)
-[![Go Quality](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/go_quality.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/go_quality.yml)
-[![Django Python Quality](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/django_python_quality.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/django_python_quality.yml)
+[![SonarQube Cloud](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml)
 [![codecov](https://codecov.io/github/George-C-Odes/Observability-Benchmarking/graph/badge.svg?token=RY6UM4T2BW)](https://codecov.io/github/George-C-Odes/Observability-Benchmarking)
-[![Sonar Coverage](https://sonarcloud.io/api/project_badges/measure?project=George-C-Odes_Observability-Benchmarking&metric=coverage)](https://sonarcloud.io/summary/new_code?id=George-C-Odes_Observability-Benchmarking)
 
-> A comprehensive Docker Compose-based environment for **observability benchmarking** and **OpenTelemetry benchmarking** of containerized REST services with full telemetry using the **Grafana observability stack (LGTM: Loki, Grafana, Tempo, Mimir)**, continuous profiling (Pyroscope), OpenTelemetry collection (Alloy), and deterministic load generation (wrk2).
+How much throughput does a REST service achieve when every request is traced and measured by current observability tooling? This project compares 25 services in Java, Go, and Python under equal conditions, and checks each result against the telemetry of the service itself.
 
----
+**[Documentation](https://george-c-odes.github.io/Observability-Benchmarking/)** · **[Architecture](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture)** · **[Method](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking)** · **[Decision records](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/)** · **[Quality reports](https://george-c-odes.github.io/Observability-Benchmarking/quality/)**
 
-## 📋 Table of Contents
+## Purpose
 
-- [Overview](#-overview)
-- [Technology Stack Summary](#-technology-stack-summary)
-- [Features](#-features)
-- [Getting Started](#-getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Quick Start](#quick-start)
-- [Benchmarks](#-benchmarks)
-  - [Running Benchmarks](#running-benchmarks)
-  - [Results](#results)
-  - [Test Environment](#test-environment)
-- [Project Structure](#-project-structure)
-- [Observability & Profiling](#-observability--profiling)
-- [Code Quality & Security](#-code-quality--security)
-- [Configuration](#-configuration)
-- [Comprehensive Documentation](#-comprehensive-documentation)
-- [Future Plans](#-future-plans)
-- [Known Issues](#-known-issues)
-- [Contributing](#-contributing)
-- [License](#-license)
-- [Acknowledgments](#-acknowledgments)
+A benchmark of uninstrumented services does not show what observability costs. Tracing, metrics, and their export can take a large share of the CPU time of a small request: in a short test, the Go service in this repository was about 1.8 times faster with tracing switched off.
 
----
+The project therefore answers a narrower question: **which throughput and latency does a fully instrumented service reach on two CPUs, depending on its framework, runtime, and threading model?**
 
-## 🎯 Overview
+It covers ten Java frameworks or framework variants on the JVM, five of them also as native images, and one framework each for Go and Python. Together they have 33 endpoints with platform threads, virtual threads, reactive pipelines, or goroutines.
 
-This repository provides a **production-ready Docker Compose environment** for comprehensive performance benchmarking of REST service implementations. It enables you to:
+It does not predict the performance of an application with a database or remote calls, and it does not rank frameworks by overall quality. The [scope](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#scope) is defined in the method.
 
-- **Compare frameworks and runtimes**: Evaluate Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko (JVM & Native where applicable), Go, Django (Python), and more
-- **Test concurrency models**: Platform threads, virtual threads (Project Loom), and reactive programming
-- **Collect full observability data**: Logs, metrics, traces, and continuous profiling in one unified stack
-- **Run deterministic benchmarks**: Use wrk2 for controlled, reproducible load testing
-- **Visualize performance**: Pre-configured Grafana dashboards for deep performance insights
+## Architecture
 
-Perfect for developers, architects, and DevOps engineers looking to make data-driven decisions about technology stack choices, optimize application performance, or build a performance testing pipeline.
+![System view: the dashboard sends commands to the orchestrator, which controls Docker. wrk2 sends requests to the service under test, which sends telemetry to Alloy. Alloy forwards it to Loki, Mimir, Tempo, and Pyroscope, which Grafana reads. The verification script compares wrk2 logs with the metrics in Mimir.](docs/images/system-view.svg)
 
-## 🧰 Technology Stack Summary
+- **Services** read one value from a local cache and return it as JSON, so that the cost of framework, runtime, and telemetry is visible.
+- **Grafana Alloy** is the only collector for logs, metrics, and traces. It forwards them to Loki, Mimir, and Tempo, and profiles the services with eBPF.
+- **wrk2** sends requests at a fixed rate and records latency without coordinated omission.
+- **A dashboard and an orchestrator** start services and benchmarks. The orchestrator accepts only allowlisted Docker commands. Both are optional.
 
-| Layer             | Category           | Technology                 | Version    | Purpose / Role                                                       |
-|-------------------|--------------------|----------------------------|------------|----------------------------------------------------------------------|
-| **Execution**     | Runtime            | Java (Eclipse Temurin)     | 25         | Primary JVM runtime for backend services under benchmark             |
-| **Execution**     | Runtime            | GraalVM                    | 25.0.5.0.3 | Native image compilation for startup and memory footprint benchmarks |
-| **Execution**     | Runtime            | Go                         | 1.27.5     | High-performance baseline services for comparison                    |
-| **Execution**     | Runtime            | Python (CPython)           | 3.13.18    | Interpreted runtime for Django benchmark services                    |
-| **Execution**     | Server             | Gunicorn                   | 27.0.1     | Production WSGI/ASGI process manager for Django benchmark services   |
-| **Execution**     | Runtime            | Node.js                    | 26.15.1    | Frontend tooling and SSR runtime                                     |
-| **Backend**       | Framework          | Spring Boot                | 4.2.1      | Enterprise Java baseline framework                                   |
-| **Backend**       | Framework          | Quarkus                    | 4.0.2.1    | Cloud-native Java framework (JVM + native image focus)               |
-| **Backend**       | Framework          | Micronaut                  | 5.3.3      | Compile-time optimized JVM microservices framework                   |
-| **Backend**       | Framework          | Helidon SE                 | 4.5.8      | Lightweight Java microservices (programmatic routing)                |
-| **Backend**       | Framework          | Helidon MP                 | 4.5.8      | MicroProfile-compliant Java microservices (CDI + JAX-RS)             |
-| **Backend**       | Framework          | SparkJava (Zoomba fork)    | 3.0.5      | Minimal HTTP server (virtual-thread friendly)                        |
-| **Backend**       | Framework          | Javalin                    | 7.3.0      | Lightweight REST server                                              |
-| **Backend**       | Framework          | Dropwizard                 | 5.0.3      | Production-ready RESTful web services (Jetty + Jersey + Jackson)     |
-| **Backend**       | Framework          | Vert.x                     | 5.2.5      | Reactive, event-driven applications on the JVM (Netty)               |
-| **Backend**       | Framework          | Pekko                      | 1.5.0      | Reactive HTTP toolkit on the Pekko actor system (Apache)             |
-| **Backend**       | Framework          | Django                     | 6.1.4      | Python web framework (WSGI platform + ASGI reactive)                 |
-| **Frontend**      | Framework          | Next.js                    | 16.5.3     | SSR frontend and control dashboard                                   |
-| **Frontend**      | Library            | React                      | 19.3.1     | UI rendering layer                                                   |
-| **Frontend**      | Language           | TypeScript                 | 7.1.2      | Native checker and type-safe dashboard development                   |
-| **Frontend**      | UI Library         | Material UI (MUI)          | 9.6.0      | Component library and theming                                        |
-| **Observability** | Visualization      | Grafana                    | 13.4.1     | Metrics, logs, traces dashboards                                     |
-| **Observability** | Logs               | Loki                       | 3.7.11     | Log aggregation                                                      |
-| **Observability** | Tracing            | Tempo                      | 3.1.2      | Distributed tracing backend                                          |
-| **Observability** | Metrics            | Mimir                      | 3.2.8      | Long-term metrics storage                                            |
-| **Observability** | Profiling          | Pyroscope                  | 2.5.1      | Continuous CPU and memory profiling                                  |
-| **Observability** | Collection         | Grafana Alloy              | 1.10.2     | Unified telemetry collection pipelines                               |
-| **Telemetry**     | Instrumentation    | OpenTelemetry SDK          | 1.68.0     | Manual metrics, logs, and traces instrumentation                     |
-| **Telemetry**     | Instrumentation    | OpenTelemetry Distribution | 2.34.0     | Auto-instrumentation and exporters                                   |
-| **Performance**   | Cache              | Caffeine                   | 3.3.1      | High-performance in-memory caching (Java)                            |
-| **Performance**   | Cache              | cachetools                 | 8.0.5      | In-memory caching (Python)                                           |
-| **Platform**      | Container Runtime  | Docker Engine              | 24+        | Container runtime for reproducible benchmarks                        |
-| **Platform**      | Orchestration      | Docker Compose             | v2         | Local multi-service orchestration                                    |
-| **Platform**      | Tooling            | Docker CLI                 | 29.10.1    | Image build and lifecycle management                                 |
-| **Build**         | Build Tool         | Maven                      | 3.10.3     | Java build and dependency management                                 |
-| **Build**         | Build Tool         | pip-compile                | Latest     | Python dependency pinning and resolution                             |
-| **Build**         | Package Manager    | npm                        | 12.2.3     | Frontend dependency management                                       |
-| **Quality**       | Linter / Formatter | Ruff                       | 0.17.8     | Python linting and code formatting                                   |
-| **Quality**       | Linter             | Oxlint                     | 1.100.0    | Next.js dashboard static analysis                                    |
-| **Quality**       | Formatter          | Oxfmt                      | 0.85.0     | Next.js dashboard formatting                                         |
-| **Testing**       | Load Testing       | wrk2                       | Latest     | Deterministic HTTP benchmarking                                      |
-| **Testing**       | Unit / Integration | JUnit                      | 6.1.3      | JVM unit and integration testing                                     |
-| **Testing**       | Frontend Testing   | Vitest                     | 5.1.2      | Frontend unit testing                                                |
+The [architecture page](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture) describes the data flow, the storage, and the trust boundaries.
 
-### Why This Project?
+## Method and evidence
 
-- **All-in-one solution**: No need to configure multiple observability tools separately
-- **Framework-agnostic**: Add new language implementations
-- **Real-world scenarios**: Tests actual REST endpoints with caching, not synthetic benchmarks
-- **Educational**: Learn how different threading models and frameworks perform under load
-- **Portfolio ready**: Demonstrates expertise in performance engineering and observability
+| Concern              | Approach                                                                                                                                                                                            | Decision                                                                                                      |
+|----------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| Equal work           | One contract for responses, telemetry, and resource limits. A test suite measures it on the running services.                                                                                       | [ADR-0002](docs/adr/0002-define-benchmark-parity.md), [ADR-0003](docs/adr/0003-use-one-telemetry-contract.md) |
+| Fair settings        | Framework-specific settings are allowed, and each is listed with its reason in the [tuning register](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#tuning-register). | [ADR-0004](docs/adr/0004-document-framework-tuning.md)                                                        |
+| Independent evidence | The request count of the load generator must agree with two counters that the service exported.                                                                                                     | [ADR-0006](docs/adr/0006-verify-results-with-server-side-telemetry.md)                                        |
+| Lost telemetry       | The share of spans that reached the collector is reported with each result.                                                                                                                         | [ADR-0005](docs/adr/0005-report-telemetry-loss.md)                                                            |
+| Warm-up              | A separate warm-up precedes three measurements of 180 seconds.                                                                                                                                      | [ADR-0007](docs/adr/0007-separate-warm-up-and-measurement.md)                                                 |
+| Latency              | It is measured in a second test at a rate that every service can sustain.                                                                                                                           | [ADR-0008](docs/adr/0008-measure-at-a-sustainable-rate.md)                                                    |
 
-### Search keywords (for reach)
+## Results
 
-If you’re searching for projects like this, these are the topics it covers:
+**No verified results have been published yet.** The figures below were recorded on 17/05/2026, before the parity contract, the warm-up, and the verification were introduced. They are kept for reference, should not be used to compare frameworks, and will be replaced by a verified run.
 
-- OpenTelemetry (OTel) benchmarking
-- observability benchmarking / performance engineering
-- Grafana LGTM stack (Loki + Tempo + Mimir + Grafana) 
-- continuous profiling (Grafana Pyroscope)
-- wrk2 constant-throughput load testing
-- Java virtual threads (Project Loom) vs. platform threads vs. reactive (WebFlux/Mutiny)
-- Quarkus vs. Spring Boot performance
-- GraalVM native image benchmarking
-- Django (Python) vs. JVM framework performance
-- Python WSGI vs. ASGI benchmarking
+Requests per second with 200 connections, 2 CPUs, and 832 MB for each service:
 
-## ✨ Features
+| Framework  | Runtime | Platform threads | Virtual threads | Reactive |
+|------------|---------|------------------|-----------------|----------|
+| Spring     | JVM     | 21k              | 17k             | 14k      |
+| Spring     | Native  | 10k              | 11k             | 7k       |
+| Quarkus    | JVM     | 37k              | 45k             | 49k      |
+| Quarkus    | Native  | 21k              | 27k             | 22k      |
+| Micronaut  | JVM     | 31k              | 38k             | 33k      |
+| Micronaut  | Native  | 17k              | 17k             | 15k      |
+| Helidon SE | JVM     | –                | 65k             | –        |
+| Helidon SE | Native  | –                | 37k             | –        |
+| Helidon MP | JVM     | –                | 15k             | –        |
+| Helidon MP | Native  | –                | 10k             | –        |
+| Spark      | JVM     | 35k              | 25k             | –        |
+| Javalin    | JVM     | 29k              | 26k             | –        |
+| Dropwizard | JVM     | 17k              | 16k             | –        |
+| Vert.x     | JVM     | –                | –               | 52k      |
+| Pekko      | JVM     | –                | –               | 30k      |
+| Go (Fiber) | Native  | 24k (goroutines) | –               | –        |
+| Django     | CPython | 1k               | –               | 0.7k     |
 
-### 🏗️ Complete Observability Stack (LGTM)
-- **Loki**: Centralized log aggregation and querying
-- **Grafana**: Pre-configured dashboards for metrics, logs, traces, and profiles
-- **Tempo**: Distributed tracing with OpenTelemetry
-- **Mimir**: Long-term metrics storage and querying
+The [method page](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#results-17052026) also lists memory use and image size, and describes the reference host and the [known limitations](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#known-limitations). The most important one is that the load generator, the services, and the observability stack share one host.
 
-### 🔍 Advanced Profiling
-- **Pyroscope**: Continuous profiling with multiple collection methods:
-  - Java agent-based profiling (JVM builds)
-  - eBPF-based sampling (system-wide)
-  - HTTP scrape endpoints
+## Running the project
 
-### 🎛️ Orchestration Dashboard
-- **Next.js Dashboard**: Modern web UI for managing the benchmarking environment
-  - Edit environment configuration (`compose/.env`) through intuitive UI
-  - Configure benchmark targets via chip-based multiselect with quick-filter group buttons
-  - Execute IntelliJ IDEA run configurations from the browser
-  - Professional MUI-based interface with switchable themes
-  - Built with Next.js 16.5.3 and Material-UI 9.6.0
+### Requirements
 
-### 🚀 REST Service Implementations
+- Docker with Compose v2, and 20 GB of free disk space.
+- At least 8 CPU cores and 16 GB of memory. 32 GB are recommended, and a few services at a time.
+- Node.js 24 or newer on the host, only to verify results.
 
-The JVM target is Java 25; its patch is determined by the pinned builder image (including the orchestrator’s jlink runtime). `JAVA_MINOR_PATCH_VERSION` selects the GraalVM native-image release suffix and does not select a Temurin patch. Refresh JVM builder digests independently when upgrading their JDK patch.
-
-#### Java (JDK 25 – Eclipse Temurin)
-- **Spring Boot 4.2.1 (3.5.16 also supported)**
-  - JVM builds
-    - Platform threads
-    - Virtual threads
-    - Reactive (WebFlux)
-  - Native builds
-    - Platform threads
-    - Virtual threads
-    - Reactive (WebFlux)
-- **Quarkus 4.0.2.1**
-  - JVM build (all three thread modes)
-  - Native build (all three thread modes)
-- **Micronaut**: 5.3.3
-  - JVM build (all three thread modes)
-  - Native (all three thread modes)
-- **Helidon**: 4.5.8
-  - SE JVM build
-    - Virtual threads
-  - SE Native build
-    - Virtual threads
-  - MP JVM build
-    - Virtual threads
-  - MP Native build
-    - Virtual threads
-- **Spark**: 3.0.5
-  - JVM builds
-    - Platform threads
-    - Virtual threads
-- **Javalin**: 7.3.0
-  - JVM builds
-    - Platform threads
-    - Virtual threads
-- **Dropwizard**: 5.0.3
-  - JVM builds
-    - Platform threads
-    - Virtual threads
-- **Vert.x**: 5.2.5
-  - JVM build
-    - Reactive (event-loop)
-- **Pekko**: 1.5.0
-  - JVM build
-    - Reactive (Pekko dispatcher)
-
-#### Go (1.27.5)
-- Fiber framework integration
-- Full observability setup
-
-#### Python (3.13.18)
-- **Django**: 6.1.4
-  - Platform (WSGI — Gunicorn gthread workers)
-  - Reactive (ASGI — Gunicorn + UvicornWorker)
-
-### 🎯 Load Generation
-- **wrk2**: Deterministic, constant-throughput HTTP benchmarking
-- Configurable via `.env` file
-- Scripts for reproducible test runs
-
-### 🐳 Infrastructure
-- **Docker Compose**: Complete orchestration
-- **Profile-based deployment**: Run only what you need
-  - `OBS`: Observability stack only
-  - `SERVICES`: Include REST services
-  - `RAIN_FIRE`: Add load generators
-- **Resource controls**: CPU and memory limits for fair comparisons
-
-### 📊 OpenTelemetry Integration
-- Batched collection of logs, metrics, and traces
-- gRPC transport for efficiency
-- Alloy collector for flexible routing
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-Before you begin, ensure you have the following installed:
-
-- **Docker**: Version 20.10 or higher
-- **Docker Compose**: Version 2.0 or higher (modern Compose CLI)
-- **Node.js**: Version 24 or higher (only to verify benchmark results)
-
-#### System requirements
-
-- Minimum: 12 GB RAM, 4 CPU cores
-- Recommended: 16 GB RAM, 8 CPU cores
-- Storage: At least 10 GB free space
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/George-C-Odes/Observability-Benchmarking.git
-   cd Observability-Benchmarking
-   ```
-
-2. **Configure environment variables** (optional)
-   ```bash
-   cp .env.example .env
-   # Edit .env to customize benchmark parameters
-   ```
-
-### Quick Start
-
-There are multiple supported ways to get up and running. All options ultimately use Docker Compose under `compose/`.
-
-#### Option 1: IntelliJ IDEA Run/Debug scripts (recommended for development)
-
-If you prefer a guided workflow and repeatable “one-click” scripts, use the provided IntelliJ Run/Debug configurations.
-
-> Tip: this is the smoothest way to build and run native-image services because the scripts already respect the repository’s resource and ordering constraints.
-
-#### Option 2: Docker Compose directly (terminal)
-
-Use profiles to control what gets deployed:
-
-#### 1. Start Only the Observability Stack
-
-Perfect for exploring Grafana and the LGTM stack:
+### Start one service with the observability stack
 
 ```bash
-docker compose --project-directory compose --profile=OBS up --no-recreate --build -d
+git clone https://github.com/George-C-Odes/Observability-Benchmarking.git
+cd Observability-Benchmarking
+docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d --build quarkus-jvm
+curl http://localhost:8086/hello/virtual
 ```
 
-**Access Grafana**: Navigate to [http://localhost:3000](http://localhost:3000)
-- Default credentials: `a` / `a`
+Grafana is available at [http://localhost:3000](http://localhost:3000) with the user `a` and the password `a`. Use **Drilldown** or **Explore** to examine the telemetry. Data sources are provisioned, dashboards are not.
 
-**Control plane (optional)**: The Dashboard (port 3001) + Orchestrator (port 3002) are started via the `CONTROL` Compose profile.
-- Docs: https://george-c-odes.github.io/Observability-Benchmarking/control-plane.html
-- Example: `docker compose --project-directory compose --profile=OBS --profile=CONTROL up --no-recreate --build -d`
+### Run and verify a benchmark
 
-**Access Dashboard**: Navigate to [http://localhost:3001](http://localhost:3001)
-- Orchestration UI for managing environment and running scripts
-
-#### 2. Start Observability Stack + REST Services
-
-Run the full stack with all implemented services:
-
-```bash
-docker compose --project-directory compose --profile=OBS --profile=SERVICES up --no-recreate --build -d
-```
-
-Services will be available on their configured ports (check `compose/docker-compose.yml` for details).
-
-#### 3. Start Everything Including Load Generators
-
-Run the complete benchmarking environment:
-
-```bash
-docker compose --project-directory compose --profile=OBS --profile=SERVICES --profile=RAIN_FIRE up --no-recreate --build -d
-```
-
-#### 4. Rerun Only Load Generators
-
-To rerun benchmarks without rebuilding services:
-
-```bash
-docker compose --project-directory compose --profile=RAIN_FIRE up --force-recreate -d
-```
-
-### IntelliJ IDEA Integration
-
-Pre-configured run configurations are available in the `.run/` directory for convenient development and testing within IntelliJ IDEA.
-
-### Build time and resource notes (native images)
-
-⚠️ **Native-image builds are slow and CPU intensive.** On typical developer hardware, a single native image build can take **up to ~10 minutes**, and a first-time build of all services can take **30+ minutes**.
-
-To keep builds stable (especially on Windows + WSL2 / Docker Desktop), this repository defaults to **serial image builds**:
-
-- `COMPOSE_PARALLEL_LIMIT=1`
-
-Building **two native images in parallel** can exhaust RAM/CPU and has been observed to crash Docker Engine (at least in WSL2).
-
-### Warming Up
-
-⚠️ **Important**: Wait approximately 60 seconds after starting the stack to ensure:
-- All services are fully initialized
-- Grafana datasources are connected
-- Observability agents are registered
-
-### Testing
-
-This project focuses primarily on performance benchmarking.
-
-**Load Testing & Benchmarking**
-- wrk2-based deterministic load generation with fixed request rates
-- Benchmark scripts in `utils/wrk2/` directory
-- Results captured in `results/` directory with timestamps and metadata
-- See [Benchmarking Methodology](https://george-c-odes.github.io/Observability-Benchmarking/benchmarking.html) for detailed testing procedures
-
-**Service Validation**
-- Health check endpoints (`/actuator/health` for Spring, `/q/health` for Quarkus, `/ready` for Spark, Javalin, Dropwizard, `/hello/healthz` for Django)
-- Startup validation via Docker Compose health checks
-- Manual smoke testing with curl or browser
-
-**Observability Validation**
-- Metrics collection verified in Grafana dashboards
-- Trace propagation checked in Tempo
-- Log aggregation validated in Loki
-- Profile data confirmed in Pyroscope
-
-Traditional unit/integration testing is also present, see under integration-tests/ directory.
-
-### 📸 Visual Overview
-
-> **Note**: Screenshots and diagrams can be added to `docs/images/` directory. This is where you can include:
-> - Grafana dashboard screenshots showing metrics, traces, and logs
-> - Architecture diagrams illustrating the LGTM stack integration
-> - Performance charts comparing different implementations
-> - Flamegraphs from Pyroscope profiling
->
-> See [docs/images/README.md](docs/images/README.md) for guidelines on adding visual assets.
-
-## 📊 Benchmarks
-
-The [benchmarking methodology](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking) describes the procedure, and the [architecture decisions](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/) explain why the results are comparable.
-
-- **Parity:** every service performs the same work and exports the same telemetry. An automated contract checks this for all 25 services.
-- **Verification:** the output of the load generator is compared with the metrics that each service exported to Mimir. Results that do not agree are not published.
-- **Transparency:** framework-specific settings are listed in a [tuning register](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#tuning-register), and results state how much telemetry was delivered under load.
-
-### Running Benchmarks
-
-Start the observability stack and the services under test, and keep only their endpoints in `config/benchmark-targets.txt`. Then run the load and verify its result:
+Keep only the endpoints of running services in `config/benchmark-targets.txt`. Then start the load, wait for its end, and verify the result:
 
 ```bash
 WRK_EXIT_AFTER_AUTORUN=true docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
@@ -401,765 +101,109 @@ docker logs -f wrk2
 node scripts/benchmarks/verify-run.mjs
 ```
 
-`compose/.env` contains the load settings (`WRK_*`). Its defaults suit a quick check; published results require the longer [procedure](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#procedure).
+The defaults in `compose/.env` suit a quick check. A published result requires the longer [procedure](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#procedure).
 
-### Results
-
-#### Requests Per Second (RPS) — 17/05/2026 (to the closest thousand)
-
-> These figures were recorded before the parity contract, the warm-up, and the verification were introduced. They are kept for reference and will be replaced by a verified run.
-
-| Framework  | Runtime | Mode       | RPS  | Peak Mem (MB) | Image Size (MB) |
-|------------|---------|------------|------|---------------|-----------------|
-| Spring     | JVM     | Platform   | 21k  | 552           | 248             |
-| Spring     | JVM     | Virtual    | 17k  | 439           | 248             |
-| Spring     | JVM     | Reactive   | 14k  | 427           | 278             |
-| Spring     | Native  | Platform   | 10k  | 237           | 388             |
-| Spring     | Native  | Virtual    | 11k  | 163           | 388             |
-| Spring     | Native  | Reactive   | 7k   | 176           | 431             |
-| Quarkus    | JVM     | Platform   | 37k  | 540           | 237             |
-| Quarkus    | JVM     | Virtual    | 45k  | 540           | 237             |
-| Quarkus    | JVM     | Reactive   | 49k  | 540           | 237             |
-| Quarkus    | Native  | Platform   | 21k  | 270           | 623             |
-| Quarkus    | Native  | Virtual    | 27k  | 270           | 623             |
-| Quarkus    | Native  | Reactive   | 22k  | 270           | 623             |
-| Micronaut  | JVM     | Platform   | 31k  | 441           | 195             |
-| Micronaut  | JVM     | Virtual    | 38k  | 441           | 195             |
-| Micronaut  | JVM     | Reactive   | 33k  | 441           | 195             |
-| Micronaut  | Native  | Platform   | 17k  | 165           | 343             |
-| Micronaut  | Native  | Virtual    | 17k  | 165           | 343             |
-| Micronaut  | Native  | Reactive   | 15k  | 165           | 343             |
-| Helidon SE | JVM     | Virtual    | 65k  | 430           | 178             |
-| Helidon SE | Native  | Virtual    | 37k  | 195           | 258             |
-| Helidon MP | JVM     | Virtual    | 15k  | 463           | 196             |
-| Helidon MP | Native  | Virtual    | 10k  | 202           | 362             |
-| Spark      | JVM     | Platform   | 35k  | 559           | 216             |
-| Spark      | JVM     | Virtual    | 25k  | 395           | 216             |
-| Javalin    | JVM     | Platform   | 29k  | 754           | 221             |
-| Javalin    | JVM     | Virtual    | 26k  | 510           | 221             |
-| Dropwizard | JVM     | Platform   | 17k  | 613           | 247             |
-| Dropwizard | JVM     | Virtual    | 16k  | 529           | 247             |
-| Vert.x     | JVM     | Reactive   | 52k  | 541           | 222             |
-| Pekko      | JVM     | Reactive   | 30k  | 693           | 267             |
-| Go         | Native  | Goroutines | 24k  | 120           | 37              |
-| Django     | CPython | Platform   | 1k   | 161           | 320             |
-| Django     | CPython | Reactive   | 0.7k | 200           | 323             |
-
-### Test Environment
-
-#### Hardware & Platform
-- **CPU**: Intel i9-14900HX (24 cores, 32 threads)
-- **RAM**: 32 GB DDR5
-- **Storage**: NVMe SSD
-- **OS**: Windows 11 with WSL2 (kernel 6.6.114.1-microsoft-standard-wsl2)
-- **Container Runtime**: Docker Desktop
-
-#### Container Configuration
-- **CPU Limit**: 2 vCPUs per service container
-- **Memory Limit**: 832 MB per service container
-- **Network**: Docker bridge network
-
-#### Software Versions
-- **Java JDK**: Eclipse Temurin 25
-- **Java Native**: GraalVM Enterprise 25.0.5.0.3-ol9
-- **Spring Boot**: 4.2.1 (3.5.16 also supported)
-- **Quarkus**: 4.0.2.1
-- **Micronaut**: 5.3.3
-- **Helidon**: 4.5.8
-- **Spark**: 3.0.5
-- **Javalin**: 7.3.0
-- **Dropwizard**: 5.0.3
-- **Vert.x**: 5.2.5
-- **Pekko HTTP**: 1.5.0 (Pekko Core 1.7.1)
-- **Go**: 1.27.5 (Fiber v3.8.0)
-- **Python**: 3.13.18 (CPython)
-- **Django**: 6.1.4 (Gunicorn 27.0.1)
-- **Garbage Collector**: G1GC (all Java implementations)
-
-## 🔒 Legal and license notes (read this)
-
-This repository is licensed under **Apache-2.0** (see [LICENSE](LICENSE)).
-
-However, the environment pulls and builds **third-party container images and dependencies** that are governed by their own licenses.
-
-In particular:
-
-- Native builds may use the Oracle GraalVM container image `container-registry-frankfurt.oracle.com/graalvm/native-image:25.0.5.0.3-ol9`.
-- If you build/run those images, **you are responsible** for reviewing and complying with Oracle’s applicable license terms.
-
-Nothing in this repository’s Apache-2.0 license changes the license terms of third-party dependencies or container base images.
-
-## 🧾 Attribution, provenance, and anti-plagiarism
-
-You’re free to fork and build upon this repository under Apache-2.0.
-
-If you redistribute modified versions, please follow the Apache-2.0 requirements (retain notices, mark modified files, include the license).
-
-If you cite benchmark results or reuse documentation text, please attribute the original project.
-
-## 🔍 Observability & Profiling
-
-This project provides comprehensive observability through the Grafana LGTM stack, enhanced with continuous profiling.
-
-### The LGTM Stack
-
-#### **Loki** - Log Aggregation
-- Centralized log collection from all services
-- Efficient log querying with LogQL
-- Correlation with metrics and traces
-
-#### **Grafana** - Visualization
-- Pre-configured dashboards for each service
-- Unified view of logs, metrics, traces, and profiles
-- Custom dashboard creation support
-- Access: [http://localhost:3000](http://localhost:3000) (credentials: `a` / `a`)
-
-#### **Tempo** - Distributed Tracing
-- OpenTelemetry-based trace collection
-- End-to-end request visualization
-- Span-to-log correlation
-
-#### **Mimir** - Metrics Storage
-- Long-term Prometheus metrics storage
-- High-performance querying
-- Cardinality management
-
-### Pyroscope – Continuous Profiling
-
-Pyroscope collects CPU profiles through multiple methods:
-
-1. **Java Agent Profiling** (JVM builds)
-   - Accurate method-level profiling
-   - Disabled by default due to overhead
-   - Enable via environment variables
-
-2. **eBPF-based Sampling**
-   - System-wide profiling
-   - Lower overhead
-   - Works across all languages
-
-3. **HTTP Scrape Endpoints**
-   - Pull-based profiling from exposed metrics
-
-**Profile-to-Span Correlation**: Experimental feature linking profiles to specific traces (requires Java agent).
-
-### OpenTelemetry Integration
-
-All telemetry data flows through **Alloy** (Grafana's OpenTelemetry collector):
-
-- **Batched Collection**: Efficient data aggregation
-- **gRPC Transport**: High-performance data transmission
-- **Auto-instrumentation**: Minimal code changes required
-- **Multi-backend Support**: Send data to multiple destinations
-
-### Interesting Metrics
-
-Use these PromQL queries in Grafana to analyze performance:
-
-```promql
-# Total HTTP RPS across all services
-http_server_request_duration_seconds_count{} by (service_name)
-
-# JVM Memory Usage
-jvm_memory_used_bytes{} by (jvm_memory_pool_name, area)
-
-# Memory after last GC
-jvm_memory_used_after_last_gc_bytes{} by (jvm_memory_pool_name)
-
-# Free Heap (MB)
-sum by (service_name) (jvm_memory_committed_bytes - jvm_memory_used_bytes) / 1024 / 1024
-```
-
-### Correlation Features
-
-- **Log-to-Trace**: Click on log entries to view associated traces
-- **Trace-to-Profile**: Jump from trace spans to CPU profiles (when the Java agent is enabled)
-- **Metric-to-Trace**: Navigate from metric spikes to specific requests
-- **Dashboard Links**: Quick navigation between related views
-
-## 🔐 Code Quality & Security
-
-This project implements comprehensive code quality and security practices to ensure maintainable, secure, and production-ready code.
-
-### Code Quality
-
-#### JVM Quality Tooling
-- **Java service modules (`services/java/**`)**: Checkstyle 12.2.0 via `maven-checkstyle-plugin` 3.6.0
-- **Orchestrator (`utils/orchestrator`)**: Spotless 3.12.0, PMD 7.31.0, SpotBugs 4.10.5.0 + FindSecBugs 1.14.0, and a custom Javadoc-tag checker
-- **Integration**: Both setups are wired into Maven so violations fail the build in their scoped modules
-- **Results**: the orchestrator validate / verify lanes and the requested Docker build now pass with the migrated setup
-
-**Running JVM quality checks**:
-```bash
-# Java service modules (Checkstyle)
-cd services/java/spring/jvm/tomcat
-mvn checkstyle:check
-
-# Or across the Java service modules
-cd services/java/spring/jvm/netty && mvn checkstyle:check
-cd services/java/spring/jvm/tomcat && mvn checkstyle:check
-cd services/java/quarkus/jvm && mvn checkstyle:check
-cd services/java/micronaut/jvm && mvn checkstyle:check
-cd services/java/helidon/se/jvm && mvn checkstyle:check
-cd services/java/helidon/mp/jvm && mvn checkstyle:check
-cd services/java/spark/jvm && mvn checkstyle:check
-cd services/java/javalin/jvm && mvn checkstyle:check
-cd services/java/dropwizard/jvm && mvn checkstyle:check
-cd services/java/vertx/jvm && mvn checkstyle:check
-cd services/java/pekko/jvm && mvn checkstyle:check
-
-# Orchestrator validate lane
-mvn -f utils/orchestrator/pom.xml validate
-
-# Orchestrator full quality lane
-mvn -f utils/orchestrator/pom.xml verify
-```
-
-#### Code Standards Enforced
-- **Line length**: Maximum 120 characters
-- **Naming conventions**: PascalCase for classes, camelCase for methods/variables, UPPER_SNAKE_CASE for constants
-- **Javadoc**: Required for all public classes and methods (20+ classes documented)
-- **Formatting**: Consistent indentation (four spaces), proper whitespace, brace placement
-- **Imports**: No wildcards, no unused imports
-- **Code organization**: Proper access modifiers, logical method ordering
-
-#### Documentation
-- **Comprehensive Javadoc**: All public APIs documented with parameter descriptions and return values
-- **Class-level documentation**: Describes purpose, responsibility, and usage
-- **Method-level documentation**: Explains functionality, parameters, exceptions
-- **Inline comments**: For complex logic requiring clarification
-
-For detailed linting setup and IDE integration, see **[docs/LINTING_AND_CODE_QUALITY.md](docs/LINTING_AND_CODE_QUALITY.md)**.
-
-Browse the [hosted quality reports](https://george-c-odes.github.io/Observability-Benchmarking/quality/) for the latest published HTML analysis.
-
-### Security
-
-#### Container Security
-- **Non-root execution**: All containers run as non-root users (UID 1001)
-- **OpenShift compatible**: UID/GID chosen for OpenShift compatibility
-- **Minimal attack surface**: Multi-stage Docker builds exclude build tools from production images
-- **Proper file permissions**:
-  - Application JARs: `0644` (owner read/write, group/others read)
-  - OpenTelemetry agents: `0640` (owner read/write, group read, others none)
-  - Directories: `g+rX,o-rwx` (group can read/execute, no access for others)
-
-**Example from Dockerfiles**:
-```dockerfile
-# Create non-root user
-RUN groupadd -g 1001 spring \
-    && useradd -u 1001 -g spring -M -d /nonexistent -s /sbin/nologin spring
-
-# Set permissions
-RUN chown 1001:1001 /app/app.jar && chmod 0644 /app/app.jar
-
-# Run as non-root
-USER 1001
-```
-
-#### Configuration Security
-- **No hardcoded secrets**: All sensitive data verified to be externalized
-- **Environment variable configuration**: Passwords, API keys, tokens via environment variables
-- **Secure defaults**: Configuration files contain only non-sensitive settings
-- **Verified clean**: Full repository scan performed, zero hardcoded credentials found
-
-#### Code Security
-- **CodeQL scanning**: Automated security vulnerability detection via [GitHub CodeQL](https://codeql.github.com/) across Java, Python, Go, and JavaScript/TypeScript — runs on every push, PR, and weekly schedule ([workflow](.github/workflows/codeql.yml), [hosted report](https://george-c-odes.github.io/Observability-Benchmarking/quality/codeql/))
-- **Dependency management**: All dependencies explicitly versioned and managed
-- **Interrupt handling**: Proper `InterruptedException` handling with interrupt status restoration
-- **Input validation**: Appropriate for the workload (cache retrieval with controlled input)
-
-#### Build Security
-- **Multi-stage builds**: Separate builder and runtime stages minimize final image size
-- **Base image selection**: Trusted sources (Amazon Corretto, Eclipse Temurin)
-- **Package cleanup**: Build caches removed after installation
-- **Minimal dependencies**: `install_weak_deps=False` prevents unnecessary packages
-
-#### Best Practices
-- **Following OWASP guidelines**: Common vulnerability prevention
-- **CIS Docker Benchmark alignment**: Container security hardening
-- **Security documentation**: Comprehensive security guide available
-- **Incident response procedures**: Documented security event handling
-
-For comprehensive security guidelines, configuration recommendations, and incident response procedures, see **[docs/SECURITY.md](docs/SECURITY.md)**.
-
-### Security Summary
-
-| Aspect              | Status         | Details                                                                                                             |
-|---------------------|----------------|---------------------------------------------------------------------------------------------------------------------|
-| Non-root containers | ✅ Implemented | All JVM services run as UID 1001                                                                                    |
-| File permissions    | ✅ Configured  | Restrictive permissions on all artifacts                                                                            |
-| Hardcoded secrets   | ✅ Clean       | Zero secrets found in code/config                                                                                   |
-| CodeQL scan         | ✅ Active      | Automated via GitHub Actions ([report](https://george-c-odes.github.io/Observability-Benchmarking/quality/codeql/)) |
-| Multi-stage builds  | ✅ Implemented | All Dockerfiles use multi-stage                                                                                     |
-| Documentation       | ✅ Complete    | Comprehensive security guide available                                                                              |
-
-### Development Standards
-
-- **Testing**: Unit and integration tests available (see PR #5)
-- **Documentation**: All public APIs documented with Javadoc
-- **Code review**: All changes reviewed before merge
-- **Continuous improvement**: Regular dependency updates and security patches
-
----
-
-## 📁 Project Structure
-
-This repository is organized for maintainability, reproducibility, and ease of contribution.
-
-```
-Observability-Benchmarking/
-├── compose/                 # Docker Compose orchestration files
-│   ├── docker-compose.yml   # Main compose file with profiles
-│   ├── obs.yml              # Observability stack configuration
-│   └── utils.yml            # Utility services
-├── services/                # REST service implementations
-│   ├── java/                # Java service implementations
-│   │   ├── spring/              # Spring Boot services
-│   │   │   ├── jvm/             # JVM builds (tomcat, netty variants)
-│   │   │   └── native/          # GraalVM Native builds
-│   │   ├── quarkus/             # Quarkus services
-│   │   │   ├── jvm/             # JVM builds (platform, virtual, reactive)
-│   │   │   └── native/          # GraalVM Native builds
-│   │   ├── micronaut/           # Micronaut services
-│   │   │   ├── jvm/             # JVM builds (platform, virtual, reactive)
-│   │   │   └── native/          # GraalVM Native builds
-│   │   ├── helidon/             # Helidon services
-│   │   │   ├── se/              # Helidon SE (Níma) — programmatic routing
-│   │   │   │   ├── jvm/         # JVM build (virtual threads)
-│   │   │   │   └── native/      # GraalVM Native build (virtual threads)
-│   │   │   └── mp/              # Helidon MP — CDI + JAX-RS
-│   │   │       ├── jvm/         # JVM build (virtual threads)
-│   │   │       └── native/      # GraalVM Native build (virtual threads)
-│   │   ├── spark/               # SparkJava (Zoomba fork) services
-│   │   │   └── jvm/             # JVM builds (platform, virtual)
-│   │   ├── javalin/             # Javalin services
-│   │   │   └── jvm/             # JVM builds (platform, virtual)
-│   │   ├── dropwizard/          # Dropwizard services
-│   │   │   └── jvm/             # JVM builds (platform, virtual)
-│   │   ├── vertx/               # Vert.x services
-│   │   │   └── jvm/             # JVM build (reactive)
-│   │   └── pekko/               # Pekko HTTP services
-│   │       └── jvm/             # JVM build (reactive)
-│   ├── go/                  # Go service
-│   └── python/              # Python services
-│       └── django/              # Django services
-│           └── gunicorn/        # Gunicorn-based builds
-│               ├── common/      # Shared application package and tests
-│               ├── WSGI/        # Platform-threaded (django-platform)
-│               └── ASGI/        # Reactive async (django-reactive)
-├── config/                  # Configuration files
-│   ├── grafana/             # Grafana dashboards and provisioning
-│   ├── loki/                # Loki configuration
-│   └── pyroscope/           # Pyroscope profiling config
-├── utils/                   # Load generation tools and scripts
-├── results/                 # Benchmark results and outputs
-├── scripts/                 # Repository-level helper scripts (README rendering, Pages report generation)
-├── docs/                    # Additional documentation
-│   ├── LINTING_AND_CODE_QUALITY.md
-│   ├── SECURITY.md
-│   └── STRUCTURE.md         # Detailed project structure documentation
-├── data/                    # Persistent data volumes
-├── .env.example             # Environment variable template
-├── .run/                    # IntelliJ IDEA run configurations
-├── LICENSE                  # Apache 2.0 License
-└── README.md                # This file
-```
-
-### Key Directories
-
-- **`services/`**: Each subdirectory contains a complete REST service implementation with Dockerfile, source code, and README
-- **`compose/`**: Docker Compose files using profiles for flexible deployment (OBS, SERVICES, RAIN_FIRE)
-- **`config/`**: Centralized configuration for all observability tools
-- **`utils/`**: wrk2 wrappers and benchmark automation scripts
-- **`scripts/`**: Repository-level helper scripts — README template rendering (`render-readmes.mjs`) and GitHub Pages quality report generation/assembly (`pages/` subdirectory)
-- **`results/`**: Stores benchmark outputs with timestamps for reproducibility
-
-For a comprehensive breakdown of the directory structure with detailed notes, see **[docs/STRUCTURE.md](docs/STRUCTURE.md)**.
-
-## ⚙️ Configuration
-
-### Environment Variables
-
-The project uses a `.env` file for configuration. Copy `.env.example` to `.env` and adjust as needed:
+### Use the dashboard
 
 ```bash
-# Load Generator Configuration
-WRK_THREADS=10              # Number of load generator threads
-WRK_CONNECTIONS=100         # Concurrent connections
-WRK_RATE=50000             # Target requests per second
-WRK_DURATION=60s           # Test duration
-
-# Container Resource Limits
-CPU_LIMIT=2                # vCPU limit per service container
-MEMORY_LIMIT=2g            # Memory limit per service container
-
-# Observability Configuration
-GRAFANA_PORT=3000          # Grafana web UI port
-LOKI_PORT=3100             # Loki API port
-TEMPO_PORT=3200            # Tempo API port
-PYROSCOPE_PORT=4040        # Pyroscope web UI port
-
-# Java Configuration
-JAVA_OPTS=-XX:+UseG1GC     # JVM options
-PYROSCOPE_AGENT_ENABLED=false  # Enable/disable Java profiling agent
+docker compose --project-directory compose --profile=OBS --profile=CONTROL up -d --build
 ```
 
-### Service Architecture Notes
-
-#### Spring Boot
-- **Separate deployments** for each mode
-- Three containers per implementation (JVM/Native)
-- More complex but mode-specific optimizations are possible
-
-#### Quarkus
-- **Single deployment** serves all three thread modes (platform, virtual, reactive)
-- Mode selection via endpoint routing
-- Simpler configuration, fewer containers
-
-#### Micronaut
-- **Single deployment** serves all three thread modes (platform, virtual, reactive)
-- Mode selection via endpoint routing
-- Simpler configuration, fewer containers
-
-#### Helidon
-- **Two flavors**: SE (programmatic routing, minimal overhead) and MP (CDI + JAX-RS, MicroProfile compliant)
-- **Virtual-thread–first**: Helidon 4 removed the reactive HTTP server; every request runs on a virtual thread by default — platform and reactive modes are N/A by design
-- **Shared sources**: Native modules reuse the JVM sources via `build-helper-maven-plugin`; only the build toolchain differs
-- **jlink-optimised JVM builds**: Runtime image is a custom JRE with unused JDK modules stripped, yielding significantly smaller Docker images
-
-#### Spark Java
-- **Separate deployments** for two thread modes (platform, virtual)
-- Two containers, only JVM build supported
-
-#### Javalin
-- **Separate deployments** for two thread modes (platform, virtual)
-- Two containers, only JVM build supported
-
-#### Dropwizard
-- **Separate deployments** for two thread modes (platform, virtual)
-- Two containers, only JVM build supported
-- Built on Jetty 12 + Jersey 3 + Jackson; thread mode controlled via `THREAD_MODE` env var
-- jlink-optimised JVM image with distroless runtime base
-
-#### Vert.x
-- **Single deployment** serving the reactive endpoint
-- One container, only JVM build supported
-- Fully reactive, event-loop–based framework built on Netty — no blocking, no thread-per-request
-- jlink-optimised JVM image with distroless runtime base
-
-#### Pekko
-- **Single deployment** serving the reactive endpoint
-- One container, only JVM build supported
-- Fully reactive HTTP toolkit running on the Pekko actor system's ForkJoin dispatcher — no blocking, no thread-per-request
-- Direct Pekko HTTP server for maximum throughput
-- jlink-optimised JVM image with distroless runtime base
-
-#### Django (Python)
-- **Two modules** sharing a common application package (`gunicorn/common`):
-  - `django-platform` — WSGI served via Gunicorn `gthread` workers (platform threads)
-  - `django-reactive` — ASGI served via Gunicorn + `UvicornWorker` (async)
-- Clean architecture: `api/` → `application/` → `infrastructure/` layering with ports-and-adapters cache abstraction
-- OpenTelemetry SDK instrumentation (traces, metrics, logs) via `opentelemetry-instrumentation-django`
-- Pyroscope profiling via `pyroscope-io` Python SDK
-- `cachetools.TTLCache` (with optional plain `dict` adapter for hot-path syscall elimination)
-- Python 3.13+ on CPython
-
-### Recommendations for Production
-
-⚠️ **This setup is optimized for local development and benchmarking**. Do NOT use these configurations in production without modifications:
-
-- **Increase retention periods** for logs and metrics
-- **Add authentication** to all services
-- **Configure resource limits** based on production workload
-- **Enable TLS/SSL** for all communications
-- **Implement proper secrets management**
-- **Set up backup strategies** for persistent data
-- **Configure alerting** for critical metrics
-
-### Heap Dumps and OOM Handling
-
-- Out-of-memory events automatically trigger heap dump generation
-- Heap dumps are stored in the container's working directory
-- OOM events are logged and will cause container restart
-- Review heap dumps to diagnose memory issues
-
-## 📚 Comprehensive Documentation
-
-Documentation is available on GitHub Pages: **[Full Documentation Site](https://george-c-odes.github.io/Observability-Benchmarking/)**
-
-**Quick Links:**
-- **[Getting Started Guide](https://george-c-odes.github.io/Observability-Benchmarking/getting-started.html)** - Step-by-step setup instructions, prerequisites, and troubleshooting
-- **[System Architecture](https://george-c-odes.github.io/Observability-Benchmarking/architecture.html)** – Detailed architecture, component descriptions, and design decisions
-- **[Benchmarking Methodology](https://george-c-odes.github.io/Observability-Benchmarking/benchmarking.html)** – Complete testing procedures, reproducibility guidelines, and result interpretation
-- **[Tools & Technologies](https://george-c-odes.github.io/Observability-Benchmarking/tools-technologies.html)** - In-depth documentation of all frameworks, tools, and technologies used
-- **[Control Plane](https://george-c-odes.github.io/Observability-Benchmarking/control-plane.html)** – Dashboard and orchestrator (the `CONTROL` Compose profile)
-- **[Adding a New Service](https://george-c-odes.github.io/Observability-Benchmarking/adding-a-service.html)** – How to integrate a new benchmark target (compose + orchestrator + wrk2 + docs)
-- **[Quality Reports](https://george-c-odes.github.io/Observability-Benchmarking/quality/)** – Latest published static analysis and inspection results
-
-The documentation includes portfolio-oriented content highlighting the skills demonstrated, modern software practices, and technical capabilities of this project.
-
-## ⚠️ Known Issues
-
-### Alloy eBPF Profiler on WSL2
-**Issue**: eBPF profiling doesn't work with Alloy version >= 1.11.0 on Windows WSL2 Docker.
-
-**Cause**: Kernel compatibility issues between WSL2 and newer Alloy eBPF implementations.
-
-**Workaround**: Use Alloy version < 1.11.0 or disable eBPF profiling (other profiling methods still work).
-
-**Tracking**: [grafana/alloy#4921](https://github.com/grafana/alloy/issues/4921)
-
-### Profile-to-Span Correlation Reliability
-**Issue**: Grafana's profile-to-span correlation is experimental, doesn't always work and only supported via Java agent.
-
-**Cause**: Feature maturity - correlation depends on precise timing and requires Pyroscope Java agent.
-
-**Workaround**: Use profiles and traces separately for analysis. Manual correlation is still valuable.
-
-**Status**: Grafana team is actively improving this feature.
-
-**Reference**: [pyroscope/latest/configure-client/trace-span-profiles/java-span-profiles](https://grafana.com/docs/pyroscope/latest/configure-client/trace-span-profiles/java-span-profiles/)
-
-### Cold Start Effects
-**Issue**: First benchmark run may show significantly different results.
-
-**Cause**: JVM JIT compilation, container initialization, cache warming.
-
-**Workaround**: 
-- Set `WRK_WARMUP`; the slowest JVM services needed about 150 seconds to reach a stable rate
-- Verify each run with `node scripts/benchmarks/verify-run.mjs`
-
-### Connectivity Errors on Startup
-**Issue**: Services may log connection errors immediately after stack startup.
-
-**Cause**: Race condition as services attempt to connect before all infrastructure is ready.
-
-**Workaround**: Wait approximately 60 seconds after starting the observability stack before starting services.
-
-**Status**: Normal behavior, errors self-resolve as services come online.
-
----
-
-For troubleshooting help, please see existing issues or open a new issue with:
-- System information (OS, Docker version, hardware)
-- Complete error messages and logs
-- Steps to reproduce
-- Expected vs. actual behavior
-
-## 🚧 Future Plans
-
-This project is actively evolving with ambitious goals for enhanced functionality and broader coverage.
-
-### 🎯 Short-term Goals (Next 3–6 months)
-
-#### Additional Framework Support
-- [ ] **Python**: Flask, FastAPI, AIOHTTP implementations
-- [ ] **Helm charts** for easy Kubernetes deployment
-- [ ] **ArgoCD manifests** for GitOps workflows
-- [ ] **Ktor**: Kotlin-based asynchronous framework
-- [ ] **Rust**: Actix-web or Axum framework with OTLP integration
-
-#### Enhanced Observability
-- [ ] **JFR (Java Flight Recorder)** profiling for native builds
-- [ ] **Custom Grafana dashboards** with comparative views
-- [ ] **Alerting rules** for performance regressions
-- [ ] **Trace exemplars** linking metrics to specific traces
-
-#### Profiling Improvements
-- [ ] **Allocation profiling** in addition to CPU profiling
-- [ ] **Lock contention analysis** for concurrent workloads
-- [ ] **Better profile-to-span correlation** (as Grafana matures)
-
-### 🌐 Medium-term Goals (6–12 months)
-
-#### Kubernetes & Cloud Native
-- [ ] **Cluster-scale benchmarking** with distributed load generation
-- [ ] **Multi-node performance testing** scenarios
-- [ ] **Cloud provider integrations** (AWS, GCP, Azure)
-
-#### CI/CD Integration
-- [ ] **GitHub Actions workflows** for automated benchmarking
-- [ ] **Performance regression detection** in PRs
-- [ ] **CSV/JSON export** of benchmark results
-- [ ] **Historical trend analysis** and visualization
-- [ ] **Automated Docker image builds** and registry publishing
-
-#### Protocol Support
-- [ ] **HTTP/2 HTTP/3 benchmarking** Successors of HTTP/1.1
-- [ ] **gRPC benchmarking** alongside HTTP REST
-- [ ] **WebSocket performance testing**
-- [ ] **GraphQL endpoint support**
-- [ ] **Multiple payload sizes** and complexity levels
-
-### 🚀 Long-term Vision (12+ months)
-
-#### Advanced Features
-- [ ] **Machine learning-based** performance anomaly detection
-- [ ] **Cost analysis** comparing cloud deployment scenarios
-- [ ] **Energy efficiency metrics** (especially for native vs. JVM)
-- [ ] **Multi-datacenter** latency simulation
-- [ ] **Chaos engineering** integration (latency injection, failures)
-
-#### Ecosystem Expansion
-- [ ] **Django** Uvicorn server ASGI implementation
-- [ ] **Python frameworks** (FastAPI, Flask, AIOHTTP)
-- [ ] **Python runtimes** (CPython-FT, Nuitka)
-- [ ] **Node.js frameworks** (Express, Fastify, NestJS)
-- [ ] **.NET implementations** (ASP.NET Core minimal APIs)
-- [ ] **Polyglot microservices** benchmark scenarios
-
-#### Community & Documentation
-- [ ] **Interactive tutorials** and workshops
-- [ ] **Video walkthroughs** of setup and analysis
-- [ ] **Best practices guide** for each framework
-- [ ] **Community-contributed implementations**
-- [ ] **Academic paper** on methodology and findings
-
-### 🤝 How You Can Help
-
-Interested in contributing to these goals? See the [Contributing](#-contributing) section below or open an issue to discuss:
-- Which frameworks/languages you would like to see
-- Feature requests and improvements
-- Documentation enhancements
-- Bug reports and fixes
-
----
-
-
-## 🤝 Contributing
-
-Contributions are welcome and appreciated! Whether you're fixing bugs, adding features, improving documentation, or adding new framework implementations, your help makes this project better.
-
-### How to Contribute
-
-1. **Fork the repository** and clone your fork locally
-2. **Create a feature branch**: `git checkout -b feature/your-feature-name`
-3. **Make your changes** following the project's style and conventions
-4. **Test your changes** thoroughly
-5. **Commit your changes**: `git commit -m "Add: brief description of changes"`
-6. **Push to your fork**: `git push origin feature/your-feature-name`
-7. **Open a Pull Request** with a clear description of your changes
-
-### Adding a New Implementation
-
-To add a new framework or language implementation, please include:
-
-- **Source code** in the appropriate `services/<framework>/` directory
-- **Dockerfile** with a clear base image and build instructions
-- **README.md** describing the implementation specifics
-- **Docker Compose entry** in the main compose file
-- **Benchmark script** or wrk2 configuration
-- **Results** from your benchmarking runs (if applicable)
-
-### Code Style Guidelines
-
-- **Java**: Follow Google Java Style Guide (enforced by Checkstyle)
-- **Python**: Follow PEP 8 (enforced by Ruff)
-- **Go**: Use `gofmt` and follow standard Go conventions
-- **Docker**: Multi-stage builds preferred, pin versions explicitly
-- **Documentation**: Use clear headers, code examples, and practical explanations
-
-### Testing Contributions
-
-Before submitting:
-- Ensure Docker Compose builds successfully
-- Test that services start without errors
-- Verify observability data flows to Grafana
-- Run a benchmark to confirm functionality
-- Check that no credentials or secrets are committed
-- Run the appropriate Java quality lane (`mvn checkstyle:check` for `services/java/**`, `mvn -f utils/orchestrator/pom.xml verify` for the orchestrator)
-
-### Reporting Bugs
-
-When reporting issues, please include:
-- **System details**: OS, Docker version, hardware specs
-- **Steps to reproduce**: Clear, minimal reproduction steps
-- **Expected behavior**: What should happen
-- **Actual behavior**: What actually happens
-- **Logs**: Relevant log excerpts (use code blocks)
-- **Screenshots**: If applicable, especially for UI issues
-
-### Feature Requests
-
-We love new ideas! When proposing features:
-- Check existing issues to avoid duplicates
-- Describe the use case and benefit
-- Consider implementation complexity
-- Be open to discussion and refinement
-
-### Code of Conduct
-
-- Be respectful and inclusive
-- Focus on constructive feedback
-- Help newcomers and encourage questions
-- Give credit where credit is due
-
-## 📄 License
-
-This project is licensed under the **Apache License 2.0** – see the [LICENSE](LICENSE) file for details.
-
-### License Summary
-
-- ✅ Commercial use allowed
-- ✅ Modification allowed
-- ✅ Distribution allowed
-- ✅ Patent use allowed
-- ✅ Private use allowed
-- ⚠️ License and copyright notice required
-- ⚠️ State changes required
-- ❌ Trademark use is not allowed
-- ❌ Liability and warranty are not provided
-
-**SPDX-License-Identifier**: Apache-2.0
-
----
-
-## 🙏 Acknowledgments
-
-This project builds upon amazing open-source tools and frameworks. Special thanks to:
-
-### Observability Stack
-- [Grafana](https://github.com/grafana/grafana) – The open observability platform
-- [Loki](https://github.com/grafana/loki) - Log aggregation system
-- [Tempo](https://github.com/grafana/tempo) - High-scale distributed tracing
-- [Mimir](https://github.com/grafana/mimir) - Scalable long-term Prometheus storage
-- [Pyroscope](https://github.com/grafana/pyroscope) – Continuous profiling platform
-- [Alloy](https://github.com/grafana/alloy) – OpenTelemetry distribution
-
-### Instrumentation
-- [OpenTelemetry](https://github.com/open-telemetry/opentelemetry-java-instrumentation) - Observability framework
-- [Grafana OTel Profiling Java](https://github.com/grafana/otel-profiling-java) – Java profiling integration
-
-### Frameworks & Tools
-- [Spring Boot](https://spring.io/projects/spring-boot) – Java application framework
-- [Quarkus](https://quarkus.io/) – Supersonic Subatomic Java
-- [Micronaut](https://micronaut.io/) - Compile-time optimized JVM microservices framework
-- [Helidon](https://helidon.io/) – Lightweight Java microservices and APIs for cloud apps
-- [Spark](https://sparkjava.com/) – Minimal HTTP server
-- [Javalin](https://javalin.io/) – Lightweight REST server
-- [Dropwizard](https://www.dropwizard.io/) - Production-ready RESTful web services framework
-- [Vert.x](https://vertx.io/) – Reactive, event-driven applications on the JVM
-- [Pekko](https://pekko.apache.org/) - Reactive HTTP toolkit on the Pekko actor system (Apache)
-- [Django](https://www.djangoproject.com/) – The web framework for perfectionists with deadlines
-- [wrk2](https://github.com/giltene/wrk2) – Constant throughput HTTP benchmarking tool
-- [Docker](https://www.docker.com/) - Containerization platform
-
-### Community
-- All contributors who have helped improve this project
-- The broader observability and performance engineering community
-
----
-
-## 📧 Contact & Support
-
-- **Repository Owner**: [@George-C-Odes](https://github.com/George-C-Odes)
-- **Issues**: [GitHub Issues](https://github.com/George-C-Odes/Observability-Benchmarking/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/George-C-Odes/Observability-Benchmarking/discussions) *(coming soon)*
-
-### Getting Help
-
-- 📖 Read the [docs/STRUCTURE.md](docs/STRUCTURE.md) for detailed architecture
-- 🐛 Check [Known Issues](#-known-issues) for common problems
-- Open an issue for bugs or questions
-- 🌟 Star the repo if you find it useful!
+The dashboard at [http://localhost:3001](http://localhost:3001) edits the settings, selects endpoints, and runs builds and benchmarks. Anyone who can reach it controls Docker on the host, so its port is bound to the loopback interface.
+
+The [getting started guide](https://george-c-odes.github.io/Observability-Benchmarking/docs/getting-started) contains all profiles, services, and ports, and help with common problems.
+
+## Security and quality
+
+Changes are checked by the following workflows. The [testing guide](docs/TESTING.md) lists tests and coverage thresholds, and the [code quality guide](docs/LINTING_AND_CODE_QUALITY.md) the tools for each module, such as Checkstyle for the Java services, PMD 7.31.0 and SpotBugs for the orchestrator, Ruff for Python, and golangci-lint for Go.
+
+| Area                      | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|---------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Security and dependencies | [![CodeQL](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/codeql.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/codeql.yml) [![Dependency review](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/dependency-review.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/dependency-review.yml)                                                                                                                                                                              |
+| Java                      | [![pmd](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pmd.yml/badge.svg?branch=main)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pmd.yml) [![Qodana](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/qodana_code_quality.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/qodana_code_quality.yml)                                                                                                                                                                                  |
+| Go and Python             | [![Go Quality](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/go_quality.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/go_quality.yml) [![Django Python Quality](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/django_python_quality.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/django_python_quality.yml)                                                                                                                                                      |
+| All modules               | [![SonarQube Cloud](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml) [![codecov](https://codecov.io/github/George-C-Odes/Observability-Benchmarking/graph/badge.svg?token=RY6UM4T2BW)](https://codecov.io/github/George-C-Odes/Observability-Benchmarking) [![Sonar Coverage](https://sonarcloud.io/api/project_badges/measure?project=George-C-Odes_Observability-Benchmarking&metric=coverage)](https://sonarcloud.io/summary/new_code?id=George-C-Odes_Observability-Benchmarking) |
+| Website                   | [![Deploy GitHub Pages](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages.yml) [![pages-build-deployment](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/pages/pages-build-deployment)                                                                                                                                                |
+
+The environment is intended for a development host that is used by one person. Grafana has known credentials, and the ports of the services and the observability stack are published on all network interfaces. Read the [security guide](docs/SECURITY.md) before running it on a shared network.
+
+## Repository map
+
+| Directory                                            | Content                                                                             |
+|------------------------------------------------------|-------------------------------------------------------------------------------------|
+| [`services`](services/README.md)                     | The services under test, by language and framework                                  |
+| [`compose`](compose/docker-compose.yml)              | Compose files and `compose/.env` with all settings                                  |
+| [`config`](config/README.md)                         | Configuration of the observability stack and the benchmark endpoints                |
+| [`utils/wrk2`](utils/wrk2/README.md)                 | Load generator and benchmark script                                                 |
+| [`utils/orchestrator`](utils/orchestrator/README.md) | Control service for Docker (Quarkus)                                                |
+| [`utils/nextjs-dash`](utils/nextjs-dash/README.md)   | Dashboard (Next.js)                                                                 |
+| [`integration-tests`](integration-tests/README.md)   | Checks for deployment, telemetry, and parity                                        |
+| [`scripts`](scripts/README.md)                       | Verification of results, version synchronization, and CI helpers                    |
+| [`results`](results/README.md)                       | Benchmark results and the rules for their publication                               |
+| [`docs`](docs/README.md)                             | Source of the website, with the decision records in [`docs/adr`](docs/adr/index.md) |
+
+## Technology versions
+
+<details>
+<summary>Versions in use, updated together with the build files</summary>
+
+| Layer         | Category           | Technology                 | Version                  |
+|---------------|--------------------|----------------------------|--------------------------|
+| Runtime       | JVM                | Java (Eclipse Temurin)     | 25                       |
+| Runtime       | Native image       | Oracle GraalVM             | 25.0.5.0.3               |
+| Runtime       | Language           | Go                         | 1.27.5                   |
+| Runtime       | Language           | Python (CPython)           | 3.13.18                  |
+| Runtime       | Server             | Gunicorn                   | 27.0.1                   |
+| Runtime       | JavaScript         | Node.js                    | 26.15.1                  |
+| Service       | Framework          | Spring Boot                | 4.2.1                    |
+| Service       | Framework          | Quarkus                    | 4.0.2.1                  |
+| Service       | Framework          | Micronaut                  | 5.3.3                    |
+| Service       | Framework          | Helidon SE and MP          | 4.5.8                    |
+| Service       | Framework          | Spark (Zoomba fork)        | 3.0.5                    |
+| Service       | Framework          | Javalin                    | 7.3.0                    |
+| Service       | Framework          | Dropwizard                 | 5.0.3                    |
+| Service       | Framework          | Vert.x                     | 5.2.5                    |
+| Service       | Framework          | Pekko HTTP                 | 1.5.0 (Pekko Core 1.7.1) |
+| Service       | Framework          | Django                     | 6.1.4                    |
+| Telemetry     | Instrumentation    | OpenTelemetry SDK          | 1.68.0                   |
+| Telemetry     | Instrumentation    | OpenTelemetry Distribution | 2.34.0                   |
+| Observability | Collection         | Grafana Alloy              | 1.10.2                   |
+| Observability | Logs               | Loki                       | 3.7.11                   |
+| Observability | Metrics            | Mimir                      | 3.2.8                    |
+| Observability | Tracing            | Tempo                      | 3.1.2                    |
+| Observability | Profiling          | Pyroscope                  | 2.5.1                    |
+| Observability | Visualization      | Grafana                    | 13.4.1                   |
+| Service       | Cache (Java)       | Caffeine                   | 3.3.1                    |
+| Service       | Cache (Python)     | cachetools                 | 8.0.5                    |
+| Dashboard     | Framework          | Next.js                    | 16.5.3                   |
+| Dashboard     | Library            | React                      | 19.3.1                   |
+| Dashboard     | Language           | TypeScript                 | 7.1.2                    |
+| Dashboard     | UI Library         | Material UI (MUI)          | 9.6.0                    |
+| Platform      | Container Runtime  | Docker Engine              | 24+                      |
+| Platform      | Orchestration      | Docker Compose             | v2                       |
+| Platform      | Tooling            | Docker CLI                 | 29.10.1                  |
+| Build         | Build Tool         | Maven                      | 3.10.3                   |
+| Build         | Package Manager    | npm                        | 12.2.3                   |
+| Quality       | Linter / Formatter | Ruff                       | 0.17.8                   |
+| Quality       | Linter             | Oxlint                     | 1.100.0                  |
+| Quality       | Formatter          | Oxfmt                      | 0.85.0                   |
+| Testing       | Unit / Integration | JUnit                      | 6.1.3                    |
+| Testing       | Frontend Testing   | Vitest                     | 5.1.2                    |
+
+</details>
+
+## Roadmap
+
+The next items are the verified results, ports that are limited to the local machine, and provisioned Grafana dashboards. The [roadmap](https://george-c-odes.github.io/Observability-Benchmarking/docs/roadmap) gives the reason for each item, the later plans, and what is out of scope.
+
+## Contributing
+
+Issues and pull requests are welcome. [Adding a service](https://george-c-odes.github.io/Observability-Benchmarking/docs/adding-a-service) explains how to add a framework. A new service must pass the parity checks before its results are compared with others. Propose a change to what is measured, or how, as a [decision record](docs/adr/index.md).
+
+## License
+
+The project is licensed under the [Apache License 2.0](LICENSE).
+
+It builds and downloads container images and packages that have their own licenses. In particular, native images are built with Oracle GraalVM (`container-registry-frankfurt.oracle.com/graalvm/native-image:25.0.5.0.3-ol9`). You are responsible for complying with Oracle's license terms if you build or run these images.
+
+If you cite results, please name this project and the date of the run.

@@ -40,11 +40,11 @@ class CommandPolicyTest {
   }
 
   @Test
-  void testComposeAllowsWindowsStyleFilePathWhenUserProvidesF() {
-    var cmd = policy.validate("docker compose -f C:/Users/x/compose/docker-compose.yml version");
-    List<String> argv = cmd.argv();
-
-    assertContainsSubsequence(argv, List.of("-f", "C:/Users/x/compose/docker-compose.yml"));
+  void testComposeRejectsWindowsStyleFilePathOutsideTheWorkspace() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> policy.validate("docker compose -f C:/outside/docker-compose.yml version"),
+        "Compose should reject a Windows path that is not in the workspace");
   }
 
   @Test

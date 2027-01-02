@@ -27,6 +27,18 @@ describe('orchestratorClient HTTP helpers', () => {
     );
   });
 
+  it('sends the API key with the read of the environment file, and with no other read', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ content: '' }));
+    await getEnvFile();
+    await getBenchmarkTargets();
+    const keys = fetchSpy.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get('Authorization'),
+    );
+    expect(keys).toEqual(['Bearer secret-token', null]);
+  });
+
   it('omits optional run IDs and request IDs when absent', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')

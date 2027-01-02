@@ -1,175 +1,62 @@
 <!-- render-readmes: preserve-tables -->
 
-# Observability Benchmarking Dashboard
+# Dashboard
 
-A Next.js-based dashboard UI for orchestrating and managing the Observability Benchmarking environment.
+A Next.js application to operate the benchmark environment from a browser. It changes the configuration, starts services and load tests, and shows their health and logs. Everything that it does is also possible with Docker Compose alone.
 
-Dashboard package versions come from `package.json`. Renovate updates to Next.js, React, Material UI, TypeScript, Vitest, Oxfmt, or Oxlint receive the existing `nextjs-version` label and regenerate documentation using trusted base scripts. Next.js updates also relay image tags into Compose and IDE build configurations. The relay validates dependency-only manifest changes and the complete lockfile against independent npm regeneration without installing PR dependencies. For local dependency upgrades, run `node scripts/versions/sync-framework-versions.mjs` from the repository root. Documentation versions for these seven packages are read from `package.json`; unit-test expectations and fixtures read the same manifest directly.
+The dashboard only presents data. Docker commands and file changes are requests to the [orchestrator](../orchestrator/README.md), which validates and runs them:
 
-The Node.js release comes from `NODE_MAJOR_VERSION` and `NODE_MINOR_PATCH_VERSION` in `compose/.env`. Framework Version Sync relays it to the Dockerfile, shared CI actions, dashboard test fixtures, and generated documentation. Run `node scripts/versions/sync-framework-versions.mjs` after changing those pins locally.
-
-## Why it exists (the design reasoning)
-
-Benchmarking workflows are repetitive:
-
-- edit the same `compose/.env` values
-- start/stop specific profiles and services
-- rerun load generation
-- watch logs and verify the stack is healthy
-
-You _can_ do all of this from a terminal, but the dashboard provides a faster “control plane” loop:
-
-- A UI for editing the env file safely
-- A UI for running curated command presets
-- A single place to view buffered client and server logs
-
-Just as important: this dashboard is intentionally a **presentation layer**.
-
-- It avoids owning orchestration business logic.
-- It proxies to the orchestrator to reduce CORS friction.
-
-## How it fits (high level)
-
-Browser UI (Next.js / MUI) → Next.js API proxy (`/api/*`) → Orchestrator service (Quarkus)
-
-- UI components live under `app/components/*`, with domain sub-directories (e.g. `service-health/`, `scripts/`, `ui/`).
-- Reusable hooks live under `app/hooks/*`.
-- Next.js should remain a _presentation layer_.
-  - It exposes `/api/*` routes for accessing the orchestrator and avoids CORS complexity.
-  - These routes should be **thin proxies** and avoid business rules.
-- The orchestration / business logic belongs in the **Quarkus orchestrator**.
-
-## What you can do with it
-
-Common workflows:
-
-1. **Edit environment configuration**
-   - Update values in `compose/.env` (for example: load generator targets, rates, enabled services).
-   - Save changes; the orchestrator persists the file (with a backup). **Reload** asks first if you have unsaved changes. If the file was changed elsewhere after it was loaded, nothing is saved and you are asked to reload. The same applies to the benchmark targets.
-
-2. **Configure benchmark targets**
-   - Select which service endpoints to include in the benchmark run via a chip-based multiselect UI.
-   - Quick-filter buttons for grouped selection (Java, JVM, Native, Spring, Helidon, Python, Go, Platform, Virtual, Reactive, All, None).
-   - Changes are saved to `config/benchmark-targets.txt` and take effect on the next wrk2 run.
-
-3. **Run command presets**
-   - Start only the observability stack (OBS)
-   - Start stack + services
-   - Rerun load generators (RAIN_FIRE)
-   - Any other allowlisted preset commands (discovered from `.run/` configs)
-
-4. **Watch operational logs**
-   - Browser/client logs (captured from `console.*`, and uncaught errors)
-   - Next.js server logs (buffered and streamable)
-
-5. **Check and control services**
-   - See which services are up, and start, restart, stop, recreate or delete their containers.
-   - The card shows the response of the health check on request, and says when actions are turned off for the service.
-   - Delete asks for confirmation. So does Stop for the dashboard and the orchestrator, because the dashboard can't start those two again.
-
-## Usage (recommended)
-
-### Option A: Run via Docker Compose (the normal path)
-
-The dashboard service is configured in the repository’s compose project.
-
-Once the stack is running, open:
-
-- http://localhost:3001
-
-### Option B: Local dev (Node)
-
-This is best when working on the UI itself.
-
-Prereqs:
-
-- Node.js {{NODE_MAJOR_VERSION}}.{{NODE_MINOR_PATCH_VERSION}}
-- npm
-
-```bash
-npm install
-npm run dev
+```text
+Browser -> Next.js API routes (/api/*) -> Orchestrator -> Docker engine and compose/ files
 ```
 
-Then open:
+It is intended for one user on a local machine. It has no login; see [Access and cross-origin requests](#access-and-cross-origin-requests). User accounts and a mobile app, which would use the orchestrator directly, are on the [roadmap](https://george-c-odes.github.io/Observability-Benchmarking/docs/roadmap).
 
-- http://localhost:3001
+## Functions
 
-> Note: local dev still requires the orchestrator to be reachable, because the dashboard proxies orchestration.
+- **Environment:** edits `compose/.env`. The orchestrator keeps a backup of the previous file. **Reload** asks first if you have unsaved changes. If the file was changed elsewhere after it was loaded, nothing is saved and you are asked to reload. The same applies to the benchmark targets.
+- **Benchmark targets:** selects the endpoints of the next wrk2 run, by language, framework, runtime, or thread model, and saves them to `config/benchmark-targets.txt`. URLs added to that file by hand appear in a **Custom** group and are kept on save. All and None include them; the other filters do not.
+- **Script runner:** runs the command presets from `.run/`, for example to start the observability stack, the services, or a load test, and shows the output while the command runs.
+- **Service health:** shows which services are up, and starts, restarts, stops, recreates, or deletes their containers. The card shows the response of the health check on request, and says when actions are turned off for the service. Delete asks for confirmation. So does Stop for the dashboard and the orchestrator, because the dashboard can't start those two again.
+- **Project links and system information:** links to the tools of the stack, and shows versions and resources.
+- **Logs:** shows the messages and uncaught errors of the browser, and the log of the Next.js server.
+
+## Run
+
+With Docker Compose, from the repository root:
+
+```bash
+docker compose --project-directory compose --profile=CONTROL up -d --build
+```
+
+This starts the dashboard and the orchestrator, as defined in [compose/utils.yml](../../compose/utils.yml). The dashboard is at http://localhost:3001. [Local development](#local-development) describes how to run it with Node.js.
 
 ## Troubleshooting
 
 ### The dashboard loads but actions fail
 
-- Confirm the orchestrator is running and reachable.
-- Ensure the dashboard container has correct env vars:
+- Check that the orchestrator is running and reachable.
+- Check these variables of the dashboard container:
   - `ORCH_URL` (server-to-server URL)
   - `ORCH_API_KEY`
 
-### SSE streams stop early
+### The event stream ends early
 
-Some environments terminate long-lived HTTP connections.
+A reverse proxy may end long HTTP connections. Increase its idle timeout.
 
-- Prefer using the compose-launched dashboard (it’s tuned for long streams).
-- If you put a reverse proxy in front, increase its SSE/idle timeout.
+### Changes to the environment are not saved
 
-### Env editing appears to “do nothing”
+- Check that Docker Desktop has access to the repo directory (Windows/macOS file sharing).
 
-- Ensure Docker Desktop has access to the repo directory (Windows/macOS file sharing).
+## Architecture
 
-## Architecture (high-level)
+- `app/components/` contains the views, with a directory for each of the larger tabs. A tab is loaded and mounted when it is first opened and then stays mounted, so an unopened tab causes no requests, event streams, or timers. A tab that crashes, or whose code fails to download, shows the error and a **Try again** button; the other tabs keep working. Errors outside the tabs are caught by `app/error.tsx` and `app/global-error.tsx`.
+- `app/hooks/` contains the state and side effects of the views. The hooks that read runtime settings are all in `useRuntimeConfig.ts`; each uses the defaults if its request fails.
+- `app/api/` contains the routes that the browser calls. They check the input and forward requests to the orchestrator, which also avoids cross-origin requests from the browser. Rules about commands and files belong in the orchestrator.
+- `lib/` contains code that does not depend on React. It must not import from `app/`; a lint rule checks it.
+- `app/theme.ts` derives a text color from each theme color and selects black or white text for filled buttons. A test checks all themes against the contrast requirements of WCAG AA.
 
-### Today (MVP)
-
-**Browser UI (Next.js / MUI)** → **Thin Next.js API proxy** → **Orchestrator service (Quarkus)**
-
-- UI components live under `app/components/*`.
-  - Domain sub-directories group related pieces (e.g. `service-health/`, `scripts/`, `ui/`).
-  - Tab content components are lazy-loaded (`React.lazy`) and mounted on first visit to keep initial load fast.
-  - A tab that crashes, or whose code fails to download, shows the error and a **Try again** button; the other tabs keep working. Errors outside the tabs are caught by `app/error.tsx` and `app/global-error.tsx`.
-- Reusable hooks live under `app/hooks/*`.
-  - The runtime-config hooks are all in `useRuntimeConfig.ts`. Each reads its settings once and uses the defaults if that fails.
-- Next.js should remain a _presentation layer_.
-  - It exposes `/api/*` routes for accessing the orchestrator and avoids CORS complexity.
-  - These routes should be **thin proxies** and avoid business rules.
-- The orchestration / business logic belongs in the **Quarkus orchestrator**.
-
-### Future vision
-
-#### Mobile app
-
-- The mobile app will have **zero interaction with Next.js**.
-- The mobile app will talk **directly to the Quarkus orchestrator**.
-
-#### Authentication & roles
-
-- Authentication/authorization will be based on **Keycloak (OIDC)**.
-- Authorization decisions should be enforced in the **orchestrator** (RBAC), not in Next.js.
-
-## MVPs implemented now
-
-- Standardized backend logging with per-request correlation ids (requestId) and stable UI rendering.
-- Refactored complex UI into hooks and components to improve testability.
-- Added unit tests for core hooks, Logs UI, ScriptRunner, EnvEditor, ClientHome, and routeWrapper.
-- Reduced Next.js "business logic" (validation rules) in API routes in favor of orchestrator ownership.
-- **Lazy-mount tab panels**: tabs are code-split via `React.lazy` and mounted only on first visit ("mount once, keep alive"), eliminating background API calls, SSE connections, and timers from inactive tabs.
-- **Consolidated pre-hydration scripts**: three separate `beforeInteractive` scripts (theme, color-scheme, tab restore) merged into a single `PreHydrationScript` to reduce blocking script evaluations.
-- **One runtime-config module** (`app/hooks/useRuntimeConfig.ts`): the four hooks that read settings of the container share one implementation.
-- **Small Service Health components** in `app/components/service-health/`: `HealthOverview`, `ServiceCard`, `ActionButton` and the confirmation dialog.
-- **Log rows render once**: entries that arrive together are shown together, and `LogRow` is memoized, so a new entry doesn't render the others again.
-- **Readable colors in every theme**: `app/theme.ts` derives a text variant of each theme color, and picks black or white text for filled buttons and chips. A test checks all themes against WCAG AA.
-- **Benchmark targets management**: chip-based multiselect UI (`BenchmarkTargets.tsx`) with quick-filter buttons organized into four labeled rows — **Language** (All, None, Java, Go, Python), **Framework** (Spring, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Django), **Runtime** (JVM, Native, CPython), **Endpoint** (Platform, Virtual, Reactive) — for selecting which service endpoints to include in benchmark runs. Java framework groups display JVM / Native subgroup headings when applicable. Filter and chip colors use exact badge hex values from the main README. Changes persist to `config/benchmark-targets.txt` via the orchestrator API. URLs added to that file by hand appear in a **Custom** group and are kept on save; All and None include them, the other filters do not.
-
-## Features
-
-- **Environment Configuration Editor**: Edit the `compose/.env` file through an intuitive UI
-- **Benchmark Targets Manager**: Chip-based multiselect UI for choosing which service endpoints to include in benchmark runs, with quick-filter rows (Language, Framework, Runtime, Endpoint) and JVM/Native subgroup layouts
-- **Script Runner**: Execute run presets via the orchestrator
-- **Application Logs**: Client console and buffered Next.js server logs for local/dev troubleshooting
-- **Professional UI**: Built with Material-UI for a polished interface
-- **Docker Support**: Runs in its own containerized environment
-
-## Technology Stack
+## Technology
 
 - **Next.js**: v{{NEXTJS_VERSION}}
 - **React**: v{{REACT_VERSION}}
@@ -182,14 +69,14 @@ Some environments terminate long-lived HTTP connections.
 
 ## Configuration
 
-Environment variables (provided to the **Next.js container** via docker-compose):
+Compose passes these variables to the container:
 
 - `ORCH_URL` (server-to-server URL, e.g. `http://orchestrator:3002`)
 - `ORCH_API_KEY`
 
-## Runtime endpoints
+## API
 
-Next.js local endpoints used by the browser:
+Routes of the dashboard, used by the browser:
 
 - Next.js app health: `GET /api/app-health`
 - Next.js logs (snapshot): `GET /api/logs`
@@ -199,13 +86,13 @@ Next.js local endpoints used by the browser:
 - Benchmark targets proxy: `GET/POST /api/benchmark-targets`
 - Orchestrator proxy: `POST /api/orchestrator/submit`, `GET /api/orchestrator/status`, `GET /api/orchestrator/events`
 
-Orchestrator (Quarkus) endpoints used by the router:
+Orchestrator endpoints that these routes call:
 
 - Commands: `GET /v1/commands`
 - Run a command: `POST /v1/run` (requires Authorization)
 - Job status: `GET /v1/jobs/{id}`
 - Job events (SSE): `GET /v1/jobs/{id}/events`
-- Env file: `GET/POST /v1/env` (POST requires Authorization)
+- Env file: `GET/POST /v1/env` (both require Authorization)
 - Benchmark targets: `GET/POST /v1/benchmark-targets` (POST requires Authorization)
 - Aggregated service health: `GET /v1/health`
 
@@ -240,9 +127,9 @@ The dashboard has no login and adds the orchestrator key to the requests it forw
 
 The checks live in `lib/requestGuard.ts`. `proxy.ts` applies the host check to every request. `withApiRoute` applies the origin and content-type checks, so every state-changing route must use that wrapper.
 
-## Runtime configuration (env-driven)
+## Runtime configuration
 
-Some UI behaviors are configured at runtime via Next.js API routes (so changing docker-compose env vars and recreating the container is enough; no rebuild needed).
+The browser reads these settings from the server at run time, so a change needs a new container but no new image.
 
 ### Script Runner
 
@@ -255,15 +142,15 @@ Environment variables (passed into the `nextjs-dash` container):
 
 ### Logging
 
-Runtime log verbosity is configurable independently for browser/client logs and server/container logs:
+The browser and the server have separate log levels:
 
 - `NEXTJS_DASH_CLIENT_LOG_LEVEL` (default: `info`)
   - one of: `debug | info | warn | error | silent`
-  - controls what the client logger emits (still goes through `console.*` so it is captured in the Logs page)
+  - level of the browser log, which is written to the console and shown in the Logs tab
 
 - `NEXTJS_DASH_SERVER_LOG_LEVEL` (default: `info`)
   - one of: `debug | info | warn | error | silent`
-  - controls what the server logger records/emits (server log buffer + stdout/stderr)
+  - level of the server log, which is written to the container log and shown in the Logs tab
 
 ### Application Logs
 
@@ -274,7 +161,7 @@ Environment variables:
 - `APP_LOGS_CLIENT_MAX_ENTRIES` (default: `400`)
 - `APP_LOGS_SERVER_MAX_ENTRIES` (default: `500`)
 
-Types/defaults are centralized in `lib/runtimeConfigTypes.ts` to avoid drift between API routes and client hooks. The client-side hooks are in `app/hooks/useRuntimeConfig.ts`.
+The types and defaults are in `lib/runtimeConfigTypes.ts`, which the routes and the hooks share.
 
 ### Adding a service
 
@@ -318,24 +205,18 @@ npm run verify        # check plus both coverage suites and the coverage gate
 npm run build         # verify, then compile the production app
 ```
 
-TypeScript 7 uses the stable native checker formerly called `tsgo`. The supported
-stable command is `tsc`, so `npm run typecheck` invokes `next typegen` followed by `tsc --noEmit`; no preview
-compiler package or command shim is required.
+`npm run typecheck` runs `next typegen` and then `tsc --noEmit`.
 
-### Building for Production
+### Production build
 
 ```bash
 npm run build
 npm start
 ```
 
-## Docker Deployment
+## Docker image
 
-The dashboard is designed to run in a Docker container alongside the observability stack.
-
-### Docker build pipeline
-
-The Dockerfile uses a four-stage multi-stage build with separately cached compilation and mandatory validation:
+The image is built in four stages. Compilation and validation run in separate stages, and both must succeed:
 
 | Stage       | Purpose                                                            | Cache strategy                                                                 |
 | ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -344,30 +225,16 @@ The Dockerfile uses a four-stage multi-stage build with separately cached compil
 | **builder** | `next build` (standalone output)                                   | `.next/cache` mount; `typescript.ignoreBuildErrors` avoids redundant typecheck |
 | **runner**  | Minimal Alpine image with standalone output                        | Layer cache (static assets rarely change)                                      |
 
-Key design decisions:
-
 - **Quality gates the build**: `builder` depends on `quality` via a sentinel file (`COPY --from=quality /tmp/.quality-ok`). The sentinel is copied after compilation so BuildKit can schedule compilation and quality independently. The builder and final image cannot complete until both succeed; test-only changes can reuse compiled layers.
 - **Test files excluded by convention**: all tests live under `__tests__/`, which is never `COPY`'d into the builder stage, so they don't bloat the standalone output.
 - **Config-before-source COPY split**: `package.json` + `next.config.ts` + `tsconfig.json` are copied before `app/` + `lib/` for better layer cache hit rate.
 - **One CI validation run**: `Next.js Dashboard Quality` owns formatting, lint, typecheck, Node/DOM coverage, threshold enforcement, report artifacts, Codecov uploads, and compilation for the same checkout. It invokes `build:compile` only after explicit validation, avoiding the local `prebuild` lifecycle repeating coverage. Local `npm run build` always runs `verify` first.
 
-### Option 1: Use Docker Compose (Recommended for local development)
-
-The dashboard service is already configured in `compose/docker-compose.yml` and will start with the OBS profile:
+### Build and run without Compose
 
 ```bash
-docker compose --project-directory compose up nextjs-dash --build -d
+docker buildx build --load -t {{NEXTJS_DASH_IMAGE}} -f utils/nextjs-dash/Dockerfile utils/nextjs-dash
 ```
-
-Access the dashboard at [http://localhost:3001](http://localhost:3001)
-
-### Option 2: Build the Docker image manually:
-
-```bash
-docker buildx build --load -t {{NEXTJS_DASH_IMAGE}} -f utils/nextjs-dash/Dockerfile utils\nextjs-dash
-```
-
-### Option 3: Run the container:
 
 The orchestrator must be running through Docker Compose. The container joins its network, because the orchestrator's port is published only on the loopback interface of the host. Stop the dashboard of Docker Compose first, which uses the same port.
 
@@ -393,8 +260,7 @@ docker run -p 127.0.0.1:3001:3001 `
 
 ## Testing
 
-Tests are split into two Vitest configurations to avoid running JSDOM for
-pure-Node tests:
+Two Vitest configurations separate the tests that need a DOM from those that do not:
 
 | Config                   | Environment | Scope                                                                             |
 | ------------------------ | ----------- | --------------------------------------------------------------------------------- |
@@ -423,8 +289,6 @@ operations in `lib/serviceHealthClient.ts`, and React coordination in
 them is in `lib/envFile.ts` and `lib/benchmarkTargets.ts`. The Logs page uses
 `useServerLogs` and `useClientLogs`, and `useScriptExecution` decides what the Script
 Runner can start. Views consume those results. Pure behavior runs in Node tests.
-
-`lib/` must not import from `app/`; a lint rule checks it.
 
 Server configuration and the shared metadata collector use the `server-only`
 marker. Browser views use same-origin dashboard endpoints and never import the
@@ -468,21 +332,13 @@ npm run test:coverage:node # node coverage only
 npm run test:coverage:dom  # DOM coverage only
 ```
 
-### Orchestrator restart simulation (unit/integration-ish)
+### Orchestrator restart
 
-We have a focused hook test that simulates: an SSE stream error followed by the events-meta endpoint returning **404**, which mimics an orchestrator restart (or any state loss).
-
-- Test file: `__tests__/app/hooks/useJobRunner.orchRestart.test.ts`
-- What it asserts:
-  - the hook terminates the job as `FAILED`
-  - it stops reconnect attempts
-  - it logs a human-readable message (including the HTTP status)
-
-Run it via the normal test suite.
+`__tests__/app/hooks/useJobRunner.orchRestart.test.ts` simulates a restart of the orchestrator: the event stream fails, and the request for its state returns `404`. The job must end as `FAILED`, reconnection must stop, and the log must contain the HTTP status.
 
 ### SSE smoke scripts
 
-These are lightweight scripts to validate the SSE pipeline end-to-end.
+These scripts test the event stream against a running stack:
 
 - `scripts/sse-smoke.mjs` (through nextjs-dash proxy)
   - Submits via `/api/orchestrator/submit`
@@ -506,24 +362,6 @@ $env:ORCH_BASE_URL='http://localhost:3002'
 $env:ORCH_API_KEY='change-me'
 node ..\orchestrator\scripts\direct-sse-smoke.mjs
 ```
-
-# Future roadmap (overview)
-
-### When mobile comes into play
-
-- Orchestrator exposes all required endpoints directly (OpenAPI-first).
-- Build a dedicated TypeScript client (and later mobile-native clients) that talks to the orchestrator.
-- Harden real-time channels (SSE reconnect support, Last-Event-ID, heartbeats).
-
-### When auth and roles come into play
-
-- Integrate Keycloak in orchestrator.
-- Enforce RBAC at orchestrator endpoints.
-- Add audit events: who ran what, who changed env, who canceled jobs.
-
-## License
-
-Apache License 2.0 (same as parent project)
 
 ## Local coverage gate
 

@@ -9,4 +9,9 @@ export type EditableFile<T, Draft> = {
   write: (file: Loaded<T>) => Promise<{ version?: string }>;
   /** What the user edits, as it is before the first edit. */
   toDraft: (data: T) => Draft;
+  /**
+   * What the page holds after a save, if the file is read back differently from how it was written.
+   * The draft can already contain newer edits, which must stay.
+   */
+  afterSave?: (saved: T, draft: Draft) => { data: T; draft: Draft };
 };

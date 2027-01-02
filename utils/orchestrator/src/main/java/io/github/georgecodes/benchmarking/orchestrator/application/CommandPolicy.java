@@ -1,9 +1,11 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
+import io.github.georgecodes.benchmarking.orchestrator.application.CommandRule.ValueKind;
 import io.github.georgecodes.benchmarking.orchestrator.domain.CommandTokenizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Policy for validating docker commands. */
@@ -16,6 +18,9 @@ public class CommandPolicy {
   /** Registry of supported Docker command-group validators. */
   private final CommandGroupValidatorRegistry commandGroupValidators;
 
+  /** Parser that applies the rules of the read-only Docker commands. */
+  private final CommandRuleParser parser;
+
   /**
    * Creates a command policy using configured project paths.
    *
@@ -27,6 +32,7 @@ public class CommandPolicy {
       ProjectPathsConfig paths, CommandGroupValidatorRegistry commandGroupValidators) {
     this.paths = paths;
     this.commandGroupValidators = commandGroupValidators;
+    this.parser = new CommandRuleParser(paths);
   }
 
   /** Minimum token count for {@code docker <command>}. */
@@ -53,9 +59,45 @@ public class CommandPolicy {
   /** Shell command-substitution token rejected by the policy. */
   private static final String SHELL_COMMAND_SUBSTITUTION = "`";
 
-  /** "Read-only-ish" docker commands (includes your requested docker ps). */
-  private static final Set<String> ALLOWED_DOCKER_COMMANDS =
-      Set.of("ps", "version", "info", "images");
+  /** Index of the first option or argument after the Docker command. */
+  private static final int DOCKER_ARGUMENT_START_INDEX = 2;
+
+  /** Option that selects the output format. */
+  private static final String FORMAT_OPTION = "--format";
+
+  /** Read-only Docker commands with their options and arguments. */
+  private static final Map<String, CommandRule> DOCKER_COMMANDS =
+      Map.of(
+          "ps",
+          CommandRule.withoutArguments()
+              .allow(
+                  ValueKind.NONE,
+                  "-a",
+                  "--all",
+                  "-l",
+                  "--latest",
+                  "--no-trunc",
+                  "-q",
+                  "--quiet",
+                  "-s",
+                  "--size")
+              .allow(ValueKind.TEXT, "-f", "--filter", FORMAT_OPTION, "-n", "--last"),
+          "images",
+          CommandRule.withArguments(ValueKind.TEXT, 0, 1)
+              .allow(
+                  ValueKind.NONE,
+                  "-a",
+                  "--all",
+                  "--digests",
+                  "--no-trunc",
+                  "-q",
+                  "--quiet",
+                  "--tree")
+              .allow(ValueKind.TEXT, "-f", "--filter", FORMAT_OPTION),
+          "info",
+          CommandRule.withoutArguments().allow(ValueKind.TEXT, "-f", FORMAT_OPTION),
+          "version",
+          CommandRule.withoutArguments().allow(ValueKind.TEXT, "-f", FORMAT_OPTION));
 
   /** Prevent redirecting the daemon target / messing with TLS daemon settings. */
   private static final Set<String> DISALLOWED_TOKENS =
@@ -166,9 +208,11 @@ public class CommandPolicy {
    * @return the validated command metadata
    */
   private ValidatedCommand validateDockerCommand(List<String> tokens, String command) {
-    if (!ALLOWED_DOCKER_COMMANDS.contains(command)) {
+    CommandRule rule = DOCKER_COMMANDS.get(command);
+    if (rule == null) {
       throw new IllegalArgumentException("Docker command not allowed: " + command);
     }
+    parser.requireAllowed(tokens, DOCKER_ARGUMENT_START_INDEX, rule);
     return new ValidatedCommand(tokens, paths.workspace().root(), paths.workspace().compose());
   }
 

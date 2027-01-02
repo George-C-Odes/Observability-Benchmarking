@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyEnvVariables, ENV_FILE, parseEnvContent } from '@/lib/envFile';
+import { applyEnvVariables, ENV_FILE, HIDDEN_VALUE, parseEnvContent } from '@/lib/envFile';
 
 const FILE = [
   '# FYI: read-only',
@@ -53,6 +53,34 @@ describe('ENV_FILE', () => {
     vi.stubGlobal('fetch', fetch);
     return fetch;
   };
+
+  // The forms that the orchestrator hides, see `ApplicationServicesTest`.
+  it.each([
+    'ORCH_API_KEY',
+    '  export ORCH_API_KEY ',
+    'export\tORCH_API_KEY',
+    '\uFEFFORCH_API_KEY',
+    '\u000BORCH_API_KEY',
+    '\fORCH_API_KEY',
+    '\u0085ORCH_API_KEY',
+    '\u00A0ORCH_API_KEY\u00A0',
+    'export\u0085ORCH_API_KEY\u0085',
+  ])('hides a saved key that is written as %j', (name) => {
+    const content = `${name}: secret\nRATE: 1`;
+    const held = ENV_FILE.afterSave?.(content, parseEnvContent(content));
+    expect(held?.data).not.toContain('secret');
+    expect(held?.data).toContain(`: ${HIDDEN_VALUE}\nRATE: 1`);
+    expect(held?.draft.map(({ value }) => value)).toEqual([HIDDEN_VALUE, '1']);
+  });
+
+  it.each(['OLD_ORCH_API_KEY', 'ORCH_API_KEY_FILE', 'exportORCH_API_KEY'])(
+    'does not hide the value of %s',
+    (name) => {
+      const content = `${name}: value`;
+      const draft = parseEnvContent(content);
+      expect(ENV_FILE.afterSave?.(content, draft)).toEqual({ data: content, draft });
+    },
+  );
 
   it('reads the content with its version', async () => {
     answer({ content: FILE, version: 'v1' });

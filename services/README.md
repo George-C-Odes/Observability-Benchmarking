@@ -2,30 +2,42 @@
 
 # Services
 
-This directory contains the REST service implementations used for benchmarking.
+The benchmarked services, one directory per language and framework. Each one serves an endpoint for every threading model that it supports, and all endpoints do the same work per request; the [benchmark contract](../docs/benchmarking.md) defines what must be equal, and the [integration tests](../integration-tests/README.md) compare responses, telemetry, and settings. They cannot show that a handler really reads its cache; a review of the code has to confirm that.
 
-## Naming & Expectations
+| Framework           | Guide                                                                                  | Thread models               |
+|---------------------|----------------------------------------------------------------------------------------|-----------------------------|
+| Spring Boot, Tomcat | [JVM](java/spring/jvm/tomcat/README.md), [native](java/spring/native/tomcat/README.md) | Platform, virtual           |
+| Spring Boot, Netty  | [JVM](java/spring/jvm/netty/README.md), [native](java/spring/native/netty/README.md)   | Reactive                    |
+| Quarkus             | [JVM](java/quarkus/jvm/README.md), [native](java/quarkus/native/README.md)             | Platform, virtual, reactive |
+| Micronaut           | [JVM and native](java/micronaut/README.md)                                             | Platform, virtual, reactive |
+| Helidon SE and MP   | [JVM and native](java/helidon/README.md)                                               | Virtual                     |
+| Spark               | [JVM](java/spark/jvm/README.md)                                                        | Platform, virtual           |
+| Javalin             | [JVM](java/javalin/jvm/README.md)                                                      | Platform, virtual           |
+| Dropwizard          | [JVM](java/dropwizard/jvm/README.md)                                                   | Platform, virtual           |
+| Vert.x              | [JVM](java/vertx/jvm/README.md)                                                        | Reactive                    |
+| Pekko               | [JVM](java/pekko/jvm/README.md)                                                        | Reactive                    |
+| Go Fiber            | [Go](go/fiber/README.md)                                                               | Goroutines                  |
+| Django              | [WSGI and ASGI](python/django/README.md)                                               | Platform, reactive          |
 
-- Framework categorizes services as subdirectories
-- Include a Dockerfile in each service directory
-- Include a README describing the service, thread model, and any special configuration
-- Services should expose a configurable port via `SERVICE_PORT` environment variable
+[Adding a service](../docs/adding-a-service.md) lists the steps for a new one.
 
-## Useful Docker commands
-### Base Image Builders
-Native builder image pull from Oracle Enterprise:
+## Docker commands
+
+Docker Compose builds all images. The commands in this section build a single image without it.
+
+### Builder images for native services
+
+Oracle GraalVM, which the Dockerfiles use:
   ```bash
 docker pull container-registry-frankfurt.oracle.com/graalvm/native-image:25.0.5.0.3-ol9
   ```
-Native builder image pull from GraalVM community:
+GraalVM Community Edition, which does not support G1 in native images and would need changes to the build options:
   ```bash
 docker pull ghcr.io/graalvm/native-image-community:25.0.5.0.3-ol9
   ```
 
 ### Service Image Builders
-*This is pretty much the same as running in IntelliJ the Docker scripts prefixed with '[build-img]' which are under the '.run' directory.*
-
-Run from the project root directory.
+Run these from the repository root. The IntelliJ configurations with the prefix `[build-img]` in `.run/` contain the same commands.
 
 **spring-jvm-tomcat-platform**
 ```powershell

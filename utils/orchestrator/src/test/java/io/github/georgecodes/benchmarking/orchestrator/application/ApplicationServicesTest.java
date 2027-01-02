@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -16,6 +15,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ApplicationServicesTest {
 
@@ -77,6 +78,97 @@ class ApplicationServicesTest {
             EnvFileService.EnvFileException.class,
             () -> unreadableService.updateEnvFile("NEW=1\n", null));
     assertEquals(ServiceException.Type.IO_ERROR, updateIoEx.getType());
+  }
+
+  @Test
+  void envFileServiceHidesTheApiKeyAndKeepsItOnSave() throws Exception {
+    String original = "A: 1\r\n# old ORCH_API_KEY\r\nORCH_API_KEY: s$1\\e # note\r\nB: 2\r\n";
+    Path envFile = Files.writeString(tempDir.resolve("secret.env"), original);
+    EnvFileService service =
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt")));
+
+    EnvFileService.EnvFileContent read = service.readEnvFile();
+    assertEquals(
+        "A: 1\r\n# old ORCH_API_KEY\r\nORCH_API_KEY: ********\r\nB: 2\r\n", read.content());
+
+    EnvFileService.EnvFileUpdate saved =
+        service.updateEnvFile(read.content().replace("A: 1", "A: 3"), read.version());
+    assertEquals(original.replace("A: 1", "A: 3"), Files.readString(envFile));
+    assertEquals(service.readEnvFile().version(), saved.version());
+
+    // A version that depended on the key could be used to check guesses of it.
+    Files.writeString(envFile, Files.readString(envFile).replace("s$1", "other"));
+    assertEquals(saved.version(), service.readEnvFile().version());
+
+    service.updateEnvFile("ORCH_API_KEY: new\n", saved.version());
+    assertEquals("ORCH_API_KEY: new\n", Files.readString(envFile));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "ORCH_API_KEY: ********x\n",
+        "ORCH_API_KEY: x********\n",
+        "ORCH_API_KEY: ********\nORCH_API_KEY: ********\n",
+        "ORCH_API_KEY: *******\n",
+        "ORCH_API_KEY: *\n",
+      })
+  void envFileServiceRefusesAMaskThatItCannotRestore(String content) throws Exception {
+    Path envFile = Files.writeString(tempDir.resolve("refused.env"), "ORCH_API_KEY: secret\n");
+    EnvFileService service =
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt")));
+
+    EnvFileService.EnvFileException refused =
+        assertThrows(
+            EnvFileService.EnvFileException.class, () -> service.updateEnvFile(content, null));
+
+    assertEquals(ServiceException.Type.VALIDATION_ERROR, refused.getType());
+    assertEquals("ORCH_API_KEY: secret\n", Files.readString(envFile));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "ORCH_API_KEY=secret",
+        "  export ORCH_API_KEY = 'secret'",
+        "#ORCH_API_KEY:secret",
+        // Compose skips a byte order mark and these blanks, so the key is in use.
+        "\uFEFFORCH_API_KEY: secret",
+        "\u000BORCH_API_KEY: secret",
+        "\fORCH_API_KEY: secret",
+        "\u0085ORCH_API_KEY: secret",
+        "\u00A0ORCH_API_KEY\u00A0: secret",
+      })
+  void envFileServiceHidesEveryFormOfTheApiKey(String line) throws Exception {
+    Path envFile = Files.writeString(tempDir.resolve("forms.env"), line);
+    EnvFileService service =
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt")));
+
+    String content = service.readEnvFile().content();
+    assertFalse(content.contains("secret"), content);
+    service.updateEnvFile(content, null);
+    assertEquals(line, Files.readString(envFile));
+  }
+
+  @Test
+  void envFileServiceDoesNotExchangeAnActiveAndACommentedKey() throws Exception {
+    String original = "# ORCH_API_KEY: archived\nORCH_API_KEY: live\n";
+    Path envFile = Files.writeString(tempDir.resolve("two-keys.env"), original);
+    EnvFileService service =
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt")));
+
+    service.updateEnvFile(service.readEnvFile().content(), null);
+    assertEquals(original, Files.readString(envFile));
+
+    String swapped = "ORCH_API_KEY: ********\n# ORCH_API_KEY: ********\n";
+    EnvFileService.EnvFileException refused =
+        assertThrows(
+            EnvFileService.EnvFileException.class, () -> service.updateEnvFile(swapped, null));
+    assertEquals(ServiceException.Type.VALIDATION_ERROR, refused.getType());
+    assertEquals(original, Files.readString(envFile));
+
+    service.updateEnvFile("# ORCH_API_KEY: ********\nORCH_API_KEY: new\n", null);
+    assertEquals("# ORCH_API_KEY: archived\nORCH_API_KEY: new\n", Files.readString(envFile));
   }
 
   @Test
@@ -434,30 +526,10 @@ class ApplicationServicesTest {
                 "docker buildx build -f " + tempDir.resolve("outside/Dockerfile") + " ."));
 
     assertEquals(List.of("docker", "images"), policy.validate("docker images").argv());
-    CommandPolicy.ValidatedCommand uncValidated =
-        policy.validate("docker compose -f //server/share/docker-compose.yml version");
-    assertContainsSubsequence(
-        uncValidated.argv(), List.of("-f", "//server/share/docker-compose.yml", "version"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> policy.validate("docker compose -f //server/share/docker-compose.yml version"));
     assertThrows(IllegalArgumentException.class, () -> policy.validate("docker unknown"));
-  }
-
-  private static void assertContainsSubsequence(List<String> haystack, List<String> needle) {
-    assertFalse(needle.isEmpty());
-
-    for (int i = 0; i <= haystack.size() - needle.size(); i++) {
-      boolean match = true;
-      for (int j = 0; j < needle.size(); j++) {
-        if (!needle.get(j).equals(haystack.get(i + j))) {
-          match = false;
-          break;
-        }
-      }
-      if (match) {
-        return;
-      }
-    }
-
-    fail("Expected argv to contain subsequence " + needle + " but was " + haystack);
   }
 
   private static ProjectPathsConfig pathsConfig(

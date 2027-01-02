@@ -1,179 +1,110 @@
 ---
 layout: default
-title: Control Plane (Dashboard + Orchestrator)
+title: Control Plane
 permalink: /docs/control-plane
 ---
 
-# Control Plane (Dashboard + Orchestrator)
+# Control Plane
 
-This repository includes a “control plane” layer to make local benchmarking workflows fast, repeatable, and observable.
+The control plane starts services, runs benchmarks, and edits the settings from a browser. It is optional: everything it does can also be done with Docker Compose in a terminal.
 
-It consists of:
+| Component | Technology | Port | Responsibility |
+|-----------|------------|------|----------------|
+| Dashboard | Next.js, `utils/nextjs-dash` | 3001 | User interface. It forwards requests and contains no rules for Docker |
+| Orchestrator | Quarkus, `utils/orchestrator` | 3002 | Validates and runs commands, edits files, and collects health information |
 
-- **Dashboard**: Next.js UI (`utils/nextjs-dash`) on port **3001**
-- **Orchestrator**: Quarkus service (`utils/orchestrator`) on port **3002**
-
-Last updated: **2026-03-28**
-
-## Why a control plane exists
-
-Benchmarking isn’t just “start service → run wrk2”. In practice you iterate repeatedly:
-
-- tweak `compose/.env`
-- start/stop selected profiles (OBS / SERVICES / RAIN_FIRE)
-- rerun load generation
-- verify health + capture logs
-
-The control plane exists to make that loop:
-
-- faster (UI + presets)
-- safer (command allowlist)
-- easier to observe (job state + SSE output)
-
-## Architecture
-
-High-level flow:
+## Design
 
 ```
-Browser
-  → nextjs-dash (Next.js)
-    → /api/* proxy routes
-      → orchestrator (Quarkus)
-        → docker compose ... (host engine via docker socket)
+Browser → Dashboard → Orchestrator → Docker Engine
+          (/api)      (/v1)          (socket of the host)
 ```
 
-### Key principle: keep Next.js “thin”
+The orchestrator has access to the Docker socket, which is equivalent to administrative access to the host. Validation is therefore in one place, the orchestrator, and the dashboard adds the token to the requests that it forwards. The settings page shows `********` in place of the token. [ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands) records the decision, the alternatives, and the remaining risk.
 
-The Next.js dashboard should remain a presentation layer.
+## Start
 
-- It proxies requests to avoid CORS issues.
-- It should not contain orchestration business rules.
+```bash
+docker compose --project-directory compose --profile=OBS --profile=CONTROL up -d --build
+```
 
-The orchestrator owns:
+The dashboard is then available at [http://localhost:3001](http://localhost:3001).
 
-- validation / allowlisting
-- job lifecycle
-- streaming output/events
+## Functions
 
-## What you can do with it
+### Settings
 
-### 1) Edit environment configuration
+The dashboard shows and edits `compose/.env`. The orchestrator creates a backup before each change. If the file was changed elsewhere after it was loaded, nothing is saved and the dashboard asks for a reload.
 
-The dashboard exposes a UI to view/edit the environment file used by Compose (`compose/.env`).
+### Benchmark targets
 
-- The orchestrator persists the file
-- A backup is created on update
+This tab selects the endpoints for the next benchmark, individually or by language, framework, runtime, and variant. The selection is saved to `config/benchmark-targets.txt`, which wrk2 reads at the start of a run. Comments in the file are kept: a comment stays above the URL that it precedes, or moves to the next remaining one when that URL is deselected.
 
-### 2) Configure benchmark targets
+### Commands
 
-The dashboard exposes a **Benchmark Targets** tab to select which service endpoints to include in benchmark runs.
+The dashboard lists the Docker commands that are defined as run configurations in `.run`: building an image, starting a profile, or repeating a benchmark. Another command can be entered as text, and is subject to the same validation. The orchestrator runs one command at a time and refuses another until it has finished.
 
-- Chip-based multiselect UI shows all available endpoints
-- Quick-filter group buttons for fast grouped selection (Java, JVM, Native, Spring, Helidon, Go, Python, Platform, Virtual, Reactive, All, None)
-- Changes are saved to `config/benchmark-targets.txt` via the orchestrator (`POST /v1/benchmark-targets`)
-- Comments in the file are kept; a comment stays above the URL that it precedes, or moves to the next remaining one when that URL is deselected
-- If the file was changed elsewhere after it was loaded, nothing is saved and you are asked to reload; the environment editor does the same
-- The wrk2 load generator reads this file on each run
+### Progress
 
-### 3) Run curated command presets
+The output of a command is streamed to the browser with Server-Sent Events. Events are numbered, so that a client can resume the stream after an interruption.
 
-The orchestrator exposes an allowlisted “run” API.
+### Service health
 
-The dashboard can submit:
+The dashboard shows the health of every container of the stack, and can start, restart, stop, recreate, or delete it.
 
-- “start OBS”
-- “start SERVICES”
-- “rerun RAIN_FIRE”
+## Direct use of the orchestrator
 
-Depending on repo configuration, it may also expose IntelliJ `.run` presets.
+The API is described at [http://localhost:3002/q/swagger-ui/](http://localhost:3002/q/swagger-ui/). Operations that change something, and reading the settings file, require a bearer token, `ORCH_API_KEY` in `compose/.env`:
 
-### 4) Stream progress (SSE)
+```bash
+curl -X POST http://localhost:3002/v1/run \
+  -H "content-type: application/json" \
+  -H "authorization: Bearer <api-key>" \
+  -d '{"command":"docker compose --project-directory /workspace/compose --profile=OBS up -d"}'
+```
 
-Long-running tasks (builds, start/stop, reruns) report progress via Server-Sent Events.
+The [orchestrator guide](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/utils/orchestrator/README.md) lists all operations, and the [dashboard guide](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/utils/nextjs-dash/README.md) the settings of the dashboard.
 
-This gives a low-friction, browser-native “tail -f” experience.
+## Security
 
-### 5) Health aggregation
+The dashboard has no login, and the orchestrator token has a public default value. Whoever can reach the dashboard, or the orchestrator with the default token, can control Docker on the host. Output of a permitted command, such as `docker compose config`, can contain the token. For this reason:
 
-The orchestrator can aggregate health/readiness across the stack so you can quickly verify:
+- Ports 3001 and 3002 are bound to `127.0.0.1`.
+- Both services reject requests for a host name other than `localhost`, `127.0.0.1`, `[::1]`, or their Compose service name, which prevents DNS rebinding.
+- The dashboard accepts changes only from its own origin.
 
-- who is up
-- who is ready
-- who is failing
-
-## How to use it
-
-### Option A: Use the dashboard (recommended)
-
-1. Start the stack (at least the control plane services) using the repository’s compose workflow.
-2. Open the dashboard:
-
-- http://localhost:3001
-
-From there:
-
-- edit env values
-- configure benchmark targets
-- run presets
-- follow job output via SSE
-
-### Option B: Call orchestrator directly
-
-Orchestrator API base:
-
-- http://localhost:3002
-
-Useful endpoints:
-
-- Swagger UI: `/q/swagger-ui/`
-- Run a job: `POST /v1/run` (requires `Authorization: Bearer <api-key>`)
-- Job events (SSE): `GET /v1/jobs/{id}/events`
-
-See also:
-
-- `utils/orchestrator/README.md`
-- `utils/nextjs-dash/README.md`
-
-## “Gotchas” (especially on Windows + WSL2)
-
-- Start the orchestrator with Docker Compose: it finds the repository on the host through its own `/workspace/compose` mount.
-- Docker Desktop must have access to the repo directory.
-- SSE can be impacted by reverse proxies or aggressive corporate network middleware.
-
-## Security note
-
-The orchestrator commonly mounts the Docker socket and can control the host Docker engine.
-
-Treat it as privileged and do not expose it publicly.
-
-Compose publishes ports 3001 and 3002 on `127.0.0.1` only. The dashboard has no login, and the orchestrator returns the env file, including `ORCH_API_KEY`, to unauthenticated reads. To reach them from another machine, use an SSH tunnel:
+Do not publish these ports. To use the dashboard from another machine, open an SSH tunnel:
 
 ```bash
 ssh -L 3001:127.0.0.1:3001 -L 3002:127.0.0.1:3002 <host>
 ```
 
-Both services also refuse requests for any host name other than `localhost`, `127.0.0.1`, `[::1]` and their Compose service names, which blocks DNS rebinding. The tunnel above keeps working because the browser still uses `localhost`.
+## Common problems
 
----
+- **Compose commands fail with a mount error.** The orchestrator derives the path of the repository on the host from its own container. Start it with Docker Compose, and recreate it after moving the repository.
+- **Files are not found on Windows or macOS.** Docker Desktop needs access to the directory of the repository.
+- **The output of a command stops early.** A reverse proxy between the browser and the dashboard may close long connections. Increase its timeout.
 
-## Screenshots (control plane UI)
+## Screenshots
 
-### Dashboard hub
+The screenshots were taken in January 2026. The current version has further functions, such as the selection of benchmark targets.
 
-![Next.js dashboard: hub]({{ '/images/screenshots/nextjs-dash/project_hub.png' | relative_url }}){: width="1407" height="1849" loading="lazy" decoding="async"}
+### Overview
 
-### Environment configuration editor
+![Dashboard: overview]({{ '/images/screenshots/nextjs-dash/project_hub.png' | relative_url }}){: width="1407" height="1849" loading="lazy" decoding="async"}
 
-![Next.js dashboard: environment configuration]({{ '/images/screenshots/nextjs-dash/environment_config.png' | relative_url }}){: width="1631" height="1233" loading="lazy" decoding="async"}
+### Settings
 
-### Running scripts and following output
+![Dashboard: settings]({{ '/images/screenshots/nextjs-dash/environment_config.png' | relative_url }}){: width="1631" height="1233" loading="lazy" decoding="async"}
 
-![Next.js dashboard: script runner (1)]({{ '/images/screenshots/nextjs-dash/script_runner_1.png' | relative_url }}){: width="1647" height="1247" loading="lazy" decoding="async"}
+### Commands and their output
 
-![Next.js dashboard: script runner (2)]({{ '/images/screenshots/nextjs-dash/script_runner_2.png' | relative_url }}){: width="1673" height="1264" loading="lazy" decoding="async"}
+![Dashboard: list of commands]({{ '/images/screenshots/nextjs-dash/script_runner_1.png' | relative_url }}){: width="1647" height="1247" loading="lazy" decoding="async"}
 
-### Service health overview
+![Dashboard: output of a command]({{ '/images/screenshots/nextjs-dash/script_runner_2.png' | relative_url }}){: width="1673" height="1264" loading="lazy" decoding="async"}
 
-![Next.js dashboard: service health (1)]({{ '/images/screenshots/nextjs-dash/service_health_1.png' | relative_url }}){: width="1420" height="3227" loading="lazy" decoding="async"}
+### Service health
 
-![Next.js dashboard: service health (2)]({{ '/images/screenshots/nextjs-dash/service_health_2.png' | relative_url }}){: width="1678" height="1368" loading="lazy" decoding="async"}
+![Dashboard: health of the services]({{ '/images/screenshots/nextjs-dash/service_health_1.png' | relative_url }}){: width="1420" height="3227" loading="lazy" decoding="async"}
+
+![Dashboard: overview and health of the observability stack]({{ '/images/screenshots/nextjs-dash/service_health_2.png' | relative_url }}){: width="1678" height="1368" loading="lazy" decoding="async"}

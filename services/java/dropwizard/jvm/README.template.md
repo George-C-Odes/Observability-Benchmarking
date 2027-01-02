@@ -1,16 +1,21 @@
-# Dropwizard JVM Service
+<!-- Generated from `services/java/dropwizard/jvm/README.template.md` via `scripts/readmes/render-readmes.mjs`. Do not edit `services/java/dropwizard/jvm/README.md` directly. -->
 
-A lightweight, high-throughput REST service implemented with Dropwizard 5.x on **Java {{JAVA_MAJOR_VERSION}}**.
+# Dropwizard JVM services
 
-This module mirrors the `/hello/*` contracts used by the existing Javalin JVM, Spring JVM, and Spark JVM services.
+Dropwizard {{DROPWIZARD_VERSION}} on Java {{JAVA_MAJOR_VERSION}}, with Jetty and Jersey. The module is deployed twice, once for each thread model:
+
+| Compose service and `service.name` | Host port | `THREAD_MODE` |
+|------------------------------------|-----------|---------------|
+| `dropwizard-jvm-platform` | `8098` | `platform` |
+| `dropwizard-jvm-virtual` | `8099` | `virtual` |
 
 ## Endpoints
 
 - `GET /hello/platform`
 - `GET /hello/virtual`
-- `GET /ready` – readiness probe (returns `UP`)
+- `GET /ready`, which returns `UP`
 
-### Query params
+### Query parameters
 - `sleep` (int, default `0`) – sleep duration in **seconds**
 - `log` (boolean, default `false`) – logs the current thread
 
@@ -20,29 +25,23 @@ JSON strings (`application/json`):
 - `"Hello from Dropwizard platform REST value-1"`
 - `"Hello from Dropwizard virtual REST value-1"`
 
-## Health Check
+## Health check
 
-Dropwizard 5.x provides a built-in `/healthcheck` endpoint on the **admin** connector.
-For benchmarking, the admin connector is disabled to avoid overhead.
-Instead, a lightweight `/ready` JAX-RS resource is registered on the application port,
-consistent with Spark and Javalin.
-
-To re-enable Dropwizard's built-in health check, set `adminConnectors` in `dropwizard-config.yml`.
+Dropwizard's own `/healthcheck` is served on a separate admin connector, which is disabled. A JAX-RS resource on the application port provides `/ready` instead, as in the Spark and Javalin services. Set `adminConnectors` in `dropwizard-config.yml` to enable the admin connector.
 
 ## Thread modes
-One mode per deployment, controlled via env var:
 
-- `THREAD_MODE=platform` (default) – Jetty QueuedThreadPool
-- `THREAD_MODE=virtual` – Jetty 12 VirtualThreadPool (Project Loom)
+- `THREAD_MODE=platform` (default): requests run on Jetty's thread pool.
+- `THREAD_MODE=virtual`: each request runs on a virtual thread.
 
-If the service is started in platform mode, `/hello/virtual` returns `500` and vice-versa.
+The endpoint of the other mode returns `500`. In the Spark and Javalin services it returns `404`.
 
-## Configuration (env)
+## Configuration
+
 - `SERVICE_PORT` (default `8080`)
 - `THREAD_MODE` (default `platform`)
 - `CACHE_SIZE` (default `50000`)
-- `JETTY_MAX_THREADS` (default `0` → computed)
-- `JETTY_MIN_THREADS` (default `0` → computed)
+- `JETTY_MAX_THREADS` (default `0`, which means 8 per CPU) and `JETTY_MIN_THREADS` (default `0`, which means one per CPU, at least 2). Compose sets both to the sizes in the [tuning register](../../../../docs/benchmarking.md#tuning-register). They have no effect with `THREAD_MODE=virtual`.
 - `JETTY_ACCEPT_QUEUE_SIZE` (default `10000`)
 - `JETTY_IDLE_TIMEOUT_MS` (default `60000`)
 
@@ -53,13 +52,13 @@ If the service is started in platform mode, `/hello/virtual` returns `500` and v
 | Stage   | Image                                                        |
 |---------|--------------------------------------------------------------|
 | Build   | `maven:{{MAVEN_VERSION}}-eclipse-temurin-{{JAVA_MAJOR_VERSION}}-noble`                      |
-| Runtime | `gcr.io/distroless/base-debian13:nonroot` + jlink custom JRE |
+| Runtime | `gcr.io/distroless/base-debian13:nonroot` |
 
-- Multi-stage build: Maven package → jlink (strips unused JDK modules) → distroless
-- The runtime image contains only the application JAR, Dropwizard YAML config + a minimal custom JRE in `/opt/jre`
+- Maven builds the JAR, and `jlink` builds a JRE that contains only the required modules
+- The runtime image contains the JAR, `dropwizard-config.yml`, the JRE in `/opt/jre`, and the OpenTelemetry agent
 - Dropwizard requires the `server` command and config path at startup
 
-### Build Command
+### Build command
 
 ```powershell
 docker buildx build `
@@ -72,11 +71,10 @@ docker buildx build `
 ```
 
 ## Metrics
-Defines a Micrometer counter:
+
+The OpenTelemetry Java agent exports traces, metrics, and logs to Alloy. In addition to `http.server.request.duration` from the agent, the service records:
+
 - `hello.request.count{endpoint="/hello/platform"}`
 - `hello.request.count{endpoint="/hello/virtual"}`
 
-Also binds `ProcessMemoryMetrics` and `ProcessThreadMetrics` (micrometer-jvm-extras).
-
-Export is typically handled by the OpenTelemetry Java agent in the benchmark stack.
-
+- process memory and thread metrics (`micrometer-jvm-extras`)

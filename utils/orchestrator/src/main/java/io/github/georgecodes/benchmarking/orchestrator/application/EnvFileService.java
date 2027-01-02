@@ -1,6 +1,7 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.github.georgecodes.benchmarking.orchestrator.domain.EnvFileMask;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -30,7 +31,7 @@ public class EnvFileService {
   }
 
   /**
-   * Retrieves the content of the environment file.
+   * Retrieves the content of the environment file, with the API key hidden.
    *
    * @return EnvFileContent containing the file content and path
    * @throws EnvFileException if file cannot be read
@@ -45,7 +46,7 @@ public class EnvFileService {
         throw new EnvFileException("Environment file not found", ServiceException.Type.NOT_FOUND);
       }
 
-      String content = Files.readString(path);
+      String content = EnvFileMask.hide(Files.readString(path));
       log.infof("Successfully read environment file from: %s", path.toAbsolutePath());
 
       return new EnvFileContent(content, path.toAbsolutePath().toString(), FileVersion.of(content));
@@ -58,8 +59,8 @@ public class EnvFileService {
 
   /**
    * Updates the environment file with new content. Automatically creates a timestamped backup
-   * before modification. Synchronized, so that of two updates based on the same version only one
-   * succeeds.
+   * before modification. A hidden API key keeps the value that it has in the file. Synchronized, so
+   * that of two updates based on the same version only one succeeds.
    *
    * @param newContent the new content to write
    * @param expectedVersion the version this update is based on, or {@code null} to overwrite any
@@ -78,21 +79,28 @@ public class EnvFileService {
         throw new EnvFileException("Environment file not found", ServiceException.Type.NOT_FOUND);
       }
 
-      if (FileVersion.isStale(expectedVersion, Files.readString(path))) {
+      // The version covers the content as the client sees it. With the key in it, a client could
+      // use it to check guesses of the key.
+      String currentContent = Files.readString(path);
+      if (FileVersion.isStale(expectedVersion, EnvFileMask.hide(currentContent))) {
         throw new EnvFileException(
             "The file was changed after it was loaded. Reload it, then make your changes again.",
             ServiceException.Type.CONFLICT);
       }
 
+      String restoredContent = restoreHiddenKey(newContent, currentContent);
+
       // Create backup
       String backupFilename = createBackup(path);
 
       // Write new content
-      Files.writeString(path, newContent);
+      Files.writeString(path, restoredContent);
       log.infof("Successfully updated environment file: %s", path.toAbsolutePath());
 
       return new EnvFileUpdate(
-          "Environment file updated successfully", backupFilename, FileVersion.of(newContent));
+          "Environment file updated successfully",
+          backupFilename,
+          FileVersion.of(EnvFileMask.hide(restoredContent)));
     } catch (IOException e) {
       log.errorf(e, "Failed to update environment file: %s", envFilePath);
       throw new EnvFileException(
@@ -114,6 +122,14 @@ public class EnvFileService {
     }
   }
 
+  private static String restoreHiddenKey(String newContent, String currentContent) {
+    try {
+      return EnvFileMask.restore(newContent, currentContent);
+    } catch (IllegalArgumentException e) {
+      throw new EnvFileException(e.getMessage(), ServiceException.Type.VALIDATION_ERROR, e);
+    }
+  }
+
   /**
    * Creates a timestamped backup of the given file.
    *
@@ -130,7 +146,7 @@ public class EnvFileService {
   /**
    * Immutable record representing environment file content.
    *
-   * @param content the file content
+   * @param content the file content, with the API key hidden
    * @param absolutePath the absolute path to the file
    * @param version identifies this content; send it back with an update
    */

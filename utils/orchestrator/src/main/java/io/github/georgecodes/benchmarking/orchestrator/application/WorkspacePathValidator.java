@@ -1,6 +1,7 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
 import java.nio.file.Path;
+import java.util.Locale;
 
 /** Validates path values supplied to Docker command options. */
 final class WorkspacePathValidator {
@@ -32,6 +33,15 @@ final class WorkspacePathValidator {
   /** UNC path prefix using forward slashes. */
   private static final String FORWARD_SLASH_UNC_PREFIX = "//";
 
+  /** Character that starts the scheme, host, or port part of a remote reference. */
+  private static final char REMOTE_REFERENCE_SEPARATOR = ':';
+
+  /** Path that stands for standard input. */
+  private static final String STANDARD_INPUT = "-";
+
+  /** Repository references that Docker accepts without a scheme. */
+  private static final String GITHUB_REFERENCE_PREFIX = "github.com/";
+
   /** Strongly typed project-path configuration. */
   private final ProjectPathsConfig paths;
 
@@ -45,12 +55,16 @@ final class WorkspacePathValidator {
   }
 
   /**
-   * Accepts absolute OR relative paths: absolute must be under workspace, relative is resolved
-   * against workspace.
+   * Accepts a local path inside the workspace. A relative path is resolved against the workspace.
+   *
+   * <p>Docker also accepts remote repositories and archives where it expects a path, so those are
+   * rejected first, as is standard input. Windows paths are valid only when the orchestrator runs
+   * on Windows: elsewhere, Docker reads them as relative paths.
    *
    * @param pathString the path string to validate against the workspace root
    */
   void ensureUnderWorkspace(String pathString) {
+    requireLocalPath(pathString);
     Path workspace = Path.of(paths.workspace().root()).normalize().toAbsolutePath();
     Path path = Path.of(pathString);
     Path absolutePath =
@@ -60,6 +74,17 @@ final class WorkspacePathValidator {
 
     if (!absolutePath.startsWith(workspace)) {
       throw new IllegalArgumentException("Path must be under workspace: " + absolutePath);
+    }
+  }
+
+  private static void requireLocalPath(String path) {
+    boolean remote =
+        isWindowsAbsolutePath(path)
+            ? !Path.of(path).isAbsolute()
+            : path.indexOf(REMOTE_REFERENCE_SEPARATOR) >= 0
+                || path.toLowerCase(Locale.ROOT).startsWith(GITHUB_REFERENCE_PREFIX);
+    if (remote || STANDARD_INPUT.equals(path)) {
+      throw new IllegalArgumentException("Not a local path: " + path);
     }
   }
 

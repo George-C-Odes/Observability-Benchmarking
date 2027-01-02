@@ -1,53 +1,27 @@
-# Orchestrator (Quarkus) — local Docker control plane
+# Orchestrator
 
-This service is a small **control plane** for the repo's Docker Compose environment.
+A Quarkus service that controls the Docker Compose environment of this repository. It accepts a restricted set of Docker commands over HTTP, runs one at a time, and streams the output as server-sent events (SSE). The [dashboard](../nextjs-dash/README.md) uses it, and so can any HTTP client.
 
-It's designed for **local benchmarking automation**: it runs inside Docker and exposes a small HTTP API to run **restricted** Docker commands (`docker compose`, `docker buildx`, `docker builder prune`, and read-only commands like `docker ps`) and stream their output via **Server-Sent Events (SSE)**.
+Clients never access the Docker engine themselves. The orchestrator decides which commands may run ([ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands)). It is intended for a single developer on a local machine, not for shared or public networks.
 
-> Source code is the source of truth. This README documents the current implementation in `utils/orchestrator`.
-
-## Why it exists (the design reasoning)
-
-Running repeatable benchmarks quickly usually needs a “traffic cone” between a UI/script and your host Docker engine:
-
-- You want a **single place** that knows how to start/stop the stack.
-- You want a safe way to run only a **small allowlist** of commands (not arbitrary shell).
-- You want a real-time channel (SSE) so the UI can show progress without polling.
-
-The orchestrator provides that boundary.
-
-It also keeps the Next.js dashboard as a **presentation layer**: the dashboard proxies calls for convenience, but the orchestration logic stays here.
-
-## Where it fits
-
-High-level flow:
-
-- Browser → Next.js dashboard (`utils/nextjs-dash`) → Orchestrator
-- Or: CLI/client → Orchestrator (direct)
-
-The orchestrator then drives:
-
-- `docker compose ...` against the repo’s `compose/` project
-- Health aggregation across the running stack
-- Reads/writes the environment file used by compose
-
-## What it does
+## Functions
 
 - Runs a validated, allowlisted Docker command (via `POST /v1/run`).
   - **Compose**: `docker compose up/down/ps/logs/pull/build/restart/start/stop/top/config/version/rm`
-  - **Buildx**: `docker buildx build/bake/ls/inspect/create/use/rm/stop/version/prune`
+  - **Buildx**: `docker buildx build/ls/inspect/use/rm/stop/version/prune`
   - **Builder**: `docker builder prune -a --force`
   - **Read-only**: `docker ps/version/info/images`
+  - Each subcommand has a list of permitted options; any other option is rejected. Files and build contexts must be local paths inside the workspace. Options that push images, write files, or pass secrets or additional privileges to a build are not permitted.
 - Creates an async job and streams output/events over SSE.
-- Enforces **single-flight execution** — only one job runs at a time (returns `503 Service Unavailable` if busy).
+- Enforces **single-flight execution** — only one job runs at a time (a second request gets `503 Service Unavailable`).
 - Aggregates health checks for the rest of the stack (via `GET /v1/health`).
 - Manages a workspace `.env` (via `/v1/env`).
 - Manages the benchmark targets URL list (via `/v1/benchmark-targets`).
 - Propagates `X-Request-Id` for request correlation across orchestrator logs and SSE events.
 
-## Job lifecycle (how SSE works here)
+## Job lifecycle
 
-A “run” request creates a job. You then watch it in two ways:
+A run request creates a job, which can be observed in two ways:
 
 1. **Snapshot**: `GET /v1/jobs/{id}` gives status + latest known state.
 2. **Stream**: `GET /v1/jobs/{id}/events` emits events as they happen.
@@ -55,27 +29,22 @@ A “run” request creates a job. You then watch it in two ways:
 The event stream includes:
 
 - `log` — stdout/stderr output lines
-- `status` — human-friendly status messages (including heartbeat keepalives)
+- `status` — status messages, including heartbeats
 - `summary` — machine-readable snapshot (QUEUED / RUNNING / terminal state)
 - `terminalSummary` — final machine-readable snapshot (SUCCEEDED / FAILED / CANCELED)
 
-The Next.js dashboard consumes this API (often via a proxy route) to power the Script Runner UI.
+## Security model
 
-## Security model (important)
-
-- `POST /v1/run` is protected with a bearer token requirement (`Authorization: Bearer <api-key>`).
-- `POST /v1/env` and `POST /v1/benchmark-targets` are also protected.
-- The API key is configured via `orchestrator.api-key` (defaults to `change-me`).
+- `POST /v1/run`, `POST /v1/env`, `POST /v1/benchmark-targets`, and `GET /v1/env` require a bearer token (`Authorization: Bearer <api-key>`). Other read requests do not.
+- The API key is `orchestrator.api-key`. Its default, `change-me`, is public. Change `ORCH_API_KEY` in `compose/.env` and recreate the orchestrator and the dashboard. `GET /v1/env` returns `********` in place of its value, and an update that contains this text keeps the stored value.
 - Missing token → `401 Unauthorized`; wrong token → `403 Forbidden`.
-- If the API key is blank/unset, authentication is **bypassed** (local dev convenience).
+- If the API key is blank/unset, authentication is **disabled**.
 - Auth is enforced via the `@RequireOrchestratorAuth` name-binding annotation (JAX-RS `ContainerRequestFilter`).
-
 - Requests must address the service as `localhost`, `127.0.0.1`, `[::1]` or `orchestrator` (the Compose service name). Any other `Host` gets `400 Bad Request`, which blocks DNS rebinding. The list is `quarkus.http.host-validation.allowed-hosts`.
 
-Because this service can control Docker on the host (it typically mounts `/var/run/docker.sock`), **treat it as privileged**.
-Do not expose it to untrusted networks.
+The service has the Docker socket of the host, so access to it is equivalent to administrator access to the host. Compose publishes it on the loopback interface only. The command policy limits mistakes and misuse of the API; it is not a sandbox. Use beyond one local machine would require at least a reverse proxy with user accounts, rate limits, an audit log, and a narrower command policy.
 
-## Endpoints (current)
+## Endpoints
 
 ### Jobs
 
@@ -101,7 +70,7 @@ Errors: an unknown job, for example after a restart, returns `404 Not Found`; a 
 
 ### Environment file management
 
-- `GET /v1/env` — return `{ content, path, version }` for the configured env file
+- `GET /v1/env` — return `{ content, path, version }` for the configured env file, with the API key hidden (requires the token)
 - `POST /v1/env` — update env file content (creates a backup); body: `{ "content": "...", "version": "..." }`
 
 ### Benchmark targets management
@@ -110,6 +79,8 @@ Errors: an unknown job, for example after a restart, returns `404 Not Found`; a 
 - `POST /v1/benchmark-targets` — update the URL list, keeping the comments in the file (creates a backup); body: `{ "urls": ["http://...","http://..."], "version": "..." }`
 
 `version` identifies the file content. If you send the one from your last read and the file has changed since, the update gets `409 Conflict` and nothing is written. Without `version`, the update overwrites any such change. Each update returns the new `version`.
+
+For the env file, `version` covers the content with the API key hidden. Replacing one value of `ORCH_API_KEY` with another therefore causes no conflict: an update that contains the hidden key keeps the new value, and an update that contains a key overwrites it. Setting an empty key, or emptying it, does change the version.
 
 ### Quarkus built-ins
 
@@ -121,32 +92,29 @@ Swagger UI:
 Health UI:
 - http://localhost:3002/q/health-ui/
 
-> Swagger UI is always included (also in prod mode) via `quarkus.swagger-ui.always-include=true`.
+Swagger UI is included in the production build (`quarkus.swagger-ui.always-include=true`).
 
-## Runtime assumptions
+## Runtime requirements
 
-Typical container runtime setup (see the compose files in the repo):
+[compose/utils.yml](../../compose/utils.yml) provides both mounts:
 
-- repo/workspace mounted at `/workspace`
-- Docker socket mounted at `/var/run/docker.sock`
+- the repository at `/workspace`
+- the Docker socket at `/var/run/docker.sock`
 
 The orchestrator uses the host Docker engine through the socket. That means bind mount source paths must be valid on the **host**.
 
 Inside a container, the orchestrator therefore looks up its own `/workspace/compose` mount with `docker inspect`, and passes the repository's path on the host to `docker compose` as `HOST_REPO`. Without a usable mount it does not run Compose commands. `ORCH_CONTAINER_NAME` names the container to inspect; leave it empty when running directly on the host.
 
-### Windows / WSL2 note (paths)
+### Paths on Windows
 
-On Windows + Docker Desktop (WSL2 backend), path translation is the #1 source of startup issues.
-
-If you see bind-mount errors or “file not found” issues when running compose commands from the orchestrator, verify:
+Docker Desktop translates Windows paths for WSL2. If a Compose command fails with a mount error or "file not found", check that:
 
 - the orchestrator was started with Docker Compose, from the clone that you want to use
 - `ORCH_CONTAINER_NAME` is the name of the orchestrator's container
 
-## Configuration highlights
+## Configuration
 
-Configuration lives in `src/main/resources/application.yml`.
-Common keys:
+The settings are in `src/main/resources/application.yml`:
 
 - `orchestrator.api-key`
 - `orchestrator.max-buffer-lines`
@@ -156,18 +124,15 @@ Common keys:
 
 ## Quality checks
 
-The orchestrator now uses a module-local Maven quality stack under `quality/` instead of its old
-Checkstyle-only setup.
+The module has its own rules in `quality/`. The services under `services/java` use the shared Checkstyle rules.
 
 - `mvn validate` runs the custom public-API Javadoc checker, Spotless, PMD, and CPD.
 - `mvn verify` additionally runs the test suite, JaCoCo reporting/checks, and SpotBugs.
 - These checks belong to the literal `quality` profile, active by default. Scanner
   bootstrap builds use `-P!quality` to compile symbols without repeating the checks;
   Java Coverage runs the full profile before merge.
-- The rest of the Java service modules under `services/java/**` still use their shared Checkstyle
-  setup for now.
 
-## Quick start (Docker)
+## Run with Docker
 
 Build the orchestrator image from the repository root:
 
@@ -187,7 +152,7 @@ Test readiness:
 curl http://localhost:3002/q/health/ready
 ```
 
-Run a docker compose command (example):
+Run a Docker Compose command:
 
 ```bash
 curl -X POST http://localhost:3002/v1/run \
@@ -202,61 +167,37 @@ Stream the job output:
 curl -N "http://localhost:3002/v1/jobs/<JOB_ID>/events?runId=run-1"
 ```
 
-Check stack health aggregation:
+Check the health of the stack:
 
 ```bash
 curl "http://localhost:3002/v1/health"
 ```
 
-## Using the orchestrator via the dashboard
-
-If you start the dashboard, you normally don’t need to call orchestrator endpoints manually.
-
-- Dashboard URL: http://localhost:3001
-- It will:
-  - read/edit the env file through the orchestrator
-  - manage benchmark target URLs (select which endpoints to include)
-  - submit commands and stream events to show progress
+The dashboard at http://localhost:3001 provides the same functions in a browser.
 
 ## Troubleshooting
 
-### 1) 401 Unauthorized
+### 401 Unauthorized or 403 Forbidden
 
-- Confirm you’re sending `Authorization: Bearer <api-key>`.
-- Confirm the configured key matches `orchestrator.api-key`.
+`401` means that the `Authorization: Bearer <api-key>` header is missing, and `403` that the key differs from `orchestrator.api-key`.
 
-### 2) SSE stream disconnects
+### The event stream ends early
 
-- Long-running compose commands can exceed client/proxy timeouts.
-- Prefer using the dashboard defaults (it’s configured for long event streams), or increase any reverse-proxy timeouts if you add one.
+A long command can exceed the timeout of a client or proxy. Reconnect with `Last-Event-ID`, or increase the timeout.
 
-### 3) Docker socket permission errors
+### Docker socket permission errors
 
 - Confirm the orchestrator container has `/var/run/docker.sock` mounted.
 - Confirm Docker Desktop is running.
 
-### 4) Compose bind-mount problems
+### Compose bind-mount problems
 
 - Recreate the orchestrator after moving the repository.
 - On Windows, ensure the directory is shared with Docker Desktop.
 
-## Notes on logs & Grafana Alloy
+## Logs
 
-- The **stdout/stderr output** of the executed command is:
-  1) streamed back to clients via SSE, and
-  2) logged by the orchestrator to its own stdout (so Alloy can scrape it as container logs).
-
-For **container runtime logs** (services started by compose), Alloy should scrape logs directly from Docker.
-
-## Production-grade notes
-
-This module is intentionally optimized for local/dev use.
-If you want to run it beyond localhost, consider:
-
-- disabling or strongly restricting Docker socket access
-- running behind an authenticated reverse proxy
-- tightening the command allowlist and workspace path configuration
-- adding rate limiting and audit logging
+The output of a command is streamed to the clients and also written to the orchestrator's own log, which Alloy collects. Alloy reads the logs of the started containers from Docker.
 
 ## Local coverage gate
 

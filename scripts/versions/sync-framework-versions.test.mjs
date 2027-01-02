@@ -308,7 +308,7 @@ test('complete CLI relays changed env values, detects drift read-only, and is re
   assert.match(readFileSync(path.join(workspace, 'services/python/django/gunicorn/WSGI/Dockerfile'), 'utf8'), /ARG PYTHON_VERSION=3\.14\.99/);
   assert.match(readFileSync(path.join(workspace, 'services/README.md'), 'utf8'), /9\.0\.1/);
   const vertxReadme = readFileSync(path.join(workspace, 'services/java/vertx/jvm/README.md'), 'utf8');
-  assert.match(vertxReadme, /\*\*Eclipse Vert\.x 9\.0\.2\*\*/);
+  assert.match(vertxReadme, /Eclipse Vert\.x 9\.0\.2 on Java/);
   assert.match(vertxReadme, /--build-arg VERTX_VERSION=9\.0\.2/);
   assert.doesNotMatch(vertxReadme, /\{\{VERTX_VERSION}}/);
   const dropwizardReadme = readFileSync(path.join(workspace, 'services/java/dropwizard/jvm/README.md'), 'utf8');

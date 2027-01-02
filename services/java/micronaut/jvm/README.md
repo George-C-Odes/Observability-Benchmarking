@@ -12,7 +12,7 @@ The [Dockerfile](Dockerfile) builds a shaded JAR, creates a jlink JRE, and packa
 
 Compose maps `MICRONAUT_LOOM_CARRIER` from the env file to Netty's `MICRONAUT_NETTY_EVENT_LOOPS_DEFAULT_LOOM_CARRIER` setting. Its Micronaut-specific JVM options include the `java.lang` module opening used by the experiment.
 
-The `/hello/virtual-event-loop` route stays on the event loop; its name does not independently enable a virtual carrier. That route is excluded from headline benchmarks. Record the carrier setting when comparing the ordinary virtual and reactive routes, since they share this application configuration.
+The `/hello/virtual-event-loop` route stays on the event loop; its name does not independently enable a virtual carrier. That route is not part of the benchmark. Record the carrier setting when comparing the ordinary virtual and reactive routes, since they share this application configuration.
 
 ## Where to make changes
 

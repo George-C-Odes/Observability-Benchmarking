@@ -1,6 +1,6 @@
 ---
 layout: null
-description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Go, and Django (Python) REST services under a full Grafana LGTM observability stack (Loki, Tempo, Mimir, Grafana) with OpenTelemetry, Pyroscope profiling, and wrk2 constant-throughput load generation."
+description: "Throughput and latency of fully instrumented REST services in Java, Go, and Python under equal conditions, verified with server-side telemetry from OpenTelemetry and the Grafana stack."
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -8,7 +8,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
     <meta charset="UTF-8">
     {% include security-head.html %}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Observability Benchmarking - Performance Analysis Framework</title>
+    <title>Observability Benchmarking</title>
     <meta name="theme-color" content="#2c3e50">
     <link rel="icon" type="image/x-icon" href="{{ '/favicon.ico' | relative_url }}">
     <link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
@@ -24,51 +24,41 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
     <section class="hero">
         <div class="hero-content">
             <h1>Observability Benchmarking</h1>
-            <p class="tagline">A comprehensive framework for benchmarking containerized REST services under the Grafana LGTM observability stack</p>
+            <p class="tagline">Throughput and latency of fully instrumented REST services in Java, Go, and Python, measured under equal conditions</p>
             <div class="hero-buttons">
                 <a href="https://github.com/George-C-Odes/Observability-Benchmarking" class="btn btn-primary">
                     <i class="fab fa-github" aria-hidden="true"></i> View on GitHub
                 </a>
-                <a href="#overview" class="btn btn-secondary">Learn More</a>
+                <a href="#overview" class="btn btn-secondary">Overview</a>
             </div>
         </div>
     </section>
 
     <section id="overview" class="section">
         <div class="container">
-            <h2>Project Overview</h2>
-            <p class="lead">This project provides a production-ready Docker Compose environment for benchmarking REST service implementations while collecting comprehensive telemetry data including logs, metrics, traces, and CPU profiles.</p>
-            
+            <h2>Purpose</h2>
+            <p class="lead">A benchmark of uninstrumented services does not show what observability costs. This project compares 25 services with 33 endpoints while every request is traced and measured, and checks each result against the telemetry of the service itself.</p>
+
             <div class="features-grid">
                 <div class="feature-card">
-                    <i class="fas fa-rocket" aria-hidden="true"></i>
-                    <h3>High Performance</h3>
-                    <p>Frameworks compared under equal conditions on CPU-limited containers (2 vCPUs)</p>
+                    <i class="fas fa-scale-balanced" aria-hidden="true"></i>
+                    <h3>Equal work</h3>
+                    <p>Each service has the same task, telemetry, and limits of 2 CPUs and 832 MB. <a href="{{ '/docs/adr/0002-define-benchmark-parity' | relative_url }}">An automated contract</a> compares responses, telemetry, and settings of the running services.</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-eye" aria-hidden="true"></i>
-                    <h3>Full Observability</h3>
-                    <p>Complete LGTM stack: Loki, Grafana, Tempo, Mimir with Pyroscope profiling</p>
+                    <i class="fas fa-magnifying-glass-chart" aria-hidden="true"></i>
+                    <h3>Independent evidence</h3>
+                    <p>The request count of the load generator must agree with two counters that the service exported. <a href="{{ '/docs/adr/0006-verify-results-with-server-side-telemetry' | relative_url }}">Results that disagree</a> are not published.</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-code" aria-hidden="true"></i>
-                    <h3>Multiple Frameworks</h3>
-                    <p>Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, Go, and Django (Python) — JVM, native &amp; interpreted</p>
+                    <i class="fas fa-layer-group" aria-hidden="true"></i>
+                    <h3>Runtimes and threading models</h3>
+                    <p>Ten Java frameworks or variants on the JVM, five of them also as native images, Go, and Django, with platform threads, virtual threads, reactive pipelines, or goroutines.</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-cogs" aria-hidden="true"></i>
-                    <h3>Thread Models</h3>
-                    <p>Compare platform threads, virtual threads, and reactive programming</p>
-                </div>
-                <div class="feature-card">
-                    <i class="fas fa-chart-bar" aria-hidden="true"></i>
-                    <h3>Reproducible</h3>
-                    <p>Deterministic load generation with wrk2 and containerized environment</p>
-                </div>
-                <div class="feature-card">
-                    <i class="fas fa-docker" aria-hidden="true"></i>
-                    <h3>Containerized</h3>
-                    <p>Complete Docker Compose orchestration for all services and tools</p>
+                    <i class="fas fa-file-signature" aria-hidden="true"></i>
+                    <h3>Documented decisions</h3>
+                    <p><a href="{{ '/docs/adr/' | relative_url }}">Decision records</a> state the alternatives and the disadvantages of each choice that affects the results.</p>
                 </div>
             </div>
         </div>
@@ -76,70 +66,19 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
 
     <section id="architecture" class="section section-alt">
         <div class="container">
-            <h2>System Architecture</h2>
-            <p class="lead">A modern, cloud-native architecture demonstrating industry best practices in observability and performance engineering.</p>
+            <h2>Architecture</h2>
+            <p class="lead">All components run as containers on one host. Dashed lines show the two sources of evidence for a result.</p>
             <div class="architecture-diagram">
-                <div class="arch-layer">
-                    <h3>Service Layer</h3>
-                    <div class="arch-components">
-                        <div class="arch-component">Spring Boot Services</div>
-                        <div class="arch-component">Quarkus Services</div>
-                        <div class="arch-component">Micronaut Services</div>
-                        <div class="arch-component">Helidon Services</div>
-                        <div class="arch-component">Spark Services</div>
-                        <div class="arch-component">Javalin Services</div>
-                        <div class="arch-component">Dropwizard Services</div>
-                        <div class="arch-component">Vert.x Services</div>
-                        <div class="arch-component">Pekko Services</div>
-                        <div class="arch-component">Go Services</div>
-                        <div class="arch-component">Django Services</div>
-                    </div>
-                </div>
-                <div class="arch-layer">
-                    <h3>Collection Layer</h3>
-                    <div class="arch-components">
-                        <div class="arch-component">OpenTelemetry</div>
-                        <div class="arch-component">Grafana Alloy</div>
-                        <div class="arch-component">Pyroscope Agent</div>
-                    </div>
-                </div>
-                <div class="arch-layer">
-                    <h3>Storage &amp; Analysis Layer</h3>
-                    <div class="arch-components">
-                        <div class="arch-component">Loki (Logs)</div>
-                        <div class="arch-component">Tempo (Traces)</div>
-                        <div class="arch-component">Mimir (Metrics)</div>
-                        <div class="arch-component">Pyroscope (Profiles)</div>
-                    </div>
-                </div>
-                <div class="arch-layer">
-                    <h3>Visualization Layer</h3>
-                    <div class="arch-components">
-                        <div class="arch-component">Grafana Dashboards</div>
-                    </div>
-                </div>
-                <div class="arch-layer">
-                    <h3>Load Generation Layer</h3>
-                    <div class="arch-components">
-                        <div class="arch-component">wrk2 Load Generator</div>
-                    </div>
-                </div>
-                <div class="arch-layer">
-                    <h3>Control Layer</h3>
-                    <div class="arch-components">
-                        <div class="arch-component">Orchestration, Healthcheck</div>
-                    </div>
-                </div>
+                <img src="{{ '/images/system-view.svg' | relative_url }}" width="1120" height="560" alt="System view: the dashboard sends commands to the orchestrator, which controls Docker. wrk2 sends requests to the service under test, which sends telemetry to Alloy. Alloy forwards it to Loki, Mimir, Tempo, and Pyroscope, which Grafana reads. The verification script compares wrk2 logs with the metrics in Mimir.">
             </div>
-            
+
             <div class="arch-details">
-                <h3>Key Design Decisions</h3>
+                <h3>Main decisions</h3>
                 <ul>
-                    <li><strong>OpenTelemetry Integration:</strong> Standardized instrumentation across all services using OTLP over gRPC</li>
-                    <li><strong>Batched Telemetry:</strong> Optimized batch processing to minimize overhead on services under test</li>
-                    <li><strong>Resource Isolation:</strong> CPU-limited containers ensure fair comparison across implementations</li>
-                    <li><strong>Multidimensional Profiling:</strong> Combined eBPF and agent-based profiling for comprehensive insights</li>
-                    <li><strong>Deterministic Testing:</strong> wrk2 provides fixed-rate load generation for reproducible results</li>
+                    <li><strong>One telemetry contract:</strong> every request creates one server span and the same metrics, whatever the instrumentation (<a href="{{ '/docs/adr/0003-use-one-telemetry-contract' | relative_url }}">ADR-0003</a>)</li>
+                    <li><strong>One collector:</strong> services know a single OTLP endpoint and no storage component (<a href="{{ '/docs/adr/0009-collect-telemetry-with-alloy' | relative_url }}">ADR-0009</a>)</li>
+                    <li><strong>Two tests:</strong> saturation for throughput, and a fixed rate for latency and CPU time (<a href="{{ '/docs/adr/0008-measure-at-a-sustainable-rate' | relative_url }}">ADR-0008</a>)</li>
+                    <li><strong>Restricted control:</strong> the orchestrator accepts only allowlisted Docker commands and uses no shell (<a href="{{ '/docs/adr/0010-restrict-orchestrator-commands' | relative_url }}">ADR-0010</a>)</li>
                 </ul>
             </div>
         </div>
@@ -147,79 +86,69 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
 
     <section id="results" class="section">
         <div class="container">
-            <h2 id="results-heading">Benchmark Results</h2>
-            <p class="lead"><strong>At-a-glance results [17/05/2026] [2 vCPUs] </strong>Performance comparison of different frameworks and concurrency models on CPU-limited containers ordered by RPS, Peak Mem, and Image Size.</p>
-            <p class="results-methodology">These figures were recorded before the <a href="{{ '/docs/adr/0002-define-benchmark-parity' | relative_url }}">parity contract</a> and the <a href="{{ '/docs/adr/0006-verify-results-with-server-side-telemetry' | relative_url }}">verification of results</a> were introduced. They will be replaced by a verified run.</p>
-
-            <div class="tier-legend">
-                <span class="tier-badge tier-elite"><i class="fas fa-bolt" aria-hidden="true"></i> Elite (40k+)</span>
-                <span class="tier-badge tier-high"><i class="fas fa-fire" aria-hidden="true"></i> High (25k–39k)</span>
-                <span class="tier-badge tier-mid"><i class="fas fa-tachometer-alt" aria-hidden="true"></i> Mid (15k–24k)</span>
-                <span class="tier-badge tier-entry"><i class="fas fa-seedling" aria-hidden="true"></i> Entry (&lt;15k)</span>
-            </div>
+            <h2 id="results-heading">Results</h2>
+            <p class="lead"><strong>No verified results have been published yet.</strong> The figures below were recorded on 17/05/2026, before the <a href="{{ '/docs/adr/0002-define-benchmark-parity' | relative_url }}">parity contract</a>, the <a href="{{ '/docs/adr/0007-separate-warm-up-and-measurement' | relative_url }}">warm-up</a>, and the <a href="{{ '/docs/adr/0006-verify-results-with-server-side-telemetry' | relative_url }}">verification of results</a> were introduced. They should not be used to compare frameworks and will be replaced by a verified run.</p>
 
             <div class="results-table-container" role="region" aria-labelledby="results-heading" data-scroll-region>
                 <table class="results-table">
-                    <caption class="visually-hidden">Requests per second, peak memory and image size by framework, runtime and concurrency mode, grouped by throughput tier</caption>
+                    <caption class="visually-hidden">Unverified requests per second, peak memory and image size by framework, runtime and threading model, grouped and ordered by requests per second</caption>
                     <thead>
                         <tr>
                             <th scope="col">#</th>
                             <th scope="col">Framework</th>
                             <th scope="col">Runtime</th>
-                            <th scope="col">Mode</th>
-                            <th scope="col">RPS</th>
-                            <th scope="col">Peak Mem (MB)</th>
-                            <th scope="col">Image Size (MB)</th>
+                            <th scope="col">Threading model</th>
+                            <th scope="col">Requests/s</th>
+                            <th scope="col">Peak memory (MB)</th>
+                            <th scope="col">Image size (MB)</th>
                         </tr>
                     </thead>
-                    <!-- ── Elite Tier  (40k+) ── -->
-                    <tbody class="tier-group tier-elite-group">
-                        <tr class="tier-header-row tier-elite-header">
-                            <th colspan="7" scope="rowgroup"><i class="fas fa-bolt" aria-hidden="true"></i> Elite Tier — 40,000+ RPS</th>
+                    <tbody class="results-group results-group-1">
+                        <tr>
+                            <th colspan="7" scope="rowgroup">40,000 requests/s and above</th>
                         </tr>
-                        <tr class="highlight tier-elite-row">
-                            <td><span class="medal gold">🥇</span></td>
+                        <tr>
+                            <td>1</td>
                             <td>Helidon SE</td>
                             <td>JVM</td>
                             <td>Virtual</td>
-                            <td><strong>65,000</strong></td>
+                            <td>65,000</td>
                             <td>430</td>
                             <td>178</td>
                         </tr>
-                        <tr class="tier-elite-row">
-                            <td><span class="medal silver">🥈</span></td>
+                        <tr>
+                            <td>2</td>
                             <td>Vert.x</td>
                             <td>JVM</td>
                             <td>Reactive</td>
-                            <td><strong>52,000</strong></td>
+                            <td>52,000</td>
                             <td>541</td>
                             <td>222</td>
                         </tr>
-                        <tr class="tier-elite-row">
-                            <td><span class="medal bronze">🥉</span></td>
+                        <tr>
+                            <td>3</td>
                             <td>Quarkus</td>
                             <td>JVM</td>
                             <td>Reactive</td>
-                            <td><strong>49,000</strong></td>
+                            <td>49,000</td>
                             <td>540</td>
                             <td>237</td>
                         </tr>
-                        <tr class="tier-elite-row">
+                        <tr>
                             <td>4</td>
                             <td>Quarkus</td>
                             <td>JVM</td>
                             <td>Virtual</td>
-                            <td><strong>45,000</strong></td>
+                            <td>45,000</td>
                             <td>540</td>
                             <td>237</td>
                         </tr>
                     </tbody>
-                    <!-- ── High Tier  (25k–39k) ── -->
-                    <tbody class="tier-group tier-high-group">
-                        <tr class="tier-header-row tier-high-header">
-                            <th colspan="7" scope="rowgroup"><i class="fas fa-fire" aria-hidden="true"></i> High Tier — 25,000–39,000 RPS</th>
+                    <tbody class="results-group results-group-2">
+                        <tr>
+                            <th colspan="7" scope="rowgroup">25,000 to 39,999 requests/s</th>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>5</td>
                             <td>Micronaut</td>
                             <td>JVM</td>
@@ -228,7 +157,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>441</td>
                             <td>195</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>6</td>
                             <td>Helidon SE</td>
                             <td>Native</td>
@@ -237,7 +166,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>195</td>
                             <td>258</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>7</td>
                             <td>Quarkus</td>
                             <td>JVM</td>
@@ -246,7 +175,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>540</td>
                             <td>237</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>8</td>
                             <td>Spark</td>
                             <td>JVM</td>
@@ -255,7 +184,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>559</td>
                             <td>216</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>9</td>
                             <td>Micronaut</td>
                             <td>JVM</td>
@@ -264,7 +193,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>441</td>
                             <td>195</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>10</td>
                             <td>Micronaut</td>
                             <td>JVM</td>
@@ -273,7 +202,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>441</td>
                             <td>195</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>11</td>
                             <td>Pekko</td>
                             <td>JVM</td>
@@ -282,7 +211,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>693</td>
                             <td>267</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>12</td>
                             <td>Javalin</td>
                             <td>JVM</td>
@@ -291,7 +220,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>754</td>
                             <td>221</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>13</td>
                             <td>Quarkus</td>
                             <td>Native</td>
@@ -300,7 +229,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>270</td>
                             <td>623</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>14</td>
                             <td>Javalin</td>
                             <td>JVM</td>
@@ -309,7 +238,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>510</td>
                             <td>221</td>
                         </tr>
-                        <tr class="tier-high-row">
+                        <tr>
                             <td>15</td>
                             <td>Spark</td>
                             <td>JVM</td>
@@ -319,12 +248,11 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>216</td>
                         </tr>
                     </tbody>
-                    <!-- ── Mid Tier  (15k–24k) ── -->
-                    <tbody class="tier-group tier-mid-group">
-                        <tr class="tier-header-row tier-mid-header">
-                            <th colspan="7" scope="rowgroup"><i class="fas fa-tachometer-alt" aria-hidden="true"></i> Mid Tier — 15,000–24,000 RPS</th>
+                    <tbody class="results-group results-group-3">
+                        <tr>
+                            <th colspan="7" scope="rowgroup">15,000 to 24,999 requests/s</th>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>16</td>
                             <td>Go</td>
                             <td>Native</td>
@@ -333,7 +261,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>120</td>
                             <td>37</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>17</td>
                             <td>Quarkus</td>
                             <td>Native</td>
@@ -342,7 +270,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>270</td>
                             <td>623</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>18</td>
                             <td>Quarkus</td>
                             <td>Native</td>
@@ -351,7 +279,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>270</td>
                             <td>623</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>19</td>
                             <td>Spring</td>
                             <td>JVM</td>
@@ -360,7 +288,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>552</td>
                             <td>248</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>20</td>
                             <td>Micronaut</td>
                             <td>Native</td>
@@ -369,7 +297,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>165</td>
                             <td>343</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>21</td>
                             <td>Micronaut</td>
                             <td>Native</td>
@@ -378,7 +306,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>165</td>
                             <td>343</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>22</td>
                             <td>Spring</td>
                             <td>JVM</td>
@@ -387,7 +315,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>439</td>
                             <td>248</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>23</td>
                             <td>Dropwizard</td>
                             <td>JVM</td>
@@ -396,7 +324,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>613</td>
                             <td>247</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>24</td>
                             <td>Dropwizard</td>
                             <td>JVM</td>
@@ -405,7 +333,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>529</td>
                             <td>247</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>25</td>
                             <td>Micronaut</td>
                             <td>Native</td>
@@ -414,7 +342,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>165</td>
                             <td>343</td>
                         </tr>
-                        <tr class="tier-mid-row">
+                        <tr>
                             <td>26</td>
                             <td>Helidon MP</td>
                             <td>JVM</td>
@@ -424,12 +352,11 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>196</td>
                         </tr>
                     </tbody>
-                    <!-- ── Entry Tier  (<15k) ── -->
-                    <tbody class="tier-group tier-entry-group">
-                        <tr class="tier-header-row tier-entry-header">
-                            <th colspan="7" scope="rowgroup"><i class="fas fa-seedling" aria-hidden="true"></i> Entry Tier — Below 15,000 RPS</th>
+                    <tbody class="results-group results-group-4">
+                        <tr>
+                            <th colspan="7" scope="rowgroup">Below 15,000 requests/s</th>
                         </tr>
-                        <tr class="tier-entry-row">
+                        <tr>
                             <td>27</td>
                             <td>Spring</td>
                             <td>JVM</td>
@@ -438,7 +365,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>427</td>
                             <td>278</td>
                         </tr>
-                        <tr class="tier-entry-row">
+                        <tr>
                             <td>28</td>
                             <td>Spring</td>
                             <td>Native</td>
@@ -447,7 +374,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>163</td>
                             <td>388</td>
                         </tr>
-                        <tr class="tier-entry-row">
+                        <tr>
                             <td>29</td>
                             <td>Helidon MP</td>
                             <td>Native</td>
@@ -456,7 +383,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>202</td>
                             <td>362</td>
                         </tr>
-                        <tr class="tier-entry-row">
+                        <tr>
                             <td>30</td>
                             <td>Spring</td>
                             <td>Native</td>
@@ -465,7 +392,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>237</td>
                             <td>388</td>
                         </tr>
-                        <tr class="tier-entry-row">
+                        <tr>
                             <td>31</td>
                             <td>Spring</td>
                             <td>Native</td>
@@ -474,7 +401,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>176</td>
                             <td>431</td>
                         </tr>
-                        <tr class="tier-entry-row">
+                        <tr>
                             <td>32</td>
                             <td>Django</td>
                             <td>CPython</td>
@@ -483,7 +410,7 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
                             <td>161</td>
                             <td>320</td>
                         </tr>
-                        <tr class="tier-entry-row">
+                        <tr>
                             <td>33</td>
                             <td>Django</td>
                             <td>CPython</td>
@@ -497,71 +424,59 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
             </div>
 
             <p class="results-methodology">
-                See <a href="{{ '/docs/benchmarking' | relative_url }}">Benchmarking Methodology</a> for the procedure and interpretation, and <a href="{{ '/docs/adr/' | relative_url }}">Architecture Decisions</a> for the reasons behind it.
+                The load generator, the services, and the observability stack shared one host, so absolute figures are specific to it. The <a href="{{ '/docs/benchmarking' | relative_url }}">method</a> describes the host, the procedure, and the limitations.
             </p>
-
-            <div class="results-insights">
-                <h3>Key Insights</h3>
-                <div class="insight-grid">
-                    <div class="insight-card">
-                        <h4>Reactive Advantage</h4>
-                        <p>Quarkus reactive implementation shows exceptional throughput under fixed-rate load</p>
-                    </div>
-                    <div class="insight-card">
-                        <h4>Virtual Threads</h4>
-                        <p>Java virtual threads provide strong throughput with a simpler concurrency model</p>
-                    </div>
-                    <div class="insight-card">
-                        <h4>Native vs JVM</h4>
-                        <p>Native images offer faster startup; the JVM can deliver higher peak throughput</p>
-                    </div>
-                    <div class="insight-card">
-                        <h4>Instrumentation Matters</h4>
-                        <p>All results here assume a comparable observability pipeline (OTel + LGTM + profiling)</p>
-                    </div>
-                </div>
-            </div>
         </div>
     </section>
 
     <section id="resources" class="section section-alt">
         <div class="container">
-            <h2>Resources</h2>
+            <h2>Documentation</h2>
             <div class="resources-grid">
                 <a class="resource-card" href="{{ '/docs/getting-started' | relative_url }}">
                     <i class="fas fa-play" aria-hidden="true"></i>
                     <h3>Getting Started</h3>
-                    <p>Set up Docker, start the stack, and run your first benchmark</p>
+                    <p>Requirements, first service, and first verified benchmark</p>
                 </a>
                 <a class="resource-card" href="{{ '/docs/architecture' | relative_url }}">
                     <i class="fas fa-sitemap" aria-hidden="true"></i>
                     <h3>Architecture</h3>
-                    <p>Understand the end-to-end telemetry pipeline and system design</p>
+                    <p>Components, data flow, storage, and trust boundaries</p>
                 </a>
                 <a class="resource-card" href="{{ '/docs/benchmarking' | relative_url }}">
                     <i class="fas fa-stopwatch" aria-hidden="true"></i>
-                    <h3>Benchmarking Methodology</h3>
-                    <p>Reproducible benchmarking: warmup, measurement, and interpretation</p>
+                    <h3>Benchmarking Method</h3>
+                    <p>Scope, parity, procedure, verification, and limitations</p>
+                </a>
+                <a class="resource-card" href="{{ '/docs/adr/' | relative_url }}">
+                    <i class="fas fa-scale-balanced" aria-hidden="true"></i>
+                    <h3>Architecture Decisions</h3>
+                    <p>Options, reasons, and consequences of the main choices</p>
                 </a>
                 <a class="resource-card" href="{{ '/docs/tools-technologies' | relative_url }}">
                     <i class="fas fa-toolbox" aria-hidden="true"></i>
-                    <h3>Tools &amp; Technologies</h3>
-                    <p>Frameworks, observability components, and quality guards</p>
+                    <h3>Tools and Technologies</h3>
+                    <p>Versions and roles of frameworks and observability components</p>
+                </a>
+                <a class="resource-card" href="{{ '/docs/control-plane' | relative_url }}">
+                    <i class="fas fa-sliders" aria-hidden="true"></i>
+                    <h3>Control Plane</h3>
+                    <p>Dashboard and orchestrator: jobs, events, and security model</p>
+                </a>
+                <a class="resource-card" href="{{ '/docs/adding-a-service' | relative_url }}">
+                    <i class="fas fa-plug" aria-hidden="true"></i>
+                    <h3>Adding a Service</h3>
+                    <p>Steps and checks for a new framework</p>
+                </a>
+                <a class="resource-card" href="{{ '/docs/roadmap' | relative_url }}">
+                    <i class="fas fa-route" aria-hidden="true"></i>
+                    <h3>Roadmap</h3>
+                    <p>Planned work, its reasons, and what is out of scope</p>
                 </a>
                 <a class="resource-card" href="{{ '/quality/' | relative_url }}">
                     <i class="fas fa-shield-halved" aria-hidden="true"></i>
                     <h3>Quality Reports</h3>
-                    <p>Browse the latest hosted static-analysis reports (Qodana, golangci-lint, Oxlint, Oxfmt, and more)</p>
-                </a>
-                <a class="resource-card" href="{{ '/docs/control-plane' | relative_url }}">
-                    <i class="fas fa-sliders-h" aria-hidden="true"></i>
-                    <h3>Control Plane</h3>
-                    <p>Dashboard + orchestrator: reasoning, job/SSE model, and workflows</p>
-                </a>
-                <a class="resource-card" href="{{ '/docs/adding-a-service' | relative_url }}">
-                    <i class="fas fa-plug" aria-hidden="true"></i>
-                    <h3>Adding a New Service</h3>
-                    <p>How to wire in a new benchmark target (compose + orchestrator + wrk2 + docs)</p>
+                    <p>Latest results of static analysis and security scans</p>
                 </a>
             </div>
         </div>
@@ -570,8 +485,8 @@ description: "Benchmark Spring Boot, Quarkus, Micronaut, Helidon, Spark, Javalin
         <aside class="license-note" aria-label="License note">
             <div class="container">
                 <p>
-                    <strong>License note:</strong> This repository is Apache-2.0 licensed, but it may build/pull third-party container images and dependencies.
-                    Native-image builds may use <code>container-registry-frankfurt.oracle.com/graalvm/native-image:{{JAVA_MAJOR_VERSION}}.{{JAVA_MINOR_PATCH_VERSION}}-ol9</code>; you are responsible for reviewing and complying with applicable Oracle license terms.
+                    <strong>License note:</strong> This repository is licensed under Apache-2.0. It builds and downloads container images and packages that have their own licenses.
+                    Native images are built with <code>container-registry-frankfurt.oracle.com/graalvm/native-image:{{JAVA_MAJOR_VERSION}}.{{JAVA_MINOR_PATCH_VERSION}}-ol9</code>. You are responsible for complying with Oracle's license terms if you build or run these images.
                 </p>
             </div>
         </aside>

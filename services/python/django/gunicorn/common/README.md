@@ -1,6 +1,6 @@
-# Django Common Benchmark Package
+# Django common package
 
-Shared application, cache, observability, and HTTP adapter code reused by:
+Application, cache, telemetry, and HTTP code that both Django services use:
 
 - `services/python/django/gunicorn/WSGI`
 - `services/python/django/gunicorn/ASGI`
@@ -10,9 +10,9 @@ Shared application, cache, observability, and HTTP adapter code reused by:
 - `obbench_django_common.application` — use-case logic and ports
 - `obbench_django_common.infrastructure` — cache, config, OpenTelemetry, Pyroscope
 - `obbench_django_common.api` — shared sync/async Django views and health probes
-- `obbench_django_common.tests` — shared 39-test suite exercised from both modules
+- `obbench_django_common.tests` — shared test suite, which runs in both services
 
-See `docs/TESTING.md` for the current test inventory and execution commands.
+The [testing guide](../../../../../docs/TESTING.md) contains the commands.
 
 ## Install locally
 

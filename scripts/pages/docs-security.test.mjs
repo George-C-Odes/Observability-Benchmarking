@@ -243,13 +243,20 @@ test('docs colours meet WCAG AA contrast on the surfaces they sit on', () => {
   const pairs = (names, surfaces, minimum) =>
     names.flatMap((name) => surfaces.map((surface) => [name, token(name), surface, minimum]));
   const lightSurfaces = ['#ffffff', token('light-bg')];
-  const tierFills = [...css.matchAll(/^(\.tier-badge\.tier-\w+|\.tier-\w+-header th)\s+\{ background: (#[0-9a-f]{6});/gm)]
-    .map(([, selector, colour]) => [selector, colour, '#ffffff', 4.5]);
-  assert.ok(tierFills.length >= 8, 'Expected tier badge and row colours');
+  const tableHeader = token(/^\.results-table thead \{\n\s+background: var\(--([\w-]+)\);\n\s+color: white;/m.exec(css)?.[1]);
+  const fills = [...css.matchAll(/^\.results-group-(\d+) \{ --group-fill: (#[0-9a-f]{6}); \}$/gm)];
+  const groupFills = fills.map(([, group, fill]) => [`white on results group ${group}`, '#ffffff', fill, 4.5]);
+  const groups = [...read('docs/index.template.html').matchAll(/class="results-group results-group-(\d+)"/g)];
+  const numbers = (matches) => matches.map(([, group]) => group).toSorted();
+  assert.ok(groups.length > 0, 'Expected groups in the results table');
+  assert.deepEqual(numbers(fills), numbers(groups), 'Every group of the results table needs exactly one fill');
+  assert.match(css, /^\.results-group th \{[^}]*background: var\(--group-fill\);\n\s+color: white;/m);
   const checks = [
-    // Link and accent text on white and light-grey sections; fills behind white text.
+    // Link and accent text on white and light-grey sections.
     ...pairs(['link-color', 'primary-strong', 'primary-stronger'], lightSurfaces, 4.5),
-    ...tierFills,
+    // White text on the header of the results table.
+    ['white', '#ffffff', tableHeader, 4.5],
+    ...groupFills,
     // Focus rings need 3:1 against the surface around them (WCAG 1.4.11).
     ...pairs(['focus-ring-on-light'], lightSurfaces, 3),
     ...pairs(['focus-ring-on-dark'], ['secondary-color', 'header-end', 'hero-bg', 'dark-bg'].map(token), 3),

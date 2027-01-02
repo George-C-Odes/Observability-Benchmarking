@@ -7,310 +7,139 @@ permalink: /docs/architecture
 
 # System Architecture
 
-## Overview
+This page describes the parts of the system, how data moves between them, and which trust they require. The reasons for the main choices are recorded as [architecture decisions](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/).
 
-The Observability Benchmarking project is designed as a modular, cloud-native system that demonstrates modern software engineering practices. The architecture follows a layered approach with clear separation of concerns.
+## Context
 
-## Architectural Principles
+The system measures the throughput, latency, and resource use of REST services that are fully instrumented, and it provides the evidence for each figure. It runs on one host with Docker and has one kind of user: a developer who starts services, runs benchmarks, and examines the telemetry.
 
-### 1. Cloud-Native Design
-- **Containerization First**: Every component runs in a container for consistency and portability
-- **Declarative Configuration**: Infrastructure defined as code using Docker Compose
-- **Twelve-Factor App Compliance**: Configuration via environment variables, stateless services, port binding
+It has two external dependencies at build time, container registries and package repositories. At run time, the services call nothing outside the host. Grafana downloads a plug-in when its container is created, and Alloy, Loki, Mimir, and Pyroscope report anonymous usage statistics to Grafana Labs, which is their default.
 
-### 2. Observability-First Approach
-- **Telemetry from Day One**: All services instrumented with OpenTelemetry from the start
-- **Comprehensive Coverage**: Logs, metrics, traces, and profiles collected for every service
-- **Correlation**: Ability to correlate data across all telemetry signals
+## System view
 
-### 3. Performance Engineering
-- **Reproducible Benchmarks**: Fixed-rate load generation with deterministic results
-- **Resource Isolation**: CPU and memory limits ensure fair comparisons
-- **Statistical Rigor**: Multiple runs and warm-up periods for accurate measurements
+![System view: the dashboard sends commands to the orchestrator, which controls Docker. wrk2 sends requests to the service under test, which sends telemetry to Alloy. Alloy forwards it to Loki, Mimir, Tempo, and Pyroscope, which Grafana reads. The verification script compares wrk2 logs with the metrics in Mimir.]({{ '/images/system-view.svg' | relative_url }}){: width="1120" height="560" loading="lazy" decoding="async"}
 
-## System Components
+Dashed lines show the evidence for a published result: two sources that do not depend on each other.
 
-### Load Generation Layer
+## Components
 
-**wrk2** - HTTP benchmarking tool providing constant-throughput load generation. Its results are [verified against the metrics in Mimir](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0006-verify-results-with-server-side-telemetry) before publication
-- Deterministic rate limiting (requests per second)
-- Latency distribution tracking
-- Configurable connection pooling
-- Thread-based concurrency control
+| Component | Responsibility | Source |
+|-----------|----------------|--------|
+| Services | 25 implementations of the same task with 33 endpoints | [`services`](https://github.com/George-C-Odes/Observability-Benchmarking/tree/main/services) |
+| wrk2 | Sends requests at a fixed rate and records latency | [`utils/wrk2`](https://github.com/George-C-Odes/Observability-Benchmarking/tree/main/utils/wrk2) |
+| Alloy | Receives, limits, batches, and forwards all telemetry; profiles and measures processes | [`config/alloy`](https://github.com/George-C-Odes/Observability-Benchmarking/tree/main/config/alloy) |
+| Loki, Mimir, Tempo, Pyroscope | Store logs, metrics, traces, and profiles | [`compose/obs.yml`](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/compose/obs.yml) |
+| Grafana | Queries the four stores and links their data | [`config/grafana`](https://github.com/George-C-Odes/Observability-Benchmarking/tree/main/config/grafana) |
+| Orchestrator | Validates and runs Docker commands, streams their output, aggregates health | [`utils/orchestrator`](https://github.com/George-C-Odes/Observability-Benchmarking/tree/main/utils/orchestrator) |
+| Dashboard | User interface for the orchestrator | [`utils/nextjs-dash`](https://github.com/George-C-Odes/Observability-Benchmarking/tree/main/utils/nextjs-dash) |
+| Verification | Compares wrk2 results with server-side metrics | [`scripts/benchmarks`](https://github.com/George-C-Odes/Observability-Benchmarking/tree/main/scripts/benchmarks) |
 
-### Service Layer
+The dashboard and the orchestrator are optional. Every task can also be done with Docker Compose in a terminal. The [control plane](https://george-c-odes.github.io/Observability-Benchmarking/docs/control-plane) page describes both.
 
-**REST Services** - Multiple implementations for comparison
-- Spring Boot {{SPRING_BOOT_VERSION}} (JVM and Native)
-  - Platform threads
-  - Virtual threads
-  - Reactive (WebFlux - Reactor)
-- Quarkus {{QUARKUS_VERSION}} (JVM and Native)
-  - Platform threads
-  - Virtual threads
-  - Reactive (Mutiny)
-- Micronaut {{MICRONAUT_VERSION}} (JVM and Native)
-  - Platform threads
-  - Virtual threads
-  - Reactive (Reactor)
-- Helidon SE {{HELIDON_VERSION}} (JVM and Native)
-  - Virtual threads (Helidon 4 is virtual-thread–first)
-- Helidon MP {{HELIDON_VERSION}} (JVM and Native)
-  - Virtual threads (MicroProfile / CDI / JAX-RS)
-- Spark {{SPARK_VERSION}} (JVM)
-  - Platform threads
-  - Virtual threads
-- Javalin {{JAVALIN_VERSION}} (JVM)
-  - Platform threads
-  - Virtual threads
-- Dropwizard {{DROPWIZARD_VERSION}} (JVM)
-  - Platform threads
-  - Virtual threads
-- Vert.x {{VERTX_VERSION}} (JVM)
-  - Reactive (event-loop)
-- Pekko {{PEKKO_VERSION}} (JVM)
-  - Reactive (Pekko dispatcher)
-- Go {{GO_VERSION}}
-  - Fiber framework (v3.8.0)
-- Django {{DJANGO_VERSION}} (CPython)
-  - Platform threads (Gunicorn gthread)
-  - Reactive (Gunicorn + UvicornWorker ASGI)
+### Services under test
 
-**Service Characteristics**:
-- Simple cache retrieval workload (Caffeine / cachetools)
-- Non-blocking I/O where applicable
-- OpenTelemetry instrumentation
-- Health check endpoints
-- Configurable heap and thread settings
+A service reads one value from a local cache and returns it as JSON. The task is deliberately small, so that the cost of the framework, the runtime, and the telemetry is visible. [Parity](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#parity) defines what must be equal between services.
 
-### Collection Layer
+| Framework | Version | Runtime | Threading models |
+|-----------|---------|---------|------------------|
+| Spring Boot | {{SPRING_BOOT_VERSION}} | JVM, native | Platform, virtual, reactive |
+| Quarkus | {{QUARKUS_VERSION}} | JVM, native | Platform, virtual, reactive |
+| Micronaut | {{MICRONAUT_VERSION}} | JVM, native | Platform, virtual, reactive |
+| Helidon SE and MP | {{HELIDON_VERSION}} | JVM, native | Virtual |
+| Spark | {{SPARK_VERSION}} | JVM | Platform, virtual |
+| Javalin | {{JAVALIN_VERSION}} | JVM | Platform, virtual |
+| Dropwizard | {{DROPWIZARD_VERSION}} | JVM | Platform, virtual |
+| Vert.x | {{VERTX_VERSION}} | JVM | Reactive |
+| Pekko HTTP | {{PEKKO_VERSION}} | JVM | Reactive |
+| Fiber (Go) | {{GO_VERSION}} (Go) | Native | Goroutines |
+| Django | {{DJANGO_VERSION}} | CPython | Platform, reactive |
 
-**Grafana Alloy** - OpenTelemetry collector and distributor
-- OTLP receiver (gRPC and HTTP)
-- Batch processing for efficiency
-- Service discovery
-- eBPF-based profiling
+## Data flow
 
-**Pyroscope Java Agent** - Profiling agent for JVM services
-- CPU profiling
-- Allocation profiling
-- Lock contention detection
-- Integration with OpenTelemetry traces
+### Telemetry
 
-### Storage Layer
+1. A request creates one server span and increments two counters, the HTTP server metric and `hello.request.count`. Log records are written only for requests with `log=true`.
+2. The service exports each signal to Alloy in batches, as OTLP over gRPC. Metrics follow every 15 seconds.
+3. Alloy applies a memory limit, adds the label `service_name`, batches again, and derives span metrics with exemplars from the traces.
+4. Logs go to Loki, metrics to Mimir, and traces to Tempo.
 
-**Loki** - Log aggregation system
-- Label-based indexing
-- Efficient log storage
-- LogQL query language
-- Integration with Grafana
+The instrumentation mechanism depends on the framework: the OpenTelemetry Java agent, an OpenTelemetry SDK, or an extension of the framework. The resulting telemetry must be the same ([ADR-0003](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0003-use-one-telemetry-contract)).
 
-**Tempo** - Distributed tracing backend
-- Trace ID-based storage
-- TraceQL query language
-- Tag-based search
-- Trace-to-metrics correlation
+Alloy also collects three kinds of data that the services do not send:
 
-**Mimir** - Metrics storage (Prometheus-compatible)
-- Long-term metric storage
-- PromQL query engine
-- High-cardinality support
-- Exemplar support
+- **CPU profiles** of the services and most other containers, sampled with eBPF at 97 Hz and sent to Pyroscope.
+- **CPU time and memory** of each container, read from the host's process list. This is the same measurement for every language.
+- **Metrics and logs of the observability stack** itself.
 
-**Pyroscope** - Continuous profiling storage
-- Flame graph generation
-- Profile aggregation
-- Tag-based filtering
-- Profile-to-trace correlation
+Language-specific profiling agents can send more detailed profiles directly to Pyroscope. They are disabled by default (`PROFILING_AGENT`), because they add work that differs between languages.
 
-### Visualization Layer
+Grafana connects the signals: from a log record to its trace, from a trace to logs, metrics, and profiles, and from a metric to an example trace. The repository provisions the data sources and these links, but no dashboards.
 
-**Grafana** - Unified observability platform
-- Dashboard provisioning
-- Data source configuration
-- Explore interface
-- Alerting (future)
+### Benchmark
 
-## Data Flow
+`benchmark.sh` in the wrk2 container tests the selected endpoints one after the other and writes the output of wrk2 together with the start and end times. Afterwards, `verify-run.mjs` queries Mimir for the same period and decides whether the two sources agree ([ADR-0006](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0006-verify-results-with-server-side-telemetry)).
 
-### Telemetry Pipeline
+### Control
 
-```
-Service → OpenTelemetry SDK → OTLP/gRPC → Alloy → {Loki, Tempo, Mimir}
-                                                  ↓
-                                              Pyroscope
-                                                  ↓
-                                              Grafana
-```
+The dashboard sends a command to the orchestrator. The orchestrator validates it, runs it as a job, and streams the output as server-sent events. Only one job runs at a time ([ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands)).
 
-### Profiling Pipeline (Java)
+## Deployment
 
-```
-JVM Service → Pyroscope Agent → Pyroscope Server
-                     ↓
-            OpenTelemetry Context
-                     ↓
-                  Alloy
-```
+All containers run on one host and share a Docker network ([ADR-0011](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0011-run-on-one-host-with-compose)). Compose profiles select what is started:
 
-### eBPF Profiling Pipeline
+| Profile | Containers |
+|---------|------------|
+| `OBS` | Alloy, Grafana, Loki, Mimir, Tempo, Pyroscope |
+| `SERVICES` | The services under test |
+| `CONTROL` | Dashboard and orchestrator |
+| `RAIN_FIRE` | wrk2 |
 
-```
-Container → Alloy (eBPF) → Pyroscope Server
-```
+[`compose/.env`](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/compose/.env) contains the settings that apply to all services, for example limits, heap size, telemetry switches, and the load.
 
-## Network Architecture
+### Resources
 
-### Service Communication
-- Services expose REST endpoints on configurable ports
-- All services in the same Docker network
-- Service discovery via Docker DNS
-
-### Observability Communication
-- OTLP over gRPC (preferred, lower overhead)
-- HTTP fallback for compatibility
-- Push-based telemetry (services push to Alloy)
-- Pull-based profiling (Pyroscope scrapes endpoints)
-
-## Resource Management
-
-### CPU Allocation
-- Benchmarked services: 2 vCPU limit
-- Observability stack: Unlimited (to avoid measurement bias)
-- Host: Minimum 8 cores recommended
-
-### Memory Allocation
-- Spring JVM: 512MB-1GB heap
-- Quarkus JVM: 256MB-512MB heap
-- Native images: 256MB max
-- Observability services: Per-component tuning
+Each service has a limit of 2 CPUs and 832 MB. JVM and native services use a heap of 64 MB to 704 MB. The observability components have no CPU or memory limit in Compose. Alloy refuses telemetry above 4 GB, and Tempo has a target of 4 GB that it can exceed.
 
 ### Storage
-- Ephemeral by default for clean runs
-- Volume mounts available for persistence
-- Results exported to host filesystem
 
-## Configuration Management
+| Data | Location | Lifetime |
+|------|----------|----------|
+| Traces | Docker volume `tempo-data` | 7 days |
+| Logs | `data/loki` in the repository directory | No automatic deletion |
+| Metrics | Inside the Mimir container | Until the container is removed |
+| Profiles | Inside the Pyroscope container | Until the container is removed |
+| Benchmark results | `results/benchmarks` in the repository directory | Until deleted |
 
-### Environment Variables
-- `.env` file for global configuration
-- Service-specific overrides in docker-compose
-- Runtime configuration (heap size, thread count, etc.)
-- Observability endpoints and credentials
+Because metrics are lost with their container, a run must be verified before Mimir is recreated. The verification stores the values that it used beside the results.
 
-### Docker Compose Profiles
-- `OBS`: Observability stack only
-- `SERVICES`: REST services
-- `RAIN_FIRE`: Load generators
-- Composable for different scenarios
+## Trust boundaries
 
-## Security Considerations
+The system is designed for a development host that is used by one person.
 
-### Network Isolation
-- No external network access for services under test
-- Observability stack accessible on localhost only
-- Production deployment requires additional security
+| Boundary | Protection | Limit |
+|----------|------------|-------|
+| Browser to dashboard | Loopback port, host name check, origin check for changes | There is no login. The dashboard adds the orchestrator's token itself, so whoever reaches it can control Docker |
+| Dashboard and other clients to orchestrator | Loopback port, host name check, bearer token for changes and for reading the settings | The token has a default value, and other reads need none |
+| Orchestrator to Docker | Command allowlist, no shell, non-root user without capabilities | Access to the Docker socket is equivalent to control of the host |
+| Alloy to host | Read-only socket mount, approved in a policy test | Runs as root in privileged mode, which eBPF profiling requires |
+| Network to observability stack and services | None | Their ports are published on all interfaces, with Grafana's credentials in the Compose file |
 
-### Credentials
-- Default credentials for local development only
-- Environment variable override support
-- Secrets management recommended for production
+Use a host firewall on a shared network. The [security page](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/docs/SECURITY.md) describes the controls in more detail.
 
-### Container Security
-- Non-root users where applicable
-- Minimal base images
-- Regular dependency updates
+## Limits of the design
 
-## Scalability Considerations
+- The load generator, the collector, and the stores share the host with the service under test and compete with it for resources.
+- Alloy is a single point of failure for telemetry. A restart during a measurement can lose telemetry, and the measurement should be repeated.
+- Under overload, services and Tempo discard spans. The share of spans that reached the collector is reported with each result ([ADR-0005](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0005-report-telemetry-loss)).
+- There is no high availability, no scheduler, and no horizontal scaling. The design does not show how these services would behave in such an environment.
 
-### Horizontal Scaling
-- Services designed to be stateless
-- Load balancing ready
-- Kubernetes manifests planned
+## Decisions
 
-### Vertical Scaling
-- Configurable resource limits
-- JVM tuning parameters exposed
-- GC algorithm selection
-
-## Monitoring the Monitors
-
-### Alloy Metrics
-- Processing latency
-- Batch sizes
-- Error rates
-
-### Storage Metrics
-- Ingestion rate
-- Query performance
-- Storage utilization
-
-## Future Architecture Enhancements
-
-### Planned Improvements
-1. **Kubernetes Support**: Helm charts and operators
-2. **gRPC - HTTP/2 - HTTP/3**: Additional protocols
-3. **CI/CD Integration**: Automated benchmark runs
-4. **Multi-region**: Distributed load generation
-5. **Service Mesh**: Istio/Linkerd integration
-6. **Chaos Engineering**: Fault injection
-7. **Cost Analysis**: Resource utilization tracking
-
-### Extensibility Points
-- Plugin architecture for new services
-- Custom metrics exporters
-- Dashboard templates
-- Report generators
-
-## Technology Choices
-
-### Why Spring Boot?
-- Industry standard for enterprise Java
-- Extensive ecosystem
-- Multiple threading models
-- Good baseline for comparison
-
-### Why Quarkus?
-- Cloud-native optimization
-- Fast startup time
-- Low memory footprint
-- Native compilation support
-
-### Why Grafana LGTM Stack?
-- Integrated observability
-- Open source
-- Production-ready
-- Active community
-
-### Why Docker Compose?
-- Simple local development
-- Reproducible environments
-- Easy to understand
-- Good foundation for Kubernetes migration
-
-## Design Trade-offs
-
-### Performance vs. Observability
-- Instrumentation adds overhead
-- Batching reduces impact
-- Agent-based profiling optional
-- Configurable sampling rates
-
-### Simplicity vs. Realism
-- Simple cache workload for controlled testing
-- Focus on concurrency behavior
-- Not representative of all workloads
-- Easy to understand and modify
-
-### Local vs. Production
-- Local development optimized
-- Production patterns demonstrated
-- Additional hardening needed for production
-- Good learning environment
-
-## References
-
-- [The Twelve-Factor App](https://12factor.net/)
-- [OpenTelemetry Documentation](https://opentelemetry.io/docs/)
-- [Grafana Observability](https://grafana.com/docs/)
-- [Container Patterns](https://kubernetes.io/docs/concepts/cluster-administration/manage-deployment/)
+| Question | Record |
+|----------|--------|
+| What must be equal for a fair comparison? | [ADR-0002](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0002-define-benchmark-parity) |
+| How much telemetry does each service produce? | [ADR-0003](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0003-use-one-telemetry-contract) |
+| What evidence does a published figure need? | [ADR-0006](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0006-verify-results-with-server-side-telemetry) |
+| Why is Alloy the only collector? | [ADR-0009](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0009-collect-telemetry-with-alloy) |
+| Why may the orchestrator run commands? | [ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands) |
+| Why one host and not Kubernetes? | [ADR-0011](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0011-run-on-one-host-with-compose) |

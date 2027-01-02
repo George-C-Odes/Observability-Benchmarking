@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -212,4 +212,15 @@ test('image pins need a version and a digest', () => {
   for (const image of [`grafana/loki:1.2.3@${digest}`, `localhost:5000/loki:1@${digest}`]) assert.ok(isPinned(image), image);
   for (const image of [undefined, 'grafana/loki', 'grafana/loki:1.2.3', `grafana/loki@${digest}`, `localhost:5000/loki@${digest}`,
     `grafana/loki:latest@${digest}`, 'grafana/loki:1.2.3@sha256:abc']) assert.ok(!isPinned(image), String(image));
+});
+
+// depends_on does not enable the profile of the service it names, and the benchmark services depend on Alloy.
+test('documented commands enable the observability profile together with the services', () => {
+  const documents = execFileSync('git', ['ls-files', '-z', '--', '*.md', '*.html'], { cwd: root, encoding: 'utf8' })
+    .split('\0').filter((name) => name && existsSync(path.join(root, name)));
+  // A command can continue on the next line, with a backslash (Bash) or a backtick (PowerShell).
+  const commands = documents.flatMap((name) => readFileSync(path.join(root, name), 'utf8').replaceAll(/[ \t][\\`]\r?\n[ \t]*/g, ' ').split(/\r?\n/)
+    .filter((line) => /docker compose .*--profile[= ]SERVICES\b/.test(line)).map((line) => `${name}: ${line.trim()}`));
+  assert.ok(commands.length > 0, 'Expected documented commands');
+  assert.deepEqual(commands.filter((command) => !/--profile[= ]OBS\b/.test(command)), []);
 });

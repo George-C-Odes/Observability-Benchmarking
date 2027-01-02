@@ -1,48 +1,17 @@
-# Images and Visual Assets
+# Images
 
-This directory contains **real** screenshots, exports, and other visual assets used by the documentation site.
+| Path | Content |
+|------|---------|
+| `system-view.svg` | System view of the architecture, used in the repository README and on the site |
+| `screenshots/` | Screenshots, listed in their [inventory](screenshots/README.md) |
 
-## Folder layout
+## Adding an image
 
-- `docs/images/screenshots/` — curated screenshots used on the live docs pages
-  - `grafana/` — dashboards (metrics, logs, traces, profiles)
-  - `nextjs-dash/` — Next.js dashboard (control plane UI)
-  - `exports/` — exported artifacts (e.g., benchmark output location)
-
-See also: `docs/images/screenshots/README.md` for the current screenshot inventory.
-
-## Current screenshots (January 19, 2026)
-
-### Grafana
-
-- Metrics: `screenshots/grafana/metrics_by_service_name.png`, `screenshots/grafana/metrics_by_endpoint.png`
-- Logs: `screenshots/grafana/logs.png`
-- Traces: `screenshots/grafana/traces.png`
-- Profiles: `screenshots/grafana/profiles_jvm.png`, `screenshots/grafana/profiles_native.png`, `screenshots/grafana/profiles_go.png`
-
-### Control plane (Next.js dashboard)
-
-- Dashboard hub: `screenshots/nextjs-dash/project_hub.png`
-- Env config view: `screenshots/nextjs-dash/environment_config.png`
-- Script runner: `screenshots/nextjs-dash/script_runner_1.png`, `screenshots/nextjs-dash/script_runner_2.png`
-- Service health: `screenshots/nextjs-dash/service_health_1.png`, `screenshots/nextjs-dash/service_health_2.png`
-
-### Benchmark exports
-
-- Output location example: `screenshots/exports/benchmark-file-location.png`
-
-## How to include screenshots in docs (recommended)
-
-Because the site is served under a repository base URL (`/Observability-Benchmarking`), always use `relative_url`:
+- Use SVG for diagrams and PNG for screenshots.
+- Crop a screenshot to the relevant area, and remove host names, addresses, and tokens.
+- Use a descriptive file name and an alternative text that states what the image shows.
+- Specify the size, so that the page does not move while it loads. The site is served below `/Observability-Benchmarking`, so use `relative_url`:
 
 ```markdown
-![Grafana: metrics by service]({{ '/images/screenshots/grafana/metrics_by_service_name.png' | relative_url }})
+![Alternative text]({{ '/images/screenshots/grafana/traces.png' | relative_url }}){: width="1600" height="900" loading="lazy" decoding="async"}
 ```
-
-## Style guidelines
-
-- Prefer PNG for screenshots.
-- Crop to the relevant area (avoid huge empty margins).
-- Keep the UI readable (avoid downscaling too far).
-- Use descriptive names.
-- Add meaningful alt text and a short caption in surrounding text.

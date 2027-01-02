@@ -1,66 +1,47 @@
 # Documentation
 
-This directory contains the GitHub Pages documentation for the Observability Benchmarking project.
+This directory contains the source of the [documentation site](https://george-c-odes.github.io/Observability-Benchmarking/) and guides that are read on GitHub only.
 
-## Live Site
+## Pages of the site
 
-Visit the documentation at: [https://george-c-odes.github.io/Observability-Benchmarking/](https://george-c-odes.github.io/Observability-Benchmarking/)
+| Source | Content |
+|--------|---------|
+| [`index.template.html`](index.template.html) | Landing page |
+| [`architecture.template.md`](architecture.template.md) | Context, components, data flow, storage, and trust boundaries |
+| [`benchmarking.template.md`](benchmarking.template.md) | Scope, method, tuning register, results, and limitations |
+| [`adr/`](adr/index.md) | Architecture decision records in the MADR format |
+| [`tools-technologies.template.md`](tools-technologies.template.md) | Frameworks, tools, and versions |
+| [`getting-started.md`](getting-started.md) | Setup, profiles, services, ports, and common problems |
+| [`control-plane.md`](control-plane.md) | Dashboard and orchestrator |
+| [`adding-a-service.md`](adding-a-service.md) | How to add a framework |
+| [`roadmap.md`](roadmap.md) | Planned work, its reasons, and what is out of scope |
 
-## Contents
+## Guides on GitHub
 
-- **[index.html](index.html)** - Main landing page with portfolio-style presentation
-- **[getting-started.md](getting-started.md)** - Step-by-step setup instructions and prerequisites
-- **[architecture.md](architecture.md)** - Detailed system architecture and design decisions
-- **[benchmarking.md](benchmarking.md)** - Comprehensive benchmarking methodology and process
-- **[adr/](adr/index.md)** - Architecture decision records (MADR): what makes the results comparable, and how they are verified
-- **[tools-technologies.md](tools-technologies.md)** - In-depth documentation of all frameworks, tools, and technologies used
-- **[adding-a-service.md](adding-a-service.md)** - How to add a new benchmark target and wire it into the environment
-- **[control-plane.md](control-plane.md)** - Control plane overview (dashboard + orchestrator reasoning and usage)
-- **[style.css](style.css)** - CSS styling for the documentation site
-- **[_config.yml](_config.yml)** - Jekyll configuration for GitHub Pages
+| Guide | Content |
+|-------|---------|
+| [Testing](TESTING.md) | Tests and coverage thresholds |
+| [Linting and code quality](LINTING_AND_CODE_QUALITY.md) | Static analysis and hosted reports |
+| [Security](SECURITY.md) | Security model, scans, and reporting of vulnerabilities |
+| [Structure](STRUCTURE.md) | Layout of the repository |
+| [Agent implementation map](AGENT_IMPLEMENTATION_MAP.md) and [agent kit](AGENT_KIT.md) | Instructions for coding agents |
 
-## Features
+## Editing
 
-The documentation site showcases:
+- A page with a template is generated. Edit the `*.template.md` or `*.template.html` file, and run `node scripts/readmes/render-readmes.mjs` from the repository root.
+- State a limit next to the claim that it restricts, and link a claim to its source: a decision record, a test, or a run.
+- Record a change to what is measured, or how, as a decision record.
+- Do not commit generated output: `docs/_site/`, `docs/.jekyll-cache/`, `docs/.sass-cache/`, and `docs/.bundle/`. `docs/Gemfile.lock` is tracked, so that builds are reproducible.
 
-### Portfolio-Oriented Content
-- Professional landing page highlighting project capabilities
-- Skills and competencies demonstrated
-- Technology stack overview
-- Modern software practices alignment
+## Local development
 
-### Technical Documentation
-- System architecture with design rationale
-- Benchmarking methodology and reproducibility guide
-- Performance results and insights
-- Tool and framework comparisons
-
-### Resources
-- Links to all major dependencies and tools
-- External references and learning materials
-- Framework documentation
-- Related blog posts and articles
-
-## What to commit
-
-Commit **source** files under `docs/` (Markdown, HTML, CSS, layouts, images). Do **not** commit generated output.
-
-- ✅ Commit: `docs/*.md`, `docs/*.html`, `docs/style.css`, `docs/_layouts/`, `docs/images/`, `docs/_config.yml`, `docs/.ruby-version`, `docs/Gemfile`, `docs/Gemfile.lock`
-- ❌ Do not commit: `docs/_site/`, `docs/.jekyll-cache/`, `docs/.sass-cache/`, `docs/.bundle/`
-
-`docs/Gemfile.lock` is tracked intentionally because the GitHub Pages workflow now builds the site directly with Bundler/Jekyll from `docs/Gemfile`. Keeping the lockfile in git makes the Pages dependency set reproducible instead of silently drifting.
-
-`docs/.bundle/config` is **local Bundler state**, not source-of-truth project configuration. It may record machine-specific settings such as install paths or deployment mode, so it should stay local and must not be committed.
-
-## Local Development
-
-### Current docs toolchain
+### Toolchain
 
 - Ruby version: `4.0.10` (pinned in `docs/.ruby-version`)
 - Bundler lockfile: `docs/Gemfile.lock`
 - Static site generator: Jekyll `4.4.1`
 
-The GitHub Pages workflow now uses `ruby/setup-ruby` plus Bundler/Jekyll directly, so local verification should follow the same pattern as closely as possible.
+The GitHub Pages workflow also uses Bundler and Jekyll.
 
 To preview the site locally in a way that matches GitHub Pages (including the repository baseurl):
 
@@ -130,7 +111,7 @@ ridk enable
 bundle update --all --jobs 1
 ```
 
-### Windows setup (verified with `ridk enable`)
+### Windows setup
 
 Jekyll depends on gems with native C extensions (`bigdecimal`, `eventmachine`, `http_parser.rb`, `json`, `wdm`).
 On Windows, the simplest reliable setup is:
@@ -138,8 +119,6 @@ On Windows, the simplest reliable setup is:
 1. Install a UCRT Ruby build (`RubyInstaller x64-ucrt` or Scoop Ruby)
 2. Install **MSYS2** with the UCRT64 toolchain
 3. Run `ridk enable` in each PowerShell session before `bundle install` / `bundle exec jekyll ...`
-
-In this repository, the docs build was re-tested successfully in PowerShell with `ridk enable`, `bundle check`, and `bundle exec jekyll build`.
 
 #### Choose a Ruby distribution
 
@@ -258,39 +237,17 @@ If you prefer not to use Scoop + MSYS2:
 1. **WSL2** — Install Ubuntu in WSL2, install Ruby, and run the docs commands from the Linux shell.
 2. **RubyInstaller** — Install **RubyInstaller x64-ucrt** with the **MSYS2/DevKit** component included.
 
-## Design Principles
+## Deployment
 
-### Visual Design
-- Clean, modern interface with professional styling
-- Responsive design for mobile and desktop
-- Portfolio-oriented presentation
-- Easy navigation with sticky header
+The workflow `.github/workflows/pages.yml` builds and deploys the site.
 
-### Content Strategy
-- Technical depth with accessibility
-- Code examples and practical guidance
-- Visual elements (badges, tables, diagrams)
-- External resource integration
+### Triggers
 
-### User Experience
-- Fast loading with minimal dependencies
-- Smooth scrolling and transitions
-- Clear information hierarchy
-- Call-to-action buttons
+- A push to `main`
+- The end of a quality workflow, to refresh the hosted reports. Runs on `main` update `/quality/`, and runs on other branches update the shared staging area `/stage/quality/`. Failed runs are also published, with their result.
+- Manual dispatch
 
-## GitHub Pages Configuration
-
-The site is automatically built and deployed via GitHub Actions (`.github/workflows/pages.yml`).
-
-### Deployment Trigger
-- Automatic on push to `main` branch
-- Automatic after quality workflow runs to refresh hosted reports:
-  - `main` workflow runs refresh the live reports under `/quality/`
-  - non-`main` branch workflow runs refresh the shared staging reports under `/stage/quality/`
-  - `Qodana`, `Next.js Dashboard Quality`, and `Django Python Quality` require success; `Go Quality` and `CodeQL` also publish on failure because they always upload their report artifacts
-- Manual via GitHub Actions workflow dispatch
-
-### Build Process
+### Build
 1. Checkout repository
 2. Set up Ruby from the workflow pin and restore/install Bundler dependencies
 3. Configure GitHub Pages
@@ -298,46 +255,13 @@ The site is automatically built and deployed via GitHub Actions (`.github/workfl
 5. Merge the latest live (`/quality/`) and shared staging (`/stage/quality/`) quality reports into the built site
 6. Upload the Pages artifact and deploy to the GitHub Pages environment
 
-### Hosted Quality Report Pages URLs
+### Hosted reports
 
-- `/quality/` - landing page for the latest hosted quality reports
-- `/quality/services-java/` - service-scope report page; it redirects to the hosted report entrypoint when one exists, or shows an unavailable message otherwise
-- `/quality/orchestrator/` - orchestrator-scope report page; it redirects to the hosted report entrypoint when one exists, or shows an unavailable message otherwise
-- `/stage/quality/` - shared staging landing page for the latest hosted non-`main` branch quality reports
+- `/quality/`: index of the reports for `main`
+- `/quality/<module>/`: one report, or a note that it is not available
+- `/stage/quality/`: index of the reports for other branches
 
-For the detailed configuration and rollout strategy behind the hosted quality Pages setup, see `docs/LINTING_AND_CODE_QUALITY.md`.
-
-## Contributing
-
-To improve the documentation:
-
-1. Edit files in the `docs/` directory
-2. Test locally before committing
-3. Submit pull request with clear description
-4. Documentation follows the same Apache 2.0 license
-
-## Maintenance
-
-### Regular Updates
-- Keep framework versions current
-- Update benchmark results when available
-- Refresh external links
-- Add new resources as discovered
-
-### Quality Checks
-- Verify all links work
-- Check responsive design on multiple devices
-- Validate HTML and CSS
-- Test navigation flow
-
-## Technologies Used
-
-- **HTML5** - Semantic markup
-- **CSS3** - Modern styling with flexbox and grid
-- **Jekyll** - Static site generation
-- **GitHub Pages** - Hosting and deployment
-- **Font Awesome** - Icons (CDN)
-- **GitHub Actions** - Automated deployment
+The [code quality guide](LINTING_AND_CODE_QUALITY.md) describes how the reports are generated.
 
 ## Browser security on GitHub Pages
 
@@ -370,33 +294,3 @@ regressions use the locked HTML parser: first run
 `node --test scripts/pages/docs-security.test.mjs` (also
 included in Workflow Quality's existing test glob). To check built output too,
 set `DOCS_SITE_DIR` to the Jekyll output directory before running that command.
-
-## Analytics and Monitoring
-
-Currently, the site does not include analytics. Consider adding:
-- Google Analytics (optional)
-- GitHub traffic insights
-- Link tracking for external resources
-
-## Future Enhancements
-
-Potential improvements:
-- [ ] Interactive benchmark comparison tool
-- [ ] Search functionality
-- [ ] Dark mode toggle
-- [ ] Additional technical deep-dives
-- [ ] Video tutorials or demos
-- [ ] Blog integration
-- [ ] Comments section
-- [ ] Newsletter signup
-
-## Support
-
-For issues with the documentation:
-- Open an issue on GitHub
-- Tag with `documentation` label
-- Include screenshots if relevant
-
-## License
-
-Documentation is licensed under Apache 2.0, same as the project.

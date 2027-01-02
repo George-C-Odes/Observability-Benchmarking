@@ -1,29 +1,21 @@
 <!-- Generated from `services/python/django/README.template.md` via `scripts/readmes/render-readmes.mjs`. Do not edit `services/python/django/README.md` directly. -->
 
-# Django Benchmark Modules
+# Django services
 
-Gunicorn {{GUNICORN_VERSION}} is pinned from `compose/.env` and relayed to both runtime requirements and the shared CI locks.
+Django {{DJANGO_VERSION}} on Python {{PYTHON_VERSION}}, served by Gunicorn {{GUNICORN_VERSION}}. There are two services that share one application package: `django-platform` (WSGI, threads) on port `9090`, and `django-reactive` (ASGI, event loop) on port `9091`.
 
-Django {{DJANGO_VERSION}} benchmark implementations use Python {{PYTHON_VERSION}} and are organized under a common Gunicorn-oriented layout.
+CPython runs one thread at a time in each process, so both use several worker processes. The services are included for reference; the [benchmark contract](../../../docs/benchmarking.md#scope) explains the limits of a comparison with the other languages.
 
 ## Structure
 
 - `services/python/django/gunicorn/common` — shared application package, cache, observability, and tests
-- `services/python/django/gunicorn/WSGI` — platform-threaded Django module served via Gunicorn `gthread`
-- `services/python/django/gunicorn/ASGI` — reactive Django module served via Gunicorn with `UvicornWorker`
-
-## Image / service names
-
-The runtime naming conventions remain unchanged:
-
-- `django-platform`
-- `django-reactive`
+- `services/python/django/gunicorn/WSGI` — platform-thread service, Gunicorn `gthread` workers
+- `services/python/django/gunicorn/ASGI` — reactive service, Gunicorn with `UvicornWorker`
 
 ## Build and runtime security
 
 - The API adapter explicitly accepts **GET and HEAD** on `/healthz`, `/readyz`,
-  and `/livez`; other methods return `405` with `Allow: GET, HEAD`. Benchmark
-  endpoints, cache behavior, worker counts, and telemetry remain unchanged.
+  and `/livez`; other methods return `405` with `Allow: GET, HEAD`.
 - Docker installs third-party dependencies and pip from hash-verified wheels.
   `gunicorn/dependencies.lock` is generated from the central CI inventory, not a
   second version source; only the selected runtime's requirements are installed.
@@ -42,8 +34,7 @@ The runtime naming conventions remain unchanged:
 - `GUNICORN_WORKER_TMP_DIR` and `GUNICORN_CONTROL_SOCKET` can override these paths
   for Unix host runs. Use absolute paths with existing, trusted parent directories;
   keep the heartbeat path on tmpfs. The runtime-directory helper stays in the
-  infrastructure layer, while method policy stays in the API layer. Application
-  and domain code have no new filesystem or server dependencies.
+  infrastructure layer, and the method policy in the API layer.
 
 Sonar may still identify the `/dev/shm` literals as security hotspots because
 static analysis cannot prove startup ownership/permission checks. Review these
@@ -85,7 +76,7 @@ The **`[install] Django G`** run configuration runs the same action. It checks t
 `PYTHON_VERSION` minor in `compose/.env` (warning outside a virtualenv) and installs hash-verified pip, the exact
 pins from both runtime locks, the editable common package, and the Ruff pin used by the `[lint] Django G`
 configurations, then runs `pip check`. `pyroscope-io` is filtered out because it has no Windows wheels and only
-builds on Linux; the app handles its absence gracefully.
+builds on Linux; the app handles its absence without an error.
 
 ### Configure the Python interpreter in IntelliJ
 
@@ -103,7 +94,7 @@ Pre-configured run configurations are provided in the `.run/` directory:
 | **Django Platform** | `services/python/django/gunicorn/WSGI/manage.py` | `platform`      | `runserver` |
 | **Django Reactive** | `services/python/django/gunicorn/ASGI/manage.py` | `reactive`      | `runserver` |
 
-Select either configuration from the IntelliJ **Run** dropdown and click ▶ to start the Django development server locally.
+Select either configuration from the IntelliJ **Run** dropdown and run it to start the Django development server locally.
 
 ## Upgrade dependencies
 

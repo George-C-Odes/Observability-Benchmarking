@@ -1,14 +1,8 @@
-# Go Load-Test Target Service
+<!-- Generated from `services/go/fiber/README.template.md` via `scripts/readmes/render-readmes.mjs`. Do not edit `services/go/fiber/README.md` directly. -->
 
-A small, **high-performance** HTTP service designed to be an excellent target for load-testing while showcasing **production-grade OpenTelemetry** instrumentation and a **Grafana LGTM+** stack (Loki, Grafana, Tempo, Mimir) plus **Pyroscope** profiling.
+# Go service
 
-Highlights:
-- Clean structure and SOLID-friendly boundaries (config / telemetry / server / handlers).
-- Fast HTTP stack (**Fiber**).
-- Best-practice OpenTelemetry for **traces + metrics** (and optional **logs**).
-- Optional **trace-to-profile** correlation using Grafana's **Span Profiles** (Pyroscope + `otel-profiling-go`).
-
----
+Fiber v3 on Go 1.27.5. Each request runs in its own goroutine, and the endpoint is compared with the virtual-thread endpoints of the Java services. Compose publishes the service as `go` on port `9080`.
 
 ## Endpoints
 
@@ -28,19 +22,12 @@ Example:
 ```
 
 ### Health
-- `GET /healthz` → 200 when running
 
----
+`GET /healthz`, `/readyz`, and `/livez` return `200` while the service is running.
 
-## Quick start (local)
+## Run locally
 
-### Prerequisites
-- Go **1.27.5** (repository toolchain)
-- Docker (optional)
-
-### Run
-
-> First time setup: run `go mod tidy` to generate an up-to-date `go.sum`.
+Requires Go **1.27.5** (the version in `go.mod`).
 
 ```bash
 export PORT=8080
@@ -52,45 +39,29 @@ Then:
 curl "http://localhost:8080/hello/virtual?log=true&sleep=1"
 ```
 
----
+## Telemetry
 
-## Run with Grafana Alloy (OTLP)
-
-This service exports telemetry using OTLP/gRPC.
-
-Minimal env:
+The service uses the OpenTelemetry Go SDK and exports over OTLP/gRPC. Compose sets all variables. For a local process that reports to the Alloy container, set:
 ```bash
-export OTEL_EXPORTER_OTLP_ENDPOINT="http://alloy:4317"
+export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 export OTEL_EXPORTER_OTLP_INSECURE="true"
 export OTEL_SERVICE_NAME="go"
 export DEPLOYMENT_ENV="local"
 ```
 
-Notes:
-- Traces and metrics are stable in OpenTelemetry Go; logs are still experimental/beta (this project keeps OTLP logs optional).
-- The Fiber middleware (`otelfiber`) produces standard HTTP server spans and metrics out of the box.
-- Runtime metrics (memory, GC, goroutines, etc.) are enabled via the OTel runtime instrumentation.
+- The Fiber middleware (`otelfiber`) records the HTTP server spans and metrics.
+- The runtime instrumentation of OpenTelemetry records memory, garbage collection, and goroutine metrics. It is disabled in Compose, as the runtime metrics of the JVM services are (`METRIC_OTEL_RUNTIME`).
+- Logs in OpenTelemetry Go are not yet stable, so their export is optional in the service. Compose enables it, because every benchmark service exports logs.
 
----
+## Linking traces to profiles
 
-## Trace-to-profile correlation (Span Profiles)
-
-This project supports Grafana's **Span Profiles** approach:
-- Start Pyroscope profiling (Go push mode).
-- Wrap the OTel TracerProvider with `otel-profiling-go` so profile samples are labeled with span IDs.
-
-Guide:
-https://grafana.com/docs/pyroscope/latest/configure-client/trace-span-profiles/go-span-profiles/
-
-Enable:
+If a Pyroscope address is set, the service sends profiles and `otel-profiling-go` labels the samples with span IDs, so that Grafana can open the profile of a span ([Grafana guide](https://grafana.com/docs/pyroscope/latest/configure-client/trace-span-profiles/go-span-profiles/)):
 ```bash
 export PYROSCOPE_SERVER_ADDRESS="http://pyroscope:4040"
 export PYROSCOPE_APPLICATION_NAME="agent/go"
 # Optional: "cpu,alloc,inuse,goroutines,mutex,block"
 export PYROSCOPE_PROFILE_TYPES="cpu,alloc,inuse,goroutines"
 ```
-
----
 
 ## Configuration
 
@@ -139,8 +110,6 @@ Keep it equivalent to the Java `METRIC_OTEL_INTERVAL` setting (`15s` by default)
 to preserve benchmark fairness. Recreate the `go` container after changing it;
 restarting an existing container does not update its environment.
 
----
-
 ## Build
 
 ### Tests
@@ -154,12 +123,9 @@ docker build -t go:1.27.5 .
 docker run --rm -p 8080:8080 go:1.27.5
 ```
 
----
-
 ## Local quality checks
 
-This module is fully wired into the repository's Go quality and coverage
-workflows, and the local commands below mirror those CI checks closely.
+The commands are those of the CI workflows.
 
 ### Direct commands
 
@@ -210,9 +176,9 @@ Hosted report URL on GitHub Pages:
 https://george-c-odes.github.io/Observability-Benchmarking/quality/go/
 ```
 
-## Testing notes
+## Tests
 
-The current unit tests cover:
+The unit tests cover:
 
 - handler behavior for `/hello/virtual`
 - query parameter parsing and validation (`sleep`, `log`, bad values)
@@ -244,10 +210,7 @@ its percentages need not exactly match Go's statement percentages. A future
 
 If your local Windows Go toolchain has filesystem-permission issues with the
 managed toolchain cache or C toolchain headers, run the same commands in Docker
-instead. The GitHub Actions workflows run on Linux and remain the source of
-truth for `-race`, build, and coverage parity.
-
----
+instead. The CI workflows run on Linux, and their results decide.
 
 ## Project layout
 
@@ -256,7 +219,7 @@ cmd/server/                 # entrypoint
 internal/config/            # env parsing + defaults
 internal/otel/              # OTel + Pyroscope setup (batching, resources)
 internal/logging/           # slog helpers + trace correlation
-internal/cache/             # cache implementations (slice/map)
+internal/cache/             # cache implementations
 internal/handlers/          # HTTP handlers + unit tests
 ```
 

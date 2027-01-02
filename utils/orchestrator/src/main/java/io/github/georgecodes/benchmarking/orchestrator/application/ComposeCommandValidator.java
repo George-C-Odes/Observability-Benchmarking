@@ -1,13 +1,12 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
+import io.github.georgecodes.benchmarking.orchestrator.application.CommandRule.ValueKind;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 
 /** Validates {@code docker compose} commands and applies orchestrator compose defaults. */
 @ApplicationScoped
@@ -28,15 +27,6 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
   /** Insertion index for default Compose option values. */
   private static final int DEFAULT_OPTION_VALUE_INSERT_INDEX = 3;
 
-  /** Prefix for command-line options. */
-  private static final String OPTION_PREFIX = "-";
-
-  /** Prefix for long command-line options. */
-  private static final String LONG_OPTION_PREFIX = "--";
-
-  /** Separator used by inline option values. */
-  private static final char OPTION_VALUE_SEPARATOR = '=';
-
   /** Compose project-directory option. */
   private static final String PROJECT_DIRECTORY_OPTION = "--project-directory";
 
@@ -49,46 +39,177 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
   /** Compose env-file option. */
   private static final String ENV_FILE_OPTION = "--env-file";
 
-  /** Compose build subcommand. */
-  private static final String BUILD_SUBCOMMAND = "build";
+  /** Option that sets the shutdown timeout. */
+  private static final String TIMEOUT_OPTION = "--timeout";
 
-  /** docker compose subcommands allowed. */
-  private static final Set<String> ALLOWED_COMPOSE_SUBCOMMANDS =
-      Set.of(
-          "up",
-          "down",
-          "ps",
-          "logs",
-          "pull",
-          BUILD_SUBCOMMAND,
-          "restart",
-          "start",
-          "stop",
-          "top",
-          "config",
-          "version",
-          "rm");
+  /** Option that reduces the output. */
+  private static final String QUIET_OPTION = "--quiet";
 
-  /** Compose global options (allowed before the subcommand) + whether they take a value. */
-  private static final Map<String, Boolean> COMPOSE_GLOBAL_OPTS =
+  /** Option that includes or lists volumes. */
+  private static final String VOLUMES_OPTION = "--volumes";
+
+  /** Option that selects the output format. */
+  private static final String FORMAT_OPTION = "--format";
+
+  /** Compose global options, which come before the subcommand. */
+  private static final CommandRule GLOBAL_OPTIONS =
+      CommandRule.withoutArguments()
+          .allow(
+              ValueKind.PATH,
+              PROJECT_DIRECTORY_OPTION,
+              FILE_OPTION,
+              SHORT_FILE_OPTION,
+              ENV_FILE_OPTION)
+          .allow(
+              ValueKind.TEXT,
+              "--profile",
+              "--project-name",
+              "-p",
+              "--ansi",
+              "--parallel",
+              "--progress")
+          .allow(ValueKind.NONE, "--compatibility");
+
+  /** Allowed subcommands with their options. Their arguments are service names. */
+  private static final Map<String, CommandRule> SUBCOMMANDS =
       Map.ofEntries(
-          Map.entry(PROJECT_DIRECTORY_OPTION, true),
-          Map.entry("--profile", true),
-          Map.entry(FILE_OPTION, true),
-          Map.entry(SHORT_FILE_OPTION, true),
-          Map.entry(ENV_FILE_OPTION, true),
-          Map.entry("--project-name", true),
-          Map.entry("-p", true),
-          Map.entry("--ansi", true),
-          Map.entry("--parallel", true),
-          Map.entry("--compatibility", false),
-          Map.entry("--progress", true));
+          Map.entry(
+              "up",
+              forServices()
+                  .allow(
+                      ValueKind.NONE,
+                      "-d",
+                      "--detach",
+                      "--build",
+                      "--no-build",
+                      "--force-recreate",
+                      "--no-recreate",
+                      "--always-recreate-deps",
+                      "--no-deps",
+                      "--no-start",
+                      "--no-color",
+                      "--no-log-prefix",
+                      "--timestamps",
+                      "--quiet-build",
+                      "--quiet-pull",
+                      "--remove-orphans",
+                      "-V",
+                      "--renew-anon-volumes",
+                      "--abort-on-container-exit",
+                      "--abort-on-container-failure",
+                      "--attach-dependencies",
+                      "--wait",
+                      "-y",
+                      "--yes")
+                  .allow(
+                      ValueKind.TEXT, "--pull", "--scale", "-t", TIMEOUT_OPTION, "--wait-timeout")
+                  .allow(ValueKind.NAME, "--attach", "--no-attach", "--exit-code-from")),
+          Map.entry(
+              "down",
+              forServices()
+                  .allow(ValueKind.NONE, "--remove-orphans", "-v", VOLUMES_OPTION)
+                  .allow(ValueKind.TEXT, "--rmi", "-t", TIMEOUT_OPTION)),
+          Map.entry(
+              "ps",
+              forServices()
+                  .allow(
+                      ValueKind.NONE,
+                      "-a",
+                      "--all",
+                      "--no-trunc",
+                      "--orphans",
+                      "-q",
+                      QUIET_OPTION,
+                      "--services")
+                  .allow(ValueKind.TEXT, "--filter", FORMAT_OPTION, "--status")),
+          Map.entry(
+              "logs",
+              forServices()
+                  .allow(
+                      ValueKind.NONE,
+                      "-f",
+                      "--follow",
+                      "--no-color",
+                      "--no-log-prefix",
+                      "-t",
+                      "--timestamps")
+                  .allow(ValueKind.TEXT, "--index", "--since", "--until", "-n", "--tail")),
+          Map.entry(
+              "pull",
+              forServices()
+                  .allow(
+                      ValueKind.NONE,
+                      "--ignore-buildable",
+                      "--ignore-pull-failures",
+                      "--include-deps",
+                      "-q",
+                      QUIET_OPTION)
+                  .allow(ValueKind.TEXT, "--policy")),
+          Map.entry(
+              "build",
+              forServices()
+                  .allow(
+                      ValueKind.NONE,
+                      "--check",
+                      "--no-cache",
+                      "--print",
+                      "--pull",
+                      "-q",
+                      QUIET_OPTION,
+                      "--with-dependencies")
+                  .allow(ValueKind.TEXT, "-m", "--memory")
+                  .allow(ValueKind.NAME, "--builder")
+                  .allow(ValueKind.BUILD_ARGUMENT, "--build-arg")),
+          Map.entry(
+              "restart",
+              forServices()
+                  .allow(ValueKind.NONE, "--no-deps")
+                  .allow(ValueKind.TEXT, "-t", TIMEOUT_OPTION)),
+          Map.entry(
+              "start",
+              forServices()
+                  .allow(ValueKind.NONE, "--wait")
+                  .allow(ValueKind.TEXT, "--wait-timeout")),
+          Map.entry("stop", forServices().allow(ValueKind.TEXT, "-t", TIMEOUT_OPTION)),
+          Map.entry("top", forServices()),
+          Map.entry(
+              "config",
+              forServices()
+                  .allow(
+                      ValueKind.NONE,
+                      "--environment",
+                      "--images",
+                      "--lock-image-digests",
+                      "--models",
+                      "--networks",
+                      "--no-consistency",
+                      "--no-env-resolution",
+                      "--no-interpolate",
+                      "--no-normalize",
+                      "--no-path-resolution",
+                      "--profiles",
+                      "-q",
+                      QUIET_OPTION,
+                      "--resolve-image-digests",
+                      "--services",
+                      "--variables",
+                      VOLUMES_OPTION)
+                  .allow(ValueKind.TEXT, FORMAT_OPTION, "--hash")),
+          Map.entry(
+              "version",
+              CommandRule.withoutArguments()
+                  .allow(ValueKind.NONE, "--short")
+                  .allow(ValueKind.TEXT, "-f", FORMAT_OPTION)),
+          Map.entry(
+              "rm",
+              forServices()
+                  .allow(ValueKind.NONE, "-f", "--force", "-s", "--stop", "-v", VOLUMES_OPTION)));
 
   /** Strongly typed project-path configuration. */
   private final ProjectPathsConfig paths;
 
-  /** Workspace path validator. */
-  private final WorkspacePathValidator pathValidator;
+  /** Parser that applies the rules. */
+  private final CommandRuleParser parser;
 
   /**
    * Creates a Compose command validator.
@@ -98,7 +219,7 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
   @Inject
   public ComposeCommandValidator(ProjectPathsConfig paths) {
     this.paths = paths;
-    this.pathValidator = new WorkspacePathValidator(paths);
+    this.parser = new CommandRuleParser(paths);
   }
 
   /**
@@ -123,8 +244,10 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
     requireMinimumTokens(tokens);
 
     ComposeGlobalState globalState = new ComposeGlobalState();
-    int subcommandIndex = consumeComposeGlobalOptions(tokens, globalState);
-    requireSubcommand(tokens, subcommandIndex);
+    int subcommandIndex =
+        parser.readOptions(
+            tokens, COMPOSE_OPTION_START_INDEX, GLOBAL_OPTIONS, name -> globalState.mark(name));
+    parser.requireAllowed(tokens, subcommandIndex + 1, requireSubcommand(tokens, subcommandIndex));
 
     List<String> argv = new ArrayList<>(tokens);
     String composeDir = paths.workspace().compose();
@@ -154,16 +277,24 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
    *
    * @param tokens the tokenized command
    * @param subcommandIndex the resolved subcommand index
+   * @return options and arguments of the subcommand
    */
-  private static void requireSubcommand(List<String> tokens, int subcommandIndex) {
+  private static CommandRule requireSubcommand(List<String> tokens, int subcommandIndex) {
     if (subcommandIndex >= tokens.size()) {
       throw new IllegalArgumentException("Missing compose subcommand (e.g., up/down/ps/logs)");
     }
 
     String subcommand = tokens.get(subcommandIndex);
-    if (!ALLOWED_COMPOSE_SUBCOMMANDS.contains(subcommand)) {
+    CommandRule rule = SUBCOMMANDS.get(subcommand);
+    if (rule == null) {
       throw new IllegalArgumentException("Compose subcommand not allowed: " + subcommand);
     }
+    return rule;
+  }
+
+  private static CommandRule forServices() {
+    return CommandRule.withArguments(ValueKind.NAME, 0, Integer.MAX_VALUE)
+        .allow(ValueKind.NONE, "--dry-run");
   }
 
   /**
@@ -212,118 +343,6 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
       argv.add(DEFAULT_OPTION_VALUE_INSERT_INDEX, envFile);
     }
   }
-
-  /**
-   * Consumes Docker Compose global options from the token stream.
-   *
-   * @param tokens the full token stream
-   * @param globalState mutable state tracking caller-provided options
-   * @return the index of the compose subcommand
-   */
-  private int consumeComposeGlobalOptions(List<String> tokens, ComposeGlobalState globalState) {
-    int index = COMPOSE_OPTION_START_INDEX;
-    while (index < tokens.size() && tokens.get(index).startsWith(OPTION_PREFIX)) {
-      index = consumeComposeGlobalOption(tokens, index, globalState);
-    }
-    return index;
-  }
-
-  /**
-   * Consumes one Docker Compose global option.
-   *
-   * @param tokens the full token stream
-   * @param optionIndex the index of the option token to consume
-   * @param globalState mutable state tracking caller-provided options
-   * @return the next unconsumed token index
-   */
-  private int consumeComposeGlobalOption(
-      List<String> tokens, int optionIndex, ComposeGlobalState globalState) {
-    String token = tokens.get(optionIndex);
-    ParsedComposeOption option = parseComposeOption(token);
-    Boolean takesValue = COMPOSE_GLOBAL_OPTS.get(option.name());
-    if (takesValue == null) {
-      throw new IllegalArgumentException("Compose global option not allowed: " + token);
-    }
-
-    globalState.mark(option.name());
-    if (takesValue) {
-      ComposeOptionValue optionValue = readComposeOptionValue(tokens, optionIndex, option);
-      validateComposePathOption(option.name(), optionValue.value());
-      return optionValue.nextIndex();
-    }
-
-    if (option.inlineValue().isPresent()) {
-      throw new IllegalArgumentException("Option does not take a value: " + option.name());
-    }
-    return optionIndex + 1;
-  }
-
-  /**
-   * Parses a Compose option, including optional {@code --option=value} syntax.
-   *
-   * @param token the option token to parse
-   * @return the parsed option name and inline value
-   */
-  private static ParsedComposeOption parseComposeOption(String token) {
-    int separator = token.indexOf(OPTION_VALUE_SEPARATOR);
-    if (separator > 0 && token.startsWith(LONG_OPTION_PREFIX)) {
-      String value = token.substring(separator + 1);
-      Optional<String> inlineValue = value.isEmpty() ? Optional.empty() : Optional.of(value);
-      return new ParsedComposeOption(token.substring(0, separator), inlineValue);
-    }
-    return new ParsedComposeOption(token, Optional.empty());
-  }
-
-  /**
-   * Reads a Compose option value from inline syntax or the following token.
-   *
-   * @param tokens the full token stream
-   * @param optionIndex the index of the option token
-   * @param option the parsed option metadata
-   * @return the consumed option value and next token index
-   */
-  private static ComposeOptionValue readComposeOptionValue(
-      List<String> tokens, int optionIndex, ParsedComposeOption option) {
-    if (option.inlineValue().isPresent()) {
-      return new ComposeOptionValue(optionIndex + 1, option.inlineValue().orElseThrow());
-    }
-    if (optionIndex + 1 >= tokens.size()) {
-      throw new IllegalArgumentException("Missing value for option: " + option.name());
-    }
-    return new ComposeOptionValue(optionIndex + 2, tokens.get(optionIndex + 1));
-  }
-
-  /**
-   * Validates path-like Compose option values when they must be container-visible workspace paths.
-   *
-   * @param option the Compose option name
-   * @param value the option value
-   */
-  private void validateComposePathOption(String option, String value) {
-    if (!isPathLikeComposeOption(option) || WorkspacePathValidator.isWindowsAbsolutePath(value)) {
-      return;
-    }
-    pathValidator.ensureUnderWorkspace(value);
-  }
-
-  /**
-   * Checks whether a Compose option contains a path value.
-   *
-   * @param option the Compose option name
-   * @return {@code true} for path-like options
-   */
-  private static boolean isPathLikeComposeOption(String option) {
-    return PROJECT_DIRECTORY_OPTION.equals(option)
-        || FILE_OPTION.equals(option)
-        || SHORT_FILE_OPTION.equals(option)
-        || ENV_FILE_OPTION.equals(option);
-  }
-
-  /** Parsed Compose option metadata. */
-  private record ParsedComposeOption(String name, Optional<String> inlineValue) {}
-
-  /** Compose option value and the next token index after consuming it. */
-  private record ComposeOptionValue(int nextIndex, String value) {}
 
   /** Mutable tracking for Compose global options explicitly supplied by the caller. */
   private static final class ComposeGlobalState {
