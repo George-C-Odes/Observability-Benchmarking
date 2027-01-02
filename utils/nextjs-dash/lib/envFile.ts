@@ -13,8 +13,11 @@ export type EnvVariable = {
 /** Stands for a value that the orchestrator hides, and keeps if it is saved unchanged. */
 export const HIDDEN_VALUE = '********';
 
-/** The variable whose value the orchestrator hides. */
-const HIDDEN_KEY = 'ORCH_API_KEY';
+/**
+ * The names whose value the orchestrator hides. It must accept every form that `EnvFileMask` of the
+ * orchestrator accepts. `\s` contains all blanks that Compose skips, except U+0085.
+ */
+const HIDDEN_KEY = /^[\s\u0085]*(?:export[\s\u0085]+)?ORCH_API_KEY[\s\u0085]*$/;
 
 /** Reads the variables of a file in the "KEY: VALUE" format that this project uses. */
 export function parseEnvContent(content: string): EnvVariable[] {
@@ -55,7 +58,9 @@ export function applyEnvVariables(content: string, variables: EnvVariable[]): st
  * the key, a later save of another setting would write it over a key that was changed elsewhere.
  */
 function hideSavedKey(saved: string, draft: EnvVariable[]) {
-  const savedKeys = parseEnvContent(saved).filter(({ key, value }) => key === HIDDEN_KEY && value);
+  const savedKeys = parseEnvContent(saved).filter(
+    ({ key, value }) => HIDDEN_KEY.test(key) && value,
+  );
   const hidden = savedKeys.map((variable) => ({ ...variable, value: HIDDEN_VALUE }));
   const isSaved = ({ line, value }: EnvVariable) =>
     savedKeys.some((variable) => variable.line === line && variable.value === value.trim());
