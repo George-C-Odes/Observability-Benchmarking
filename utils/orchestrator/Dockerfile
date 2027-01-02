@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 ARG IMAGE_BUILDER=maven:3.10.3-eclipse-temurin-25-noble@sha256:368e0d0a7af93e9e47ee63b22111597e2c884523b01984005ff02af95c0bd015
-ARG IMAGE_DOCKER_CLI=docker:29.10.1-cli-alpine3.24@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
+ARG IMAGE_DOCKER_CLI=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
 ARG IMAGE_RUNTIME=gcr.io/distroless/base-debian13:nonroot@sha256:90ec1ffea069bc956aefca8e868eaf22db7126950e25fc63913c07a5c518ec75
 ARG JAVA_RELEASE=25
 #ARG IMAGE_RUNTIME=amazoncorretto:25

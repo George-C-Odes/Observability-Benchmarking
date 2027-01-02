@@ -181,7 +181,7 @@ The environment is intended for a development host that is used by one person. G
 | Dashboard     | UI Library         | Material UI (MUI)          | 9.6.0                    |
 | Platform      | Container Runtime  | Docker Engine              | 24+                      |
 | Platform      | Orchestration      | Docker Compose             | v2                       |
-| Platform      | Tooling            | Docker CLI                 | 29.10.1                  |
+| Platform      | Tooling            | Docker CLI                 | 29.10.2                  |
 | Build         | Build Tool         | Maven                      | 3.10.3                   |
 | Build         | Package Manager    | npm                        | 12.2.3                   |
 | Quality       | Linter / Formatter | Ruff                       | 0.17.8                   |
