@@ -249,6 +249,7 @@ Before you begin, ensure you have the following installed:
 
 - **Docker**: Version 20.10 or higher
 - **Docker Compose**: Version 2.0 or higher (modern Compose CLI)
+- **Node.js**: Version 24 or higher (only to verify benchmark results)
 
 #### System requirements
 
@@ -392,7 +393,7 @@ The [benchmarking methodology](https://george-c-odes.github.io/Observability-Ben
 
 ### Running Benchmarks
 
-Start the observability stack and the services, then run the load and verify its result:
+Start the observability stack and the services under test, and keep only their endpoints in `config/benchmark-targets.txt`. Then run the load and verify its result:
 
 ```bash
 WRK_EXIT_AFTER_AUTORUN=true docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2

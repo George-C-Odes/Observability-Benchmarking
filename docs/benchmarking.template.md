@@ -78,7 +78,7 @@ docker logs -f wrk2
 node scripts/benchmarks/verify-run.mjs
 ```
 
-Then repeat both commands with `WRK_RATE=3000` for the fixed-rate test. Django needs a run of its own with `WRK_RATE=300`.
+Then repeat these commands with `WRK_RATE=3000` for the fixed-rate test. Remove the Django endpoints from `config/benchmark-targets.txt` for this run, and test them in a run of their own with `WRK_RATE=300`. The verification does not accept a service at the wrong fixed rate, or one that did not reach it.
 
 The defaults in `compose/.env` are shorter and suit a quick check. With the full protocol, all 33 endpoints take about 12 hours for each of the two tests.
 
@@ -108,7 +108,7 @@ The same counters can be inspected in Grafana through `hello_request_count_total
 - **Requests/s:** the median of the measured iterations.
 - **Spread:** the range between iterations relative to the median. Investigate a spread above 10%.
 - **wrk2 p50 and p99:** the latency from the scheduled time of a request to its response. It is shown only if the service reached the target rate.
-- **CPU per request and CPU in use:** the CPU time of the container divided by the number of requests, and its share of the CPU limit. Compare them only between tests at the same rate. In the saturation test, a share well below 100% means that something other than the CPU limited the service.
+- **CPU per request and CPU in use:** the CPU time of the container divided by the number of requests, and its share of the CPU limit. Both include the CPU time of the pauses around the load, which was at most 4.3% in trials of 30 seconds and corresponds to less than 1% for a measurement of 180 seconds. Compare them only between tests at the same rate. In the saturation test, a share well below 100% means that something other than the CPU limited the service.
 - **Peak memory:** the highest of the samples taken every 15 seconds during the measurement (proportional set size of all processes in the container).
 - **Server mean and p99:** the time recorded by the service's own instrumentation. The p99 is the upper limit of its histogram bucket. Frameworks start this timer at different points, and some include time in a worker queue, so use these values to compare runs of one service, not to rank services.
 - **Spans delivered:** the share of requests whose server span reached the collector. Under overload, services discard spans, and a service that discards many of them performs less work. The value refers to the collector, not to the trace storage: in a sustained test at 33,000 requests per second, the collector received 89% of the spans, and Tempo stored about 62% of those. Consider this value whenever two results are close ([ADR-0005](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0005-report-telemetry-loss)).

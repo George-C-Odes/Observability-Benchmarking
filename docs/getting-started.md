@@ -19,7 +19,10 @@ It’s designed for **reproducible, like-for-like performance testing** under a 
    - Docker Compose v2 (included in Docker Desktop)
    - Download: [https://www.docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop)
 
-2. **System Requirements**
+2. **Node.js** 24 or higher
+   - Needed on the host only to verify benchmark results
+
+3. **System Requirements**
    - CPU: Minimum 8 cores (16 recommended for full stack)
    - RAM: Minimum 16 GB (32 GB recommended)
    - Storage: 20 GB free space
@@ -396,6 +399,8 @@ docker compose --project-directory compose --profile=OBS --profile=SERVICES up -
   - `sleep 30`
 
 ### 2. Run the load
+
+First edit `config/benchmark-targets.txt` so that it contains only the endpoints of the services you started. Every other endpoint would fail.
 
 ```bash
 # Benchmarks every endpoint in config/benchmark-targets.txt

@@ -4,8 +4,8 @@
 // wrk2 stops with requests in flight that the service still counts: at most one per connection.
 // Beyond that, the two sides may differ by this share of the requests.
 export const tolerance = 0.001;
-// The least that a published run needs (ADR-0007).
-export const protocol = { warmupSeconds: 180, durationSeconds: 180, iterations: 3, rates: [120_000, 3000, 300] };
+// What a published run needs (ADR-0007), and its target rates (ADR-0008).
+export const protocol = { warmupSeconds: 180, durationSeconds: 180, iterations: 3, rates: { saturation: 120_000, fixed: 3000, fixedDjango: 300 } };
 
 const percentiles = { 50: 'p50', 90: 'p90', 99: 'p99', 99.9: 'p999' };
 const milliseconds = { us: 0.001, ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
@@ -182,7 +182,6 @@ export function publicationProblems(settings, environment) {
   return [
     plannedSeconds(settings.warmup) < protocol.warmupSeconds ? `the warm-up is shorter than ${protocol.warmupSeconds} s` : '',
     plannedSeconds(settings.duration) < protocol.durationSeconds ? `the measurement is shorter than ${protocol.durationSeconds} s` : '',
-    protocol.rates.includes(settings.rate) ? '' : `the target rate is none of ${protocol.rates.join(', ')}`,
     environment.commit ? '' : 'the commit is unknown',
     environment.uncommittedChanges === false ? '' : 'the repository has uncommitted changes, or its state is unknown',
     stale.length > 0 ? `the measured container is gone or has restarted: ${stale.join(', ')}` : '',
@@ -192,6 +191,15 @@ export function publicationProblems(settings, environment) {
 // wrk2 opens its connections within the measured time, which cost up to 0.6 s in trials.
 function reachedRate(client, targetRate) {
   return client !== null && client.requests >= 0.99 * targetRate * (client.seconds - 1);
+}
+
+// Reasons that prevent publication of one service. They depend on the service, so a run can contain both kinds.
+function rateProblems(service, targetRate, sustained) {
+  const { saturation, fixed, fixedDjango } = protocol.rates;
+  const fixedRate = service.startsWith('django-') ? fixedDjango : fixed;
+  if (targetRate === saturation) return [];
+  if (targetRate !== fixedRate) return [`the target rate is ${targetRate}, but the protocol requires ${saturation} or ${fixedRate} for this service`];
+  return sustained ? [] : [`the service did not reach the fixed rate of ${fixedRate} requests per second`];
 }
 
 // One row for each target. The median needs every iteration: dropping the bad ones would
@@ -205,8 +213,10 @@ export function summarize(measurements, problems, targetRate) {
     // Above the capacity of the service, latency only shows how long the backlog has grown (ADR-0008).
     const sustained = group.every(({ client }) => reachedRate(client, targetRate));
     const latency = (name) => (sustained ? medianOf(group, ({ client }) => client?.latencyMs[name] ?? Number.NaN) : null);
+    const target = parseTarget(url);
+    const targetProblems = rateProblems(target.service, targetRate, sustained);
     return {
-      ...parseTarget(url),
+      ...target,
       iterations: group.length,
       requestsPerSecond: rate,
       spread: rate > 0 ? (Math.max(...rates) - Math.min(...rates)) / rate : null,
@@ -221,7 +231,8 @@ export function summarize(measurements, problems, targetRate) {
       serverP99LimitMs: medianOf(group, ({ server }) => server.p99LimitMs ?? Number.NaN),
       spansDelivered: medianOf(group, ({ server }) => server.spans === null ? Number.NaN : server.spans / server.requests),
       verdict,
-      publishable: problems.length === 0 && verdict === 'verified' && group.length >= protocol.iterations,
+      problems: targetProblems,
+      publishable: problems.length + targetProblems.length === 0 && verdict === 'verified' && group.length >= protocol.iterations,
     };
   });
 }

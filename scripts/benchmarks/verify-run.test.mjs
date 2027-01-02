@@ -142,15 +142,39 @@ test('publishes the median of at least three verified iterations', () => {
   assert.equal(median([4, 1, 3, 2]), 2.5);
 });
 
+test('accepts a fixed rate only from the service it is meant for, and only if it was reached', () => {
+  const publish = (service, targetRate, reached = targetRate) => {
+    const measurement = { url: `http://${service}:8080/hello/platform`, client: { ...client, requests: 30 * reached, requestsPerSecond: reached, latencyMs: {} }, server, resources: {}, verdict: 'verified' };
+    return summarize([measurement, measurement, measurement], [], targetRate)[0];
+  };
+  for (const [service, rate, reached] of [['go', 3000], ['django-platform', 300], ['go', 120_000, 25_000], ['django-platform', 120_000, 1000]]) {
+    const target = publish(service, rate, reached);
+    assert.deepEqual([target.publishable, target.problems], [true, []], `${service} at ${rate}`);
+  }
+  for (const [service, rate, reached, reason] of [
+    ['go', 300, 300, /rate is 300, but the protocol requires 120000 or 3000/],
+    ['django-reactive', 3000, 3000, /rate is 3000, but the protocol requires 120000 or 300 /],
+    ['go', 5000, 5000, /rate is 5000/],
+    ['go', 3000, 2000, /did not reach the fixed rate of 3000/],
+    ['django-reactive', 300, 200, /did not reach the fixed rate of 300/],
+  ]) {
+    const target = publish(service, rate, reached);
+    assert.equal(target.publishable, false, `${service} at ${rate}`);
+    assert.match(target.problems.join(), reason);
+    const settings = { runId: 'x', startedAt: 0 };
+    const text = renderSummary({ settings, environment: { host: {}, containers: {} }, problems: [], targets: [target], measurements: [] });
+    assert.match(text, new RegExp(`## Why these results cannot be published\n\n- ${service}, platform: the `));
+  }
+});
+
 test('withholds a run that does not follow the protocol or cannot be traced', () => {
-  const settings = { warmup: '3m', duration: '180s', rate: 3000 };
+  const settings = { warmup: '3m', duration: '180s' };
   const environment = { commit: 'abc', uncommittedChanges: false, containers: { go: { measured: true } } };
   assert.deepEqual(publicationProblems(settings, environment), []);
   for (const [changedSettings, changedEnvironment, reason] of [
     [{ warmup: '0' }, {}, /warm-up is shorter/],
     [{ warmup: '179s' }, {}, /warm-up is shorter/],
     [{ duration: '30s' }, {}, /measurement is shorter/],
-    [{ rate: 5000 }, {}, /target rate is none of 120000, 3000, 300/],
     [{}, { commit: null }, /commit is unknown/],
     [{}, { uncommittedChanges: true }, /uncommitted changes/],
     [{}, { uncommittedChanges: null }, /uncommitted changes/],

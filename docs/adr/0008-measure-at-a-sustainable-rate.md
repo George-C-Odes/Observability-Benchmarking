@@ -56,11 +56,11 @@ CPU time and memory are measured from outside, in the same way for every languag
 - Good, because peak memory is taken from recorded data instead of a screenshot.
 - Good, because the scripts already support it through `WRK_RATE`.
 - Bad, because it adds about 7 minutes for each endpoint and iteration, which doubles the time of a full run to about 24 hours.
-- Bad, because CPU time for each request includes the fixed cost of a running service, which weighs more at a low rate. Values from different rates must not be compared.
+- Bad, because CPU time for each request includes the fixed cost of a running service, which weighs more at a low rate. It also includes up to 45 seconds without load before and after the measurement, because the last sample arrives later; in the trials of 30 seconds, this was at most 4.3% of the CPU time, which corresponds to less than 1% for a measurement of 180 seconds. Values from different rates must not be compared.
 
 ### Confirmation
 
-`verify-run.mjs` shows the latency of wrk2 only if every iteration reached the target rate, and reports CPU time for each request, the share of the CPU limit in use, and peak memory. A share above about 70% means that the rate is too high for that service: at 77%, the slowest service already had a p99 more than eight times as high as at 63%. A run at any other rate is marked as not publishable.
+`verify-run.mjs` shows the latency of wrk2 only if every iteration reached the target rate, and reports CPU time for each request, the share of the CPU limit in use, and peak memory. A share above about 70% means that the rate is too high for that service: at 77%, the slowest service already had a p99 more than eight times as high as at 63%. A result is marked as not publishable if its target rate is not the one decided here for that service, or if the service did not reach its fixed rate.
 
 ## Pros and Cons of the Options
 

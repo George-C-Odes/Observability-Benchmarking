@@ -134,6 +134,7 @@ function containerRow([service, container]) {
 export function renderSummary({ settings, environment, problems, targets, measurements }) {
   const attention = measurements.filter(({ reasons }) => reasons.length > 0)
     .map(({ url, iteration, verdict, reasons }) => `- ${url}, iteration ${iteration}, ${verdict}: ${reasons.join('; ')}.`);
+  const withheld = targets.flatMap((target) => target.problems.map((problem) => `- ${target.service}, ${target.mode}: ${problem}.`));
   const { host } = environment;
   const commit = environment.commit ?? 'unknown';
   return `${[
@@ -156,6 +157,7 @@ export function renderSummary({ settings, environment, problems, targets, measur
     ...targets.map(costRow),
     '',
     ...(problems.length > 0 ? ['## Why this run cannot be published', '', ...problems.map((problem) => `- ${problem}`), ''] : []),
+    ...(withheld.length > 0 ? ['## Why these results cannot be published', '', ...withheld, ''] : []),
     ...(attention.length > 0 ? ['## Measurements that need attention', '', ...attention, ''] : []),
     '## Load',
     '',
