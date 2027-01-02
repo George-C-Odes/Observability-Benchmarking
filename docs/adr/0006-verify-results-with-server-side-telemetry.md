@@ -36,7 +36,9 @@ Two counters are used, because different code maintains them: the HTTP server me
 | `verified` | Both counters agree with wrk2, and neither side reports errors |
 | `disputed` | The sources differ by more than the tolerance, or the service restarted |
 | `unverified` | One of the two counters did not arrive, so there is nothing to compare |
-| `failed` | wrk2 wrote no result, ended early, or reported errors; the warm-up failed; or the service returned errors |
+| `failed` | wrk2 wrote no result, ended early, or reported errors; the log belongs to another service; the warm-up failed or ended early; or the service returned errors |
+
+A run that contains the same measurement more than once is rejected as a whole.
 
 The tolerance is one request for each connection, because wrk2 stops with requests in flight, plus 0.1% of the total. In six trial measurements between 0.5 and 6 million requests, the counters exceeded wrk2 by 67 to 195 requests with 200 connections, at most 0.03%.
 

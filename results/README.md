@@ -11,8 +11,8 @@ Every figure published in this repository or on its website must be traceable to
 
 | File | Written by | Content |
 |------|------------|---------|
-| `run.json` | `benchmark.sh` | Load settings |
-| `measurements.ndjson` | `benchmark.sh` | Time window, log name, and exit code of each measurement |
+| `run.json` | `benchmark.sh` | Load settings and the commit under test |
+| `measurements.ndjson` | `benchmark.sh` | Time window, log name, and exit code of each measurement, and the length of its warm-up |
 | `*.log` | wrk2 | Original output, one file for each measurement |
 | `summary.json` | `verify-run.mjs` | All evidence, environment details, and verdicts |
 | `summary.md` | `verify-run.mjs` | The same results as tables |

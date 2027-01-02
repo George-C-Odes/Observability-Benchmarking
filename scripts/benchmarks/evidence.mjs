@@ -23,6 +23,7 @@ export function parseWrkLog(text) {
   }
   const unitSeconds = milliseconds[total[3]] / 1000;
   return {
+    url: /^Running \S+ test @ (\S+)$/m.exec(text)?.[1] ?? null,
     requests: Number(total[1]),
     seconds: Number(total[2]) * unitSeconds,
     // wrk2 prints two decimals of a unit that grows with the duration, such as 3.00m.
@@ -53,13 +54,16 @@ export function queries({ service, mode }) {
   };
 }
 
-// Alloy labels the processes of each container with its ID. "window" is the length of the measurement in seconds.
-export function resourceQueries(containerId, window) {
+// Alloy labels the processes of each container with its ID. "measured" is the length of the measurement
+// in seconds, "observed" the time between the two readings of the CPU counter.
+export function resourceQueries(containerId, measured, observed) {
   if (!/^[\da-f]{64}$/.test(containerId)) throw new Error(`Not a container ID: ${containerId}`);
   const container = `container_id="${containerId}"`;
   return {
     cpu: `namedprocess_namegroup_cpu_seconds_total{${container}}`,
-    memory: `max_over_time(namedprocess_namegroup_memory_bytes{${container},memtype="proportionalResident"}[${window}s])`,
+    // The first reading returns a sample that is up to one scrape interval of 15 s older.
+    resets: `resets(namedprocess_namegroup_cpu_seconds_total{${container}}[${observed + 15}s])`,
+    memory: `max_over_time(namedprocess_namegroup_memory_bytes{${container},memtype="proportionalResident"}[${measured}s])`,
   };
 }
 
@@ -95,11 +99,21 @@ export function quantileLimit(buckets, share) {
   return Number.isFinite(limit) ? limit : null;
 }
 
+// The counters start at zero whenever Alloy starts, and a new Alloy container begins new series. Either
+// loses CPU time, even if the counter has passed its old value again.
+function uninterrupted(before, after, resets) {
+  const started = byLabels(before);
+  const ended = byLabels(after);
+  return started.size > 0 && started.size === ended.size
+    && [...ended].every(([key, { value }]) => value >= started.get(key)?.value)
+    && resets.every(({ value }) => Number(value[1]) === 0);
+}
+
 // CPU time for each request, the share of the CPU limit in use, and the highest memory use. Null without
-// evidence for the whole window: the counter starts at zero whenever Alloy starts.
-export function resourceEvidence({ cpuBefore, cpuAfter, memory, newest }, { start, end, cpus, requests }) {
+// evidence for the whole window.
+export function resourceEvidence({ cpuBefore, cpuAfter, cpuResets, memory, newest }, { start, end, cpus, requests }) {
   const cpuSeconds = total(growth(cpuBefore, cpuAfter));
-  const counted = cpuBefore.length > 0 && newest >= end && cpuSeconds >= 0 && requests > 0;
+  const counted = uninterrupted(cpuBefore, cpuAfter, cpuResets) && newest >= end && requests > 0;
   return {
     cpuMsPerRequest: counted ? 1000 * cpuSeconds / requests : null,
     cpuShare: counted ? cpuSeconds / (cpus * (end - start)) : null,
@@ -136,15 +150,22 @@ function plannedSeconds(duration) {
   return match ? Number(match[1]) * milliseconds[match[2] || 's'] / 1000 : 0;
 }
 
+// wrk2 also exits with 0 when it is interrupted, so its exit code does not prove a complete warm-up.
+// A null exit code means that the run has no warm-up; only publication requires one.
+function warmupProblem({ warmup, warmupExitCode, warmupSeconds }) {
+  if (warmupExitCode === null) return '';
+  if (warmupExitCode !== 0) return 'the warm-up did not complete';
+  return warmupSeconds >= 0.99 * plannedSeconds(warmup) ? '' : `the warm-up ended after ${warmupSeconds ?? 'an unknown number of'} s instead of ${warmup}`;
+}
+
 // failed: the load itself went wrong. unverified: nothing to compare with.
 // disputed: both sides reported, but not the same. verified: both agree.
-export function judge(client, server, { exitCode, warmupExitCode, connections, duration, wallSeconds }) {
+export function judge(client, server, { url, exitCode, connections, duration, wallSeconds, ...warmup }) {
   if (!client) return { verdict: 'failed', reasons: ['wrk2 wrote no result'] };
   const failures = [
+    client.url === url ? '' : `the log belongs to ${client.url ?? 'an unknown address'}`,
     exitCode === 0 ? '' : `wrk2 exited with code ${exitCode}`,
-    // null means that the run has no warm-up; only publication requires one.
-    warmupExitCode === 0 || warmupExitCode === null ? '' : 'the warm-up did not complete',
-    // wrk2 also exits with 0 when it is interrupted.
+    warmupProblem(warmup),
     client.seconds < 0.99 * plannedSeconds(duration) ? `the load ended after ${client.seconds} s instead of ${duration}` : '',
     client.errors === 0 ? '' : `wrk2 reported ${client.errors} errors`,
     server.errors === 0 ? '' : `the service answered ${server.errors} requests with an error`,
@@ -176,6 +197,14 @@ function medianOf(measurements, read) {
   return values.length > 0 ? median(values) : null;
 }
 
+// The state of the repository when the run started. A later look cannot tell: changes that were
+// measured may have been committed or reverted in the meantime.
+function sourceProblem(source, commit) {
+  if (!source) return 'the run did not record its commit (WRK_SOURCE)';
+  if (source.endsWith('-dirty')) return 'the repository had uncommitted changes when the run started';
+  return commit && source !== commit ? 'the commit is not the one that the run started with' : '';
+}
+
 // Reasons that prevent publication of the whole run, whatever its measurements say.
 export function publicationProblems(settings, environment) {
   const stale = Object.entries(environment.containers).filter(([, container]) => !container?.measured).map(([service]) => service);
@@ -183,6 +212,7 @@ export function publicationProblems(settings, environment) {
     plannedSeconds(settings.warmup) < protocol.warmupSeconds ? `the warm-up is shorter than ${protocol.warmupSeconds} s` : '',
     plannedSeconds(settings.duration) < protocol.durationSeconds ? `the measurement is shorter than ${protocol.durationSeconds} s` : '',
     environment.commit ? '' : 'the commit is unknown',
+    sourceProblem(settings.source, environment.commit),
     environment.uncommittedChanges === false ? '' : 'the repository has uncommitted changes, or its state is unknown',
     stale.length > 0 ? `the measured container is gone or has restarted: ${stale.join(', ')}` : '',
   ].filter(Boolean);

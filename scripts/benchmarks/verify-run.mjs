@@ -19,11 +19,24 @@ export function latestRun(directory) {
   return path.join(directory, runs.at(-1));
 }
 
+// Each measurement counts as one iteration, so a repeated one would replace a test that never ran.
+function rejectRepeats(measurements) {
+  for (const key of [({ url, iteration }) => `iteration ${iteration} of ${url}`, ({ log }) => `log ${log}`]) {
+    const names = measurements.map(key);
+    const repeated = names.find((name, index) => names.indexOf(name) !== index);
+    if (repeated) throw new Error(`The run contains ${repeated} more than once`);
+  }
+  const ordered = measurements.toSorted((a, b) => a.start - b.start);
+  const overlap = ordered.find(({ start }, index) => index > 0 && start < ordered[index - 1].end);
+  if (overlap) throw new Error(`The measurement in ${overlap.log} overlaps with another one`);
+}
+
 export function readRun(directory) {
   const settings = JSON.parse(readFileSync(path.join(directory, 'run.json'), 'utf8'));
   if (settings.schema !== 1) throw new Error(`Unsupported run schema: ${settings.schema}`);
   const measurements = readFileSync(path.join(directory, 'measurements.ndjson'), 'utf8').split('\n').filter(Boolean)
     .map((line) => JSON.parse(line));
+  rejectRepeats(measurements);
   return { settings, measurements };
 }
 
@@ -61,11 +74,11 @@ export async function collect(query, { url, start, settled }) {
 }
 
 export async function collectResources(query, { start, end, settled }, containerId) {
-  const { cpu, memory } = resourceQueries(containerId, end - start);
-  const [cpuBefore, cpuAfter, peaks, newest] = await Promise.all([
-    query(cpu, start), query(cpu, settled), query(memory, end), query(freshnessQuery(cpu), settled),
+  const { cpu, resets, memory } = resourceQueries(containerId, end - start, settled - start);
+  const [cpuBefore, cpuAfter, cpuResets, peaks, newest] = await Promise.all([
+    query(cpu, start), query(cpu, settled), query(resets, settled), query(memory, end), query(freshnessQuery(cpu), settled),
   ]);
-  return { cpuBefore, cpuAfter, memory: peaks, newest: Number(newest[0]?.value[1] ?? 0) };
+  return { cpuBefore, cpuAfter, cpuResets, memory: peaks, newest: Number(newest[0]?.value[1] ?? 0) };
 }
 
 const unknownResources = { cpuMsPerRequest: null, cpuShare: null, peakMemoryMb: null };
@@ -76,15 +89,15 @@ export async function verify(directory, query, environment = readEnvironment) {
   const described = environment(services, settings.startedAt);
   const checked = [];
   for (const measurement of measurements) {
-    const { start, end, exitCode, warmupExitCode } = measurement;
-    const { connections, duration } = settings;
+    const { url, start, end, exitCode, warmupExitCode, warmupSeconds } = measurement;
+    const { connections, duration, warmup } = settings;
     const client = parseWrkLog(readLog(directory, measurement.log));
     const server = serverEvidence(await collect(query, measurement), end);
-    const container = described.containers[parseTarget(measurement.url).service];
+    const container = described.containers[parseTarget(url).service];
     const resources = container?.measured && end > start
       ? resourceEvidence(await collectResources(query, measurement, container.id), { start, end, cpus: container.cpus, requests: server.requests })
       : unknownResources;
-    const context = { exitCode, warmupExitCode, connections, duration, wallSeconds: end - start };
+    const context = { url, exitCode, warmup, warmupExitCode, warmupSeconds, connections, duration, wallSeconds: end - start };
     checked.push({ ...measurement, client, server, resources, ...judge(client, server, context) });
   }
   const problems = publicationProblems(settings, described);
@@ -168,6 +181,7 @@ export function renderSummary({ settings, environment, problems, targets, measur
     '## Environment',
     '',
     `- Started: ${new Date(settings.startedAt * 1000).toISOString()}`,
+    `- Commit when started: ${settings.source ? `\`${settings.source}\`` : 'not recorded'}`,
     `- Commit when verified: \`${commit}\`${environment.uncommittedChanges ? ', with uncommitted changes' : ''}`,
     `- Host: ${host.cpu}, ${host.threads} threads, ${host.memoryGb} GB, ${host.os}; Docker ${environment.docker ?? 'unknown'}`,
     '',

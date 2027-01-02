@@ -41,6 +41,14 @@ export function hasUncommittedChanges(git, execute = run) {
   return changes === null ? null : changes !== '';
 }
 
+// The commit, marked if the working tree differs from it. Null if Git cannot tell.
+export function describeSource(git = gitLocations.find((location) => existsSync(location)), execute = run) {
+  const commit = git ? execute(git, ['rev-parse', 'HEAD']) : null;
+  const changed = commit ? hasUncommittedChanges(git, execute) : null;
+  if (changed === null) return null;
+  return changed ? `${commit}-dirty` : commit;
+}
+
 // Returns null for what cannot be determined; a missing detail must not stop the comparison.
 export function readEnvironment(services, startedAt, execute = run) {
   const git = gitLocations.find((location) => existsSync(location));

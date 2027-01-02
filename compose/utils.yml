@@ -235,6 +235,8 @@ services:
       WRK_SETTLE: ${WRK_SETTLE:-30}
       WRK_DURATION: ${WRK_DURATION}
       WRK_RATE: ${WRK_RATE}
+      # Commit under test, recorded with the run; set it with scripts/benchmarks/describe-source.mjs
+      WRK_SOURCE: ${WRK_SOURCE:-}
 
       WRK_SAVE_LOGS: ${WRK_SAVE_LOGS}
       WRK_BENCH_DIR: /benchmarks

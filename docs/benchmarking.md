@@ -72,11 +72,14 @@ Start only a few services at a time. Under sustained load, Alloy and Tempo toget
 Run the saturation test with the protocol for published results, and verify it when it has finished:
 
 ```bash
+WRK_SOURCE="$(node scripts/benchmarks/describe-source.mjs)" \
 WRK_WARMUP=180s WRK_DURATION=180s WRK_ITERATIONS=3 WRK_EXIT_AFTER_AUTORUN=true \
   docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
 docker logs -f wrk2
 node scripts/benchmarks/verify-run.mjs
 ```
+
+`WRK_SOURCE` records the commit, and whether the repository had uncommitted changes, when the run starts. A run without it cannot be published.
 
 Then repeat these commands with `WRK_RATE=3000` for the fixed-rate test. Remove the Django endpoints from `config/benchmark-targets.txt` for this run, and test them in a run of their own with `WRK_RATE=300`. The verification does not accept a service at the wrong fixed rate, or one that did not reach it.
 
@@ -93,7 +96,7 @@ The output of a load generator is not sufficient evidence for a published figure
 | `unverified` | The service's metrics did not arrive                                        |
 | `failed`     | wrk2 wrote no result or ended early, the warm-up failed, or errors occurred |
 
-The tolerance is one request for each connection plus 0.1% of the total. A figure may be published only if all iterations are verified, the run followed the procedure above, and the repository had no uncommitted changes.
+The tolerance is one request for each connection plus 0.1% of the total. A figure may be published only if all iterations are verified, the run followed the procedure above, and the repository had no uncommitted changes and was at the same commit when the run started and when it was verified.
 
 The same counters can be inspected in Grafana through `hello_request_count_total`:
 

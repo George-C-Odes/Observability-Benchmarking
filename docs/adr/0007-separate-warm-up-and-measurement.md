@@ -50,7 +50,7 @@ After the warm-up and after the measurement, the script waits for 30 seconds wit
 
 ### Confirmation
 
-`verify-run.mjs` marks a run as not publishable if its warm-up, duration, or number of iterations is below these values, if the repository has uncommitted changes, or if a container was replaced after the run. The defaults in `compose/.env` are shorter and intended for a quick check.
+`verify-run.mjs` marks a run as not publishable if its warm-up, duration, or number of iterations is below these values, if the repository had uncommitted changes or was at another commit when the run started, or if a container was replaced after the run. The defaults in `compose/.env` are shorter and intended for a quick check.
 
 ## Pros and Cons of the Options
 

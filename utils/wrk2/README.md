@@ -95,6 +95,7 @@ The command needs Node.js 24 or later and the running observability stack. Run i
 A published run needs the protocol in [ADR-0007](../../docs/adr/0007-separate-warm-up-and-measurement.md):
 
 ```bash
+WRK_SOURCE="$(node scripts/benchmarks/describe-source.mjs)" \
 WRK_WARMUP=180s WRK_DURATION=180s WRK_ITERATIONS=3 WRK_EXIT_AFTER_AUTORUN=true \
   docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
 docker logs -f wrk2
@@ -167,6 +168,9 @@ The `wrk2` service in `compose/utils.yml` wires these (you can override via `.en
   - `WRK_SETTLE` (whole seconds without a unit; time without load after each warm-up and measurement, so that telemetry can arrive)
   - `WRK_DURATION` (e.g. `30s`, `3m`)
   - `WRK_RATE` (required for wrk2 `-R`; 120000 for the saturation test, 3000 or 300 for the [fixed-rate test](../../docs/adr/0008-measure-at-a-sustainable-rate.md))
+
+- Evidence:
+  - `WRK_SOURCE` (commit under test, from `node scripts/benchmarks/describe-source.mjs`; required for a published run)
 
 - Looping:
   - `WRK_SLEEP_INIT` (seconds)

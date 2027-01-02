@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { temporaryDirectory } from '../test-helpers.mjs';
-import { describeContainer, gitLocations, hasUncommittedChanges, readEnvironment, run } from './environment.mjs';
+import { describeContainer, describeSource, gitLocations, hasUncommittedChanges, readEnvironment, run } from './environment.mjs';
 import { growth, judge, median, parseTarget, parseWrkLog, publicationProblems, quantileLimit, queries, resourceEvidence, resourceQueries, serverEvidence, summarize } from './evidence.mjs';
 import { collect, latestRun, mimirClient, renderSummary, verify } from './verify-run.mjs';
 
@@ -21,9 +21,9 @@ const log = `Running 30s test @ ${url}
 Requests/sec:  10000.00
 Transfer/sec:      4.74MB
 `;
-const client = { requests: 300_000, seconds: 30, rounding: 0.005, requestsPerSecond: 10_000, errors: 0, latencyMs: {} };
+const client = { url, requests: 300_000, seconds: 30, rounding: 0.005, requestsPerSecond: 10_000, errors: 0, latencyMs: {} };
 const server = { requests: 300_150, applicationRequests: 300_150, errors: 0, decreased: false, complete: true, spans: 150_000, meanMs: 1, p99LimitMs: 2 };
-const context = { exitCode: 0, warmupExitCode: 0, connections: 200, duration: '30s', wallSeconds: 30 };
+const context = { url, exitCode: 0, warmup: '30s', warmupExitCode: 0, warmupSeconds: 30, connections: 200, duration: '30s', wallSeconds: 30 };
 const containerId = 'ab'.repeat(32);
 const sample = (value, metric = {}) => ({ metric, value: [0, String(value)] });
 
@@ -96,7 +96,7 @@ test('verifies a result only when both counters agree with wrk2', () => {
 test('disputes a rate that does not follow from the requests and the duration', () => {
   assert.match(judge({ ...client, requestsPerSecond: 10_100 }, server, context).reasons.join(), /10100 requests\/s, but 300000 requests in 30 s/);
   // From a real log: 3.00m stands for anything between 179.7 s and 180.3 s.
-  const long = { requests: 5_952_998, seconds: 180, rounding: 0.3, requestsPerSecond: 33_072.15, errors: 0 };
+  const long = { url, requests: 5_952_998, seconds: 180, rounding: 0.3, requestsPerSecond: 33_072.15, errors: 0 };
   const counted = { ...server, requests: 5_953_184, applicationRequests: 5_953_184 };
   const options = { ...context, duration: '3m', wallSeconds: 180 };
   assert.equal(judge(long, counted, options).verdict, 'verified');
@@ -107,9 +107,18 @@ test('fails a measurement without its warm-up or its full duration', () => {
   for (const warmupExitCode of [1, undefined]) {
     assert.match(judge(client, server, { ...context, warmupExitCode }).reasons.join(), /warm-up did not complete/);
   }
-  assert.equal(judge(client, server, { ...context, warmupExitCode: null }).verdict, 'verified');
+  // An interrupted wrk2 exits with 0.
+  assert.match(judge(client, server, { ...context, warmupSeconds: 4 }).reasons.join(), /warm-up ended after 4 s instead of 30s/);
+  assert.equal(judge(client, server, { ...context, warmupSeconds: undefined }).verdict, 'failed');
+  assert.equal(judge(client, server, { ...context, warmupExitCode: null, warmupSeconds: null }).verdict, 'verified');
   const interrupted = judge(client, server, { ...context, duration: '180s' });
   assert.deepEqual(interrupted, { verdict: 'failed', reasons: ['the load ended after 30 s instead of 180s'] });
+});
+
+test('fails a log that belongs to another target', () => {
+  const other = parseWrkLog(log.replace(url, 'http://helidon-mp-native:8080/hello/virtual'));
+  assert.deepEqual(judge(other, server, context), { verdict: 'failed', reasons: ['the log belongs to http://helidon-mp-native:8080/hello/virtual'] });
+  assert.equal(judge(parseWrkLog(log.replace(/^Running.*$/m, '')), server, context).verdict, 'failed');
 });
 
 test('does not verify a failed load or missing telemetry', () => {
@@ -168,13 +177,17 @@ test('accepts a fixed rate only from the service it is meant for, and only if it
 });
 
 test('withholds a run that does not follow the protocol or cannot be traced', () => {
-  const settings = { warmup: '3m', duration: '180s' };
+  const settings = { warmup: '3m', duration: '180s', source: 'abc' };
   const environment = { commit: 'abc', uncommittedChanges: false, containers: { go: { measured: true } } };
   assert.deepEqual(publicationProblems(settings, environment), []);
   for (const [changedSettings, changedEnvironment, reason] of [
     [{ warmup: '0' }, {}, /warm-up is shorter/],
     [{ warmup: '179s' }, {}, /warm-up is shorter/],
     [{ duration: '30s' }, {}, /measurement is shorter/],
+    [{ source: null }, {}, /did not record its commit/],
+    [{ source: undefined }, {}, /did not record its commit/],
+    [{ source: 'abc-dirty' }, {}, /had uncommitted changes when the run started/],
+    [{ source: 'def' }, {}, /not the one that the run started with/],
     [{}, { commit: null }, /commit is unknown/],
     [{}, { uncommittedChanges: true }, /uncommitted changes/],
     [{}, { uncommittedChanges: null }, /uncommitted changes/],
@@ -189,17 +202,23 @@ test('withholds a run that does not follow the protocol or cannot be traced', ()
 
 test('measures CPU time and memory only for the whole window', () => {
   const evidence = { cpuBefore: [sample(10, { mode: 'user' }), sample(1, { mode: 'system' })], memory: [sample(200 * 1024 ** 2)],
-    cpuAfter: [sample(30, { mode: 'user' }), sample(11, { mode: 'system' })], newest: 50 };
+    cpuAfter: [sample(30, { mode: 'user' }), sample(11, { mode: 'system' })], cpuResets: [sample(0, { mode: 'user' }), sample(0, { mode: 'system' })], newest: 50 };
   const window = { start: 20, end: 50, cpus: 2, requests: 10_000 };
   assert.deepEqual(resourceEvidence(evidence, window), { cpuMsPerRequest: 3, cpuShare: 0.5, peakMemoryMb: 200 });
-  for (const changes of [{ cpuBefore: [] }, { newest: 49 }, { cpuAfter: [sample(0, { mode: 'user' })] }]) {
+  const cpu = (user, system, labels = {}) => [sample(user, { mode: 'user', ...labels }), sample(system, { mode: 'system', ...labels })];
+  for (const changes of [
+    { cpuBefore: [] }, { newest: 49 }, { cpuAfter: [sample(30, { mode: 'user' })] },
+    // Alloy restarted: one mode is below its old value, both have passed it, or the series are new.
+    { cpuAfter: cpu(130, 0) }, { cpuResets: [sample(1, { mode: 'user' })] }, { cpuAfter: cpu(30, 11, { instance: 'new' }) },
+  ]) {
     assert.equal(resourceEvidence({ ...evidence, ...changes }, window).cpuMsPerRequest, null);
   }
   assert.deepEqual(resourceEvidence({ ...evidence, memory: [] }, { ...window, requests: 0 }), { cpuMsPerRequest: null, cpuShare: null, peakMemoryMb: null });
-  const { cpu, memory } = resourceQueries(containerId, 30);
-  assert.equal(cpu, `namedprocess_namegroup_cpu_seconds_total{container_id="${containerId}"}`);
-  assert.match(memory, /^max_over_time\(.*memtype="proportionalResident"}\[30s]\)$/);
-  assert.throws(() => resourceQueries('go"}', 30), /Not a container ID/);
+  const selectors = resourceQueries(containerId, 30, 60);
+  assert.equal(selectors.cpu, `namedprocess_namegroup_cpu_seconds_total{container_id="${containerId}"}`);
+  assert.equal(selectors.resets, `resets(${selectors.cpu}[75s])`);
+  assert.match(selectors.memory, /^max_over_time\(.*memtype="proportionalResident"}\[30s]\)$/);
+  assert.throws(() => resourceQueries('go"}', 30, 60), /Not a container ID/);
 });
 
 test('asks Mimir for a vector and reports every other answer', async () => {
@@ -259,8 +278,14 @@ test('counts new files as uncommitted, except published runs', { skip: git ? fal
   mkdirSync(path.join(root, 'results/published/20270101_000000'), { recursive: true });
   writeFileSync(path.join(root, 'results/published/20270101_000000/summary.md'), '');
   assert.equal(changed(), false);
+  const commit = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', 'test'];
+  assert.equal(describeSource(git, inRoot), null, 'A repository without a commit has no source');
+  inRoot(git, commit);
+  assert.match(describeSource(git, inRoot), /^[\da-f]{40}$/);
   writeFileSync(path.join(root, 'results/other.md'), '');
   assert.equal(changed(), true);
+  assert.match(describeSource(git, inRoot), /^[\da-f]{40}-dirty$/);
+  assert.equal(describeSource(undefined, () => null), null);
 });
 
 test('keeps going when a container or the repository cannot be read', (t) => {
@@ -279,14 +304,15 @@ test('verifies a recorded run from its files and renders it', async (t) => {
   for (const name of ['20270101_000000', '20270102_000000', 'notes']) mkdirSync(path.join(root, name));
   const directory = latestRun(root);
   assert.equal(path.basename(directory), '20270102_000000');
-  const settings = { schema: 1, runId: '20270102_000000', startedAt, threads: 5, connections: 200, rate: 120_000, warmup: '120s', settle: 30, duration: '30s', iterations: 1, targets: 1 };
-  const measurement = { url, iteration: 1, log: 'a.log', start: 1000, end: 1030, settled: 1060, exitCode: 0, warmupExitCode: 0 };
+  const settings = { schema: 1, runId: '20270102_000000', startedAt, threads: 5, connections: 200, rate: 120_000, warmup: '120s', settle: 30, duration: '30s', iterations: 1, targets: 1, source: 'abc' };
+  const measurement = { url, iteration: 1, log: 'a.log', start: 1000, end: 1030, settled: 1060, exitCode: 0, warmupExitCode: 0, warmupSeconds: 120 };
   const save = (name, text) => writeFileSync(path.join(directory, name), text);
   save('run.json', JSON.stringify(settings));
   save('measurements.ndjson', `${JSON.stringify(measurement)}\n`);
   save('a.log', log);
   const query = (counted) => async (selector, time) => {
     if (selector.startsWith('max(timestamp')) return [sample(1045)];
+    if (selector.startsWith('resets(')) return [sample(0)];
     return [sample(time === 1000 ? 5 : counted + 5, { http_response_status_code: '200', le: '0.01' })];
   };
   const environment = () => ({ commit: 'abc', uncommittedChanges: true, docker: '29', host: { cpu: 'CPU', threads: 32, memoryGb: 32, os: 'Linux' },
@@ -296,11 +322,21 @@ test('verifies a recorded run from its files and renders it', async (t) => {
   const text = renderSummary(report);
   assert.match(text, /\| go \| virtual \| 1 \| 10,000 \| 10,003 \| 0\.0% \| 100\.0% \| verified \| no \|/);
   assert.match(text, /\| go \| virtual \| no \| n\/a \| n\/a \| [\d.]+ \| 10\.00 \| 1000\.000 \| [\d.]+% \| 0 \|/);
+  assert.match(text, /Commit when started: `abc`/);
   assert.match(text, /with uncommitted changes/);
   assert.match(text, /\| gone \| not found \|/);
   assert.match(text, /cannot be published[^]*measurement is shorter than 180 s[^]*restarted: gone/);
   assert.doesNotMatch(text, /need attention/);
   assert.match(renderSummary(await verify(directory, query(200_000), environment)), /need attention[^]*disputed: the HTTP metric counted 200000/);
+  for (const [changes, reason] of [
+    [{}, /iteration 1 of http:\/\/go:8080\/hello\/virtual more than once/],
+    [{ iteration: 2 }, /log a\.log more than once/],
+    [{ iteration: 2, log: 'b.log' }, /b\.log overlaps with another one/],
+    [{ iteration: 2, log: 'b.log', start: 1029, end: 1059 }, /b\.log overlaps/],
+  ]) {
+    save('measurements.ndjson', `${JSON.stringify(measurement)}\n${JSON.stringify({ ...measurement, ...changes })}\n`);
+    await assert.rejects(verify(directory, query(300_100), environment), reason);
+  }
   save('measurements.ndjson', JSON.stringify({ ...measurement, log: '../a.log' }));
   await assert.rejects(verify(directory, query(1), environment), /Unexpected log name/);
   save('run.json', JSON.stringify({ ...settings, schema: 2 }));

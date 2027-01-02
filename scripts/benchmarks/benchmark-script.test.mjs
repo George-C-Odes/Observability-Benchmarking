@@ -16,6 +16,7 @@ const targets = ['http://go:8080/hello/virtual', 'http://vertx-jvm:8080/hello/re
 const fakeWrk = `#!/usr/bin/env bash
 echo "$*" >> calls.log
 echo "Requests/sec: 1"
+[[ "$*" != *-d2s* ]] || sleep 2
 [[ "$*" != *broken* && "$*" != *-d13s* ]]
 `;
 
@@ -68,7 +69,7 @@ test('warms up each target and records the window of its measurement', { skip },
   const { settings, measurements } = readRun(directory);
   assert.deepEqual(settings, {
     schema: 1, runId: runs[0], startedAt: settings.startedAt, threads: 4, connections: 200, rate: 500,
-    warmup: '5s', settle: 1, duration: '7s', iterations: 1, targets: 2,
+    warmup: '5s', settle: 1, duration: '7s', iterations: 1, targets: 2, source: null,
   });
   assert.deepEqual(measurements.map(({ url, iteration, exitCode, warmupExitCode }) => [url, iteration, exitCode, warmupExitCode]),
     targets.map((url) => [url, 1, 0, 0]));
@@ -76,6 +77,31 @@ test('warms up each target and records the window of its measurement', { skip },
     assert.ok(start >= settings.startedAt && end >= start && settled >= end + 1, JSON.stringify({ start, end, settled }));
     assert.equal(readFileSync(path.join(directory, log), 'utf8'), 'Requests/sec: 1\n');
   }
+});
+
+test('records how long the warm-up really ran, and the commit under test', { skip }, (t) => {
+  const source = `${'0a'.repeat(20)}-dirty`;
+  const root = temporaryDirectory(t, 'benchmark-script-');
+  const options = { WRK_WARMUP: '2s', WRK_SETTLE: '0', WRK_SOURCE: source };
+  assert.equal(start(root, options, [targets[0]]).status, 0);
+  const exported = path.join(root, 'export');
+  const { settings, measurements } = readRun(path.join(exported, readdirSync(exported)[0]));
+  assert.equal(settings.source, source);
+  assert.ok(measurements[0].warmupSeconds >= 2, `${measurements[0].warmupSeconds}`);
+  // The fake load generator returns at once, as an interrupted one does.
+  assert.ok(readRun(benchmark(t, { WRK_SETTLE: '0' }, [targets[0]]).directory).measurements[0].warmupSeconds < 5);
+  assert.equal(readRun(benchmark(t, { WRK_WARMUP: '0', WRK_SETTLE: '0' }, [targets[0]]).directory).measurements[0].warmupSeconds, null);
+});
+
+test('refuses a repeated target and an unknown source, before any load', { skip }, (t) => {
+  const root = temporaryDirectory(t, 'benchmark-script-');
+  const repeated = start(root, {}, [targets[0], targets[1], targets[0]]);
+  assert.equal(repeated.status, 2, repeated.stdout);
+  assert.match(repeated.stdout, /hello\/virtual is listed more than once/);
+  const unknown = start(root, { WRK_SOURCE: 'main' });
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stdout, /WRK_SOURCE must be the output of/);
+  assert.equal(existsSync(path.join(root, 'calls.log')), false);
 });
 
 test('records a failed measurement and continues', { skip }, (t) => {
