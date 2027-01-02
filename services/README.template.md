@@ -2,7 +2,7 @@
 
 # Services
 
-The benchmarked services, one directory per language and framework. Each one serves the same endpoints with the same work per request; the [benchmark contract](../docs/benchmarking.md) defines what must be equal, and the [integration tests](../integration-tests/README.md) check it.
+The benchmarked services, one directory per language and framework. Each one serves an endpoint for every threading model that it supports, and all endpoints do the same work per request; the [benchmark contract](../docs/benchmarking.md) defines what must be equal, and the [integration tests](../integration-tests/README.md) check it.
 
 | Framework | Guide | Thread models |
 |-----------|-------|---------------|

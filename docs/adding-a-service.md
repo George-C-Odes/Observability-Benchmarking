@@ -42,6 +42,8 @@ A separate load generator is not required. One wrk2 container sends requests to 
 | `integration-tests/services.txt` | Port, health check, and expected response for the integration tests |
 | `utils/nextjs-dash/lib/serviceCatalog.ts` | Service and endpoints in the dashboard |
 | `utils/orchestrator/src/main/resources/application.yml` | Health check in the dashboard |
+| `compose/utils.yml` | `<SERVICE>_ACTIONS_ENABLE` for the dashboard's controls and `ORCH_HEALTH_<SERVICE>_BASE_URL` for the health check; both are off without it |
+| `config/alloy/config.alloy` | Name of the service in the list of containers that eBPF profiles |
 
 ### 4. Check parity
 
@@ -58,7 +60,7 @@ They compare the response, the spans, the metrics, and the settings of the runni
 - Add framework-specific settings and their reasons to the [tuning register](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#tuning-register). [ADR-0004](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0004-document-framework-tuning) defines which settings are allowed.
 - Add the service to the tables of the [tools page](https://george-c-odes.github.io/Observability-Benchmarking/docs/tools-technologies), the [architecture page](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture), and the [getting started guide](https://george-c-odes.github.io/Observability-Benchmarking/docs/getting-started#services).
 
-Pages with a `*.template.md` file are generated. Edit the template and run `node scripts/readmes/render-readmes.mjs`.
+Pages with a `*.template.md` file are generated. Edit the template, not the output. Add a new template to `scripts/readmes/render-readmes.manifest.json`, because the renderer skips templates that are not listed. Then run `node scripts/readmes/render-readmes.mjs`.
 
 ### 6. Measure it
 

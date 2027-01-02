@@ -40,8 +40,8 @@ The [POM](pom.xml) contains the full list. `NATIVE_IMAGE_MAX_HEAP` (default `8g`
 From the repository root:
 
 ```bash
-docker compose --project-directory compose --profile=SERVICES build spring-native-netty
-docker compose --project-directory compose --profile=SERVICES up -d spring-native-netty
+docker compose --project-directory compose --profile=OBS --profile=SERVICES build spring-native-netty
+docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-native-netty
 curl "http://localhost:8085/hello/reactive?log=true"
 ```
 

@@ -61,7 +61,7 @@ Review HTTP/Core compatibility when changing release lines; the synchronizer doe
 
 These are set in [application.conf](src/main/resources/application.conf):
 
-- Fork-join dispatcher with 2 threads per CPU, and up to 128 messages per actor before it yields
+- Fork-join dispatcher with 2 threads per CPU, at least 2 and at most 8, and up to 128 messages per actor before it yields
 - At most 2048 connections, and an accept backlog of 8192
 - Up to 32 pipelined requests per connection; wrk2 does not use pipelining
 

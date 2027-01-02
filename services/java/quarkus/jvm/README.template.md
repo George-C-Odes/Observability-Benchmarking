@@ -53,8 +53,8 @@ The `quarkus-micrometer-opentelemetry` extension exports traces, metrics, and lo
 From the repository root:
 
 ```bash
-docker compose --project-directory compose --profile=SERVICES build quarkus-jvm
-docker compose --project-directory compose --profile=SERVICES up -d quarkus-jvm
+docker compose --project-directory compose --profile=OBS --profile=SERVICES build quarkus-jvm
+docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d quarkus-jvm
 curl "http://localhost:8086/hello/virtual?log=true"
 ```
 

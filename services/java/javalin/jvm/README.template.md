@@ -36,7 +36,7 @@ Only the route of the selected `THREAD_MODE` is registered. The other one return
 - `SERVICE_PORT` (default `8080`)
 - `THREAD_MODE` (default `platform`)
 - `CACHE_SIZE` (default `50000`)
-- `JETTY_MAX_THREADS` and `JETTY_MIN_THREADS` (default `0`, which selects the sizes in the [tuning register](../../../../docs/benchmarking.md#tuning-register))
+- `JETTY_MAX_THREADS` (default `0`, which means 8 per CPU) and `JETTY_MIN_THREADS` (default `0`, which means one per CPU, at least 2). Compose sets both to the sizes in the [tuning register](../../../../docs/benchmarking.md#tuning-register). They have no effect with `THREAD_MODE=virtual`.
 - `JETTY_ACCEPT_QUEUE_SIZE` (default `10000`)
 - `JETTY_IDLE_TIMEOUT_MS` (default `60000`)
 

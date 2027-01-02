@@ -48,8 +48,8 @@ The OpenTelemetry Java agent exports traces, metrics, and logs over OTLP/gRPC to
 From the repository root:
 
 ```bash
-docker compose --project-directory compose --profile=SERVICES build spring-jvm-tomcat-platform
-docker compose --project-directory compose --profile=SERVICES up -d spring-jvm-tomcat-platform
+docker compose --project-directory compose --profile=OBS --profile=SERVICES build spring-jvm-tomcat-platform
+docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-jvm-tomcat-platform
 curl "http://localhost:8080/hello/platform?log=true"
 ```
 

@@ -449,6 +449,24 @@ body {
     background: var(--light-bg);
 }
 
+/* Throughput ranges: one fill for the heading, repeated as the edge of its rows */
+.results-group-1 { --group-fill: #8a6408; }
+.results-group-2 { --group-fill: #b8441a; }
+.results-group-3 { --group-fill: #2471a3; }
+.results-group-4 { --group-fill: #5f6b6c; }
+
+.results-group th {
+    padding: 0.65rem 1rem;
+    background: var(--group-fill);
+    color: white;
+    text-align: left;
+    font-weight: 600;
+}
+
+.results-group td:first-child {
+    border-left: 4px solid var(--group-fill);
+}
+
 /* Resources Grid */
 .resources-grid {
     display: grid;
@@ -878,6 +896,10 @@ body {
 
 /* Windows High Contrast: keep the current-page marker visible. */
 @media (forced-colors: active) {
+    .results-group th {
+        border: 1px solid CanvasText;
+    }
+
     .nav-links a[aria-current="page"] {
         border-bottom-color: CanvasText;
     }

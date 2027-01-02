@@ -209,7 +209,8 @@ Every service has the same CPU limit, memory limit, and telemetry. Thread counts
 | Micronaut JVM | Virtual threads run on the event loops (`loom-carrier: true`) | Experimental, and needs access to JDK internals; the native image stays at `false`, because it does not start with this setting |
 | Helidon | At most 512 concurrent requests, backlog 8192 | The load uses fewer connections, so the limit is never reached |
 | Spark, Javalin, Dropwizard, platform | Jetty pool of 4 to 32 threads | One thread per request, the same pool for all three |
-| Spark, Javalin, Dropwizard, virtual | Jetty pool of 2 to 8 threads | Jetty only accepts and dispatches; virtual threads run the handler |
+| Spark, virtual | Jetty pool of 2 to 8 threads | Jetty only accepts and dispatches; virtual threads run the handler |
+| Javalin, Dropwizard, virtual | The thread pool that the framework creates for virtual threads | The pool settings apply only to platform threads |
 | Vert.x | `N` event loops | One event loop per CPU: 16 loops served 29% fewer requests |
 | Pekko | Fork-join dispatcher with 2 to 8 threads (2 per CPU) | Actors share these threads; a blocked one does not idle a CPU |
 | Go | `GOMAXPROCS` = `N`, `GOGC=200` | Go has no maximum pause setting; a higher `GOGC` trades memory for fewer collections, as the heap limit does for the JVM |

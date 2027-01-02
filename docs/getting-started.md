@@ -53,7 +53,15 @@ WRK_EXIT_AFTER_AUTORUN=true docker compose --project-directory compose --profile
 docker logs -f wrk2
 ```
 
-The second command returns when the benchmark has finished. In PowerShell, set the variable first with `$env:WRK_EXIT_AFTER_AUTORUN = 'true'`.
+In PowerShell:
+
+```powershell
+$env:WRK_EXIT_AFTER_AUTORUN = 'true'
+docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
+docker logs -f wrk2
+```
+
+The last command returns when the benchmark has finished.
 
 ### 4. Verify the result
 
@@ -92,7 +100,7 @@ All of them run the same Compose files.
 
 `compose/.env` assigns each container to its profile. To leave a service out of `SERVICES`, change its `DOCKER_PROF_*` entry there.
 
-Starting the whole `SERVICES` profile builds all images, including six native ones. See [native images](#native-images) first.
+Starting the whole `SERVICES` profile builds all images, including seven native ones. See [native images](#native-images) first.
 
 ## Services
 

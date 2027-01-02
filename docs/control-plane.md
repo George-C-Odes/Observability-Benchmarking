@@ -20,7 +20,7 @@ Browser → Dashboard → Orchestrator → Docker Engine
           (/api)      (/v1)          (socket of the host)
 ```
 
-The orchestrator has access to the Docker socket, which is equivalent to administrative access to the host. Validation is therefore in one place, the orchestrator, and the browser never receives its token. [ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands) records the decision, the alternatives, and the remaining risk.
+The orchestrator has access to the Docker socket, which is equivalent to administrative access to the host. Validation is therefore in one place, the orchestrator, and the dashboard adds the token to the requests that it forwards. This does not keep the token secret: the settings page loads `compose/.env`, which contains it (see [Security](#security)). [ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands) records the decision, the alternatives, and the remaining risk.
 
 ## Start
 

@@ -244,11 +244,17 @@ test('docs colours meet WCAG AA contrast on the surfaces they sit on', () => {
     names.flatMap((name) => surfaces.map((surface) => [name, token(name), surface, minimum]));
   const lightSurfaces = ['#ffffff', token('light-bg')];
   const tableHeader = token(/^\.results-table thead \{\n\s+background: var\(--([\w-]+)\);\n\s+color: white;/m.exec(css)?.[1]);
+  const groupFills = [...css.matchAll(/^\.results-group-(\d) \{ --group-fill: (#[0-9a-f]{6}); \}$/gm)]
+    .map(([, group, fill]) => [`white on results group ${group}`, '#ffffff', fill, 4.5]);
+  const groups = [...read('docs/index.template.html').matchAll(/class="results-group results-group-\d"/g)];
+  assert.equal(groupFills.length, groups.length, 'Every group of the results table needs a fill');
+  assert.match(css, /^\.results-group th \{[^}]*background: var\(--group-fill\);\n\s+color: white;/m);
   const checks = [
     // Link and accent text on white and light-grey sections.
     ...pairs(['link-color', 'primary-strong', 'primary-stronger'], lightSurfaces, 4.5),
     // White text on the header of the results table.
     ['white', '#ffffff', tableHeader, 4.5],
+    ...groupFills,
     // Focus rings need 3:1 against the surface around them (WCAG 1.4.11).
     ...pairs(['focus-ring-on-light'], lightSurfaces, 3),
     ...pairs(['focus-ring-on-dark'], ['secondary-color', 'header-end', 'hero-bg', 'dark-bg'].map(token), 3),

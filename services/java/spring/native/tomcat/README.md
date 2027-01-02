@@ -41,8 +41,8 @@ The [POM](pom.xml) contains the full list. `NATIVE_IMAGE_MAX_HEAP` (default `8g`
 From the repository root:
 
 ```bash
-docker compose --project-directory compose --profile=SERVICES build spring-native-tomcat-platform
-docker compose --project-directory compose --profile=SERVICES up -d spring-native-tomcat-platform
+docker compose --project-directory compose --profile=OBS --profile=SERVICES build spring-native-tomcat-platform
+docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d spring-native-tomcat-platform
 curl "http://localhost:8083/hello/platform?log=true"
 ```
 

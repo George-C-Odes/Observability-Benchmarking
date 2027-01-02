@@ -67,7 +67,7 @@ The instrumentation mechanism depends on the framework: the OpenTelemetry Java a
 
 Alloy also collects three kinds of data that the services do not send:
 
-- **CPU profiles** of all containers, sampled with eBPF at 97 Hz and sent to Pyroscope.
+- **CPU profiles** of the services and most other containers, sampled with eBPF at 97 Hz and sent to Pyroscope.
 - **CPU time and memory** of each container, read from the host's process list. This is the same measurement for every language.
 - **Metrics and logs of the observability stack** itself.
 
@@ -128,7 +128,7 @@ Use a host firewall on a shared network. The [security page](https://github.com/
 ## Limits of the design
 
 - The load generator, the collector, and the stores share the host with the service under test and compete with it for resources.
-- Alloy is a single point of failure for telemetry. A restart during a measurement invalidates that measurement.
+- Alloy is a single point of failure for telemetry. A restart during a measurement can lose telemetry, and the measurement should be repeated.
 - Under overload, services and Tempo discard spans. The share of spans that reached the collector is reported with each result ([ADR-0005](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0005-report-telemetry-loss)).
 - There is no high availability, no scheduler, and no horizontal scaling. The design does not show how these services would behave in such an environment.
 

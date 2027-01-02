@@ -41,9 +41,9 @@ curl "http://localhost:8080/hello/virtual?log=true&sleep=1"
 
 ## Telemetry
 
-The service uses the OpenTelemetry Go SDK and exports over OTLP/gRPC. Compose sets all variables. For a local process, these are required:
+The service uses the OpenTelemetry Go SDK and exports over OTLP/gRPC. Compose sets all variables. For a local process that reports to the Alloy container, set:
 ```bash
-export OTEL_EXPORTER_OTLP_ENDPOINT="http://alloy:4317"
+export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 export OTEL_EXPORTER_OTLP_INSECURE="true"
 export OTEL_SERVICE_NAME="go"
 export DEPLOYMENT_ENV="local"

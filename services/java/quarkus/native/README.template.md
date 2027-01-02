@@ -33,8 +33,8 @@ Profile-guided optimization is not used.
 From the repository root:
 
 ```bash
-docker compose --project-directory compose --profile=SERVICES build quarkus-native
-docker compose --project-directory compose --profile=SERVICES up -d quarkus-native
+docker compose --project-directory compose --profile=OBS --profile=SERVICES build quarkus-native
+docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d quarkus-native
 curl "http://localhost:8087/hello/virtual?log=true"
 ```
 

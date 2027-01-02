@@ -36,7 +36,7 @@ The event stream includes:
 ## Security model
 
 - `POST /v1/run`, `POST /v1/env`, and `POST /v1/benchmark-targets` require a bearer token (`Authorization: Bearer <api-key>`). Read requests do not.
-- The API key is `orchestrator.api-key`. Its default, `change-me`, is public; change it if anyone else can reach the port.
+- The API key is `orchestrator.api-key`. Its default, `change-me`, is public. Changing it does not protect a port that others can reach: `GET /v1/env` returns the settings file, which contains the key, without a token.
 - Missing token → `401 Unauthorized`; wrong token → `403 Forbidden`.
 - If the API key is blank/unset, authentication is **disabled**.
 - Auth is enforced via the `@RequireOrchestratorAuth` name-binding annotation (JAX-RS `ContainerRequestFilter`).

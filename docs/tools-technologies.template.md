@@ -52,7 +52,7 @@ Every request reads one value from a local cache with 50,000 entries. Java servi
 | [Loki](https://grafana.com/docs/loki/latest/) | Logs | Logs carry the trace ID, which links them to Tempo |
 | [Mimir](https://grafana.com/docs/mimir/latest/) | Metrics | Compatible with Prometheus. Also the source of evidence for results |
 | [Tempo](https://grafana.com/docs/tempo/latest/) | Traces | See [trace storage](#trace-storage) |
-| [Pyroscope](https://grafana.com/docs/pyroscope/latest/) | Profiles | Receives eBPF profiles of all containers |
+| [Pyroscope](https://grafana.com/docs/pyroscope/latest/) | Profiles | Receives eBPF profiles of the services and most other containers |
 | [Grafana](https://grafana.com/docs/grafana/latest/) | Queries | Provisions data sources and links between signals, but no dashboards |
 
 ### Useful queries
@@ -87,7 +87,7 @@ JVM metrics such as memory and garbage collection are disabled by default, so th
 
 | Method | Scope | Default |
 |--------|-------|---------|
-| eBPF profiler in Alloy | All containers | Enabled |
+| eBPF profiler in Alloy | Services and most other containers | Enabled |
 | Scraping of profiling endpoints | The observability stack | Enabled |
 | Language agent (Pyroscope) | Spring, Spark, Javalin, Dropwizard, Vert.x, and Pekko on the JVM, Go, and Django | Disabled, `PROFILING_AGENT` |
 

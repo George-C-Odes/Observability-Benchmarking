@@ -40,13 +40,13 @@ There is one exception: the language-specific profiling agents send profiles dir
 
 - Good, because the collection path is defined once, in [`config.alloy`](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/config/alloy/config.alloy), and is the same for every service.
 - Good, because Alloy exports counters for the spans that it receives, refuses, and fails to send, which makes loss measurable.
-- Bad, because Alloy is a single point of failure: if it restarts during a measurement, telemetry is lost. The verification of a run detects this and rejects the result.
+- Bad, because Alloy is a single point of failure: if it restarts during a measurement, telemetry is lost. The verification reports no CPU figures for such a measurement, and disputes the result if request counts are missing. It does not reject every run in which Alloy restarted.
 - Bad, because eBPF profiling and process metrics require access to the host. Alloy runs as root in privileged mode, shares the host's process namespace, and can read the Docker socket.
 - Bad, because the version is held below 1.11. The eBPF profiler does not work on WSL 2 from that version on.
 
 ### Confirmation
 
-- [`compose-policy.test.mjs`](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/scripts/ci/compose-policy.test.mjs) lists the host access that Alloy has. Any other container that requests such access fails the check.
+- [`compose-policy.test.mjs`](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/scripts/ci/compose-policy.test.mjs) lists the host access that Alloy has, and the access of the orchestrator to the Docker socket. Any other request for such access fails the check.
 - The `telemetry` group of the [integration tests](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/integration-tests/README.md) follows a request of each service to Mimir, Loki, and Tempo.
 
 ## Pros and Cons of the Options

@@ -8,7 +8,7 @@
 [![SonarQube Cloud](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml/badge.svg)](https://github.com/George-C-Odes/Observability-Benchmarking/actions/workflows/sonar.yml)
 [![codecov](https://codecov.io/github/George-C-Odes/Observability-Benchmarking/graph/badge.svg?token=RY6UM4T2BW)](https://codecov.io/github/George-C-Odes/Observability-Benchmarking)
 
-How much throughput does a REST service achieve when every request is traced, measured, and logged by current observability tooling? This project compares 25 services in Java, Go, and Python under equal conditions, and checks each result against the telemetry of the service itself.
+How much throughput does a REST service achieve when every request is traced and measured by current observability tooling? This project compares 25 services in Java, Go, and Python under equal conditions, and checks each result against the telemetry of the service itself.
 
 **[Documentation](https://george-c-odes.github.io/Observability-Benchmarking/)** · **[Architecture](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture)** · **[Method](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking)** · **[Decision records](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/)** · **[Quality reports](https://george-c-odes.github.io/Observability-Benchmarking/quality/)**
 
@@ -27,7 +27,7 @@ It does not predict the performance of an application with a database or remote 
 ![System view: the dashboard sends commands to the orchestrator, which controls Docker. wrk2 sends requests to the service under test, which sends telemetry to Alloy. Alloy forwards it to Loki, Mimir, Tempo, and Pyroscope, which Grafana reads. The verification script compares wrk2 logs with the metrics in Mimir.](docs/images/system-view.svg)
 
 - **Services** read one value from a local cache and return it as JSON, so that the cost of framework, runtime, and telemetry is visible.
-- **Grafana Alloy** is the only collector for logs, metrics, and traces. It forwards them to Loki, Mimir, and Tempo, and profiles all containers with eBPF.
+- **Grafana Alloy** is the only collector for logs, metrics, and traces. It forwards them to Loki, Mimir, and Tempo, and profiles the services with eBPF.
 - **wrk2** sends requests at a fixed rate and records latency without coordinated omission.
 - **A dashboard and an orchestrator** start services and benchmarks. The orchestrator accepts only allowlisted Docker commands. Both are optional.
 
