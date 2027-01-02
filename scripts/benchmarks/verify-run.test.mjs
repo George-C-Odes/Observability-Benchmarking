@@ -311,6 +311,13 @@ test('counts new files as uncommitted, except published runs', { skip: git ? fal
   assert.equal(describeSource(undefined, () => null), null);
 });
 
+test('ignores the backups that the dashboard writes next to an edited file', { skip: git ? false : 'Git is not installed in a known location' }, () => {
+  // As named by TimestampedBackupFile in the orchestrator. As new files, they would mark every later run as changed.
+  const backups = ['config/benchmark-targets.txt', 'compose/.env'].map((file) => `${file}.backup.20270102_000000`);
+  assert.equal(run(git, ['check-ignore', ...backups]), backups.join('\n'));
+  assert.equal(run(git, ['check-ignore', 'config/benchmark-targets.txt']), null);
+});
+
 test('keeps going when a container or the repository cannot be read', (t) => {
   const before = process.env.DOCKER_CLI;
   process.env.DOCKER_CLI = process.execPath;

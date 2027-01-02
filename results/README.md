@@ -21,8 +21,8 @@ The environment details include the commit, host, Docker version, and for each s
 
 ## Publishing a run
 
-1. Commit all changes, then run the benchmark with the protocol in [ADR-0007](../docs/adr/0007-separate-warm-up-and-measurement.md). The commands are in the [wrk2 guide](../utils/wrk2/README.md#verifying-a-run).
-2. Run `node scripts/benchmarks/verify-run.mjs` before restarting any service.
+1. Commit all changes except the selection in `config/benchmark-targets.txt`, which does not need a commit. Then run the benchmark with the protocol in [ADR-0007](../docs/adr/0007-separate-warm-up-and-measurement.md). The commands are in the [wrk2 guide](../utils/wrk2/README.md#verifying-a-run).
+2. Run `node scripts/benchmarks/verify-run.mjs` before restarting any service and before the next commit. Keep this summary: a later check overwrites it and marks the run as not publishable, because it can no longer confirm the commit and the containers.
 3. Publish only rows marked as publishable. Repeat a run that contains other verdicts after finding the cause.
 4. Copy the run directory to `results/published/` and commit it.
 5. Update the result tables from `summary.md` and link to the run. Do not combine rows from runs with different settings.

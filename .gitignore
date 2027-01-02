@@ -171,6 +171,7 @@ db.sqlite3-journal
 output-*.txt
 
 .env.backup.*
+/config/benchmark-targets.txt.backup.*
 
 # Vitest / test report artifacts
 vitest-*.json

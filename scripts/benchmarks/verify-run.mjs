@@ -7,8 +7,8 @@ import { readEnvironment } from './environment.mjs';
 import { freshnessQuery, judge, parseTarget, parseWrkLog, protocol, publicationProblems, queries, resourceEvidence, resourceQueries, serverEvidence, summarize, tolerance } from './evidence.mjs';
 
 // Cross-checks a wrk2 run with the metrics that the services sent to Mimir (ADR-0006) and
-// writes summary.json and summary.md next to the logs. Mimir keeps the history, so a run can
-// be checked at any time within its retention.
+// writes summary.json and summary.md next to the logs. Mimir keeps the history, so the verdicts can
+// be checked again within its retention. A run is publishable only until the next commit or restart.
 const results = fileURLToPath(new URL('../../results/benchmarks/', import.meta.url));
 // 127.0.0.1, because "localhost" can resolve to an IPv6 address that Docker does not answer.
 const defaultMimir = 'http://127.0.0.1:9009';
