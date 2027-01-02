@@ -1276,7 +1276,7 @@ test('Docker CLI relay rejects edits outside the image version and digest before
     [dockerCliDockerfile, bumped.replace('ARG JAVA_RELEASE=', 'ARG JAVA_RELEASE=1'), /only the Docker CLI image version and digest/],
     [dockerCliDockerfile, bumped.replace('docker:99.1.2-cli', 'evil/docker:99.1.2-cli'), /Expected one digest-pinned stable/],
     [dockerCliDockerfile, bumped.replace('docker:99.1.2-cli', 'docker:99.1.2-rc.1-cli'), /Expected one digest-pinned stable/],
-    [dockerCliDockerfile, bumped.replace('-cli-alpine', '-dind-alpine'), /Expected one digest-pinned stable/],
+    [dockerCliDockerfile, bumped.replace('docker:99.1.2-cli', 'docker:99.1.2-dind'), /Expected one digest-pinned stable/],
     [dockerCliDockerfile, bumped.replace(/@sha256:0{64}/, ''), /Expected one digest-pinned stable/],
     [dockerCliDockerfile, `${bumped}ARG IMAGE_DOCKER_CLI=docker:1.0.0-cli@sha256:${'1'.repeat(64)}\n`, /Expected one digest-pinned stable/],
     ['README.md', 'unrelated README edit', /Refusing to overwrite/],

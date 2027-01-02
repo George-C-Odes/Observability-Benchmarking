@@ -183,7 +183,7 @@ Framework and runtime versions are defined in `compose/.env`, and a script copie
 | Service       | Cache              | cachetools                 | 8.0.5                    | Alternative cache of the Django services           |
 | Platform      | Container Runtime  | Docker Engine              | 24+                      | Container runtime                                  |
 | Platform      | Orchestration      | Docker Compose             | v2                       | Definition of the environment                      |
-| Platform      | Tooling            | Docker CLI                 | 29.10.1                  | Client inside the orchestrator image               |
+| Platform      | Tooling            | Docker CLI                 | 29.10.2                  | Client inside the orchestrator image               |
 | Build         | Build Tool         | Maven                      | 3.10.3                   | Java build                                         |
 | Build         | Package Manager    | npm                        | 12.2.3                   | Dashboard dependencies                             |
 | Quality       | Linter / Formatter | Ruff                       | 0.17.8                   | Python linter and formatter                        |
