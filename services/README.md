@@ -132,9 +132,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
   -f services/java/micronaut/jvm/Dockerfile `
-  -t micronaut-jvm:5.3.3-java25 `
-  --build-arg MICRONAUT_VERSION=5.3.3 `
-  --build-arg BUILDKIT_BUILD_NAME=micronaut-jvm:5.3.3-java25 `
+  -t micronaut-jvm:5.3.4-java25 `
+  --build-arg MICRONAUT_VERSION=5.3.4 `
+  --build-arg BUILDKIT_BUILD_NAME=micronaut-jvm:5.3.4-java25 `
   --load `
   services/java
 ```
@@ -142,9 +142,9 @@ docker buildx build `
 ```powershell
 docker buildx build `
   -f services/java/micronaut/native/Dockerfile `
-  -t micronaut-native:5.3.3-java25 `
-  --build-arg MICRONAUT_VERSION=5.3.3 `
-  --build-arg BUILDKIT_BUILD_NAME=micronaut-native:5.3.3-java25 `
+  -t micronaut-native:5.3.4-java25 `
+  --build-arg MICRONAUT_VERSION=5.3.4 `
+  --build-arg BUILDKIT_BUILD_NAME=micronaut-native:5.3.4-java25 `
   --load `
   services/java
 ```

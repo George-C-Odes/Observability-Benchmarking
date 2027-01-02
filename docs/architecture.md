@@ -44,7 +44,7 @@ A service reads one value from a local cache and returns it as JSON. The task is
 |-------------------|-------------|-------------|-----------------------------|
 | Spring Boot       | 4.2.1       | JVM, native | Platform, virtual, reactive |
 | Quarkus           | 4.0.2.1     | JVM, native | Platform, virtual, reactive |
-| Micronaut         | 5.3.3       | JVM, native | Platform, virtual, reactive |
+| Micronaut         | 5.3.4       | JVM, native | Platform, virtual, reactive |
 | Helidon SE and MP | 4.5.8       | JVM, native | Virtual                     |
 | Spark             | 3.0.5       | JVM         | Platform, virtual           |
 | Javalin           | 7.3.0       | JVM         | Platform, virtual           |

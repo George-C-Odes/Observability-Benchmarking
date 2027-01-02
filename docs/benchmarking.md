@@ -178,7 +178,7 @@ Requests per second are rounded to the closest thousand.
 **Frameworks**:
 - Spring Boot: 4.2.1 (3.5.16 also supported)
 - Quarkus: 4.0.2.1
-- Micronaut: 5.3.3
+- Micronaut: 5.3.4
 - Helidon: 4.5.8
 - Spark: 3.0.5
 - Javalin: 7.3.0
