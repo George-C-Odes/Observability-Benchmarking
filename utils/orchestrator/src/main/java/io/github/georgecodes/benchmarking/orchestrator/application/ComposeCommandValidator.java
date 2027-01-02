@@ -45,6 +45,12 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
   /** Option that reduces the output. */
   private static final String QUIET_OPTION = "--quiet";
 
+  /** Option that includes or lists volumes. */
+  private static final String VOLUMES_OPTION = "--volumes";
+
+  /** Option that selects the output format. */
+  private static final String FORMAT_OPTION = "--format";
+
   /** Compose global options, which come before the subcommand. */
   private static final CommandRule GLOBAL_OPTIONS =
       CommandRule.withoutArguments()
@@ -101,7 +107,7 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
           Map.entry(
               "down",
               forServices()
-                  .allow(ValueKind.NONE, "--remove-orphans", "-v", "--volumes")
+                  .allow(ValueKind.NONE, "--remove-orphans", "-v", VOLUMES_OPTION)
                   .allow(ValueKind.TEXT, "--rmi", "-t", TIMEOUT_OPTION)),
           Map.entry(
               "ps",
@@ -115,7 +121,7 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
                       "-q",
                       QUIET_OPTION,
                       "--services")
-                  .allow(ValueKind.TEXT, "--filter", "--format", "--status")),
+                  .allow(ValueKind.TEXT, "--filter", FORMAT_OPTION, "--status")),
           Map.entry(
               "logs",
               forServices()
@@ -187,17 +193,17 @@ public final class ComposeCommandValidator implements CommandGroupValidator {
                       "--resolve-image-digests",
                       "--services",
                       "--variables",
-                      "--volumes")
-                  .allow(ValueKind.TEXT, "--format", "--hash")),
+                      VOLUMES_OPTION)
+                  .allow(ValueKind.TEXT, FORMAT_OPTION, "--hash")),
           Map.entry(
               "version",
               CommandRule.withoutArguments()
                   .allow(ValueKind.NONE, "--short")
-                  .allow(ValueKind.TEXT, "-f", "--format")),
+                  .allow(ValueKind.TEXT, "-f", FORMAT_OPTION)),
           Map.entry(
               "rm",
               forServices()
-                  .allow(ValueKind.NONE, "-f", "--force", "-s", "--stop", "-v", "--volumes")));
+                  .allow(ValueKind.NONE, "-f", "--force", "-s", "--stop", "-v", VOLUMES_OPTION)));
 
   /** Strongly typed project-path configuration. */
   private final ProjectPathsConfig paths;
