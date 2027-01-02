@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -434,30 +433,10 @@ class ApplicationServicesTest {
                 "docker buildx build -f " + tempDir.resolve("outside/Dockerfile") + " ."));
 
     assertEquals(List.of("docker", "images"), policy.validate("docker images").argv());
-    CommandPolicy.ValidatedCommand uncValidated =
-        policy.validate("docker compose -f //server/share/docker-compose.yml version");
-    assertContainsSubsequence(
-        uncValidated.argv(), List.of("-f", "//server/share/docker-compose.yml", "version"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> policy.validate("docker compose -f //server/share/docker-compose.yml version"));
     assertThrows(IllegalArgumentException.class, () -> policy.validate("docker unknown"));
-  }
-
-  private static void assertContainsSubsequence(List<String> haystack, List<String> needle) {
-    assertFalse(needle.isEmpty());
-
-    for (int i = 0; i <= haystack.size() - needle.size(); i++) {
-      boolean match = true;
-      for (int j = 0; j < needle.size(); j++) {
-        if (!needle.get(j).equals(haystack.get(i + j))) {
-          match = false;
-          break;
-        }
-      }
-      if (match) {
-        return;
-      }
-    }
-
-    fail("Expected argv to contain subsequence " + needle + " but was " + haystack);
   }
 
   private static ProjectPathsConfig pathsConfig(

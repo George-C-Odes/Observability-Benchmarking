@@ -126,9 +126,6 @@ class CommandValidationBranchTest {
         policy
             .validate("docker buildx --builder default build --file " + dockerfile + " .")
             .argv());
-    assertEquals(
-        List.of("docker", "buildx", "build", "--file"),
-        policy.validate("docker buildx build --file").argv());
 
     assertThrows(IllegalArgumentException.class, () -> policy.validate("docker buildx"));
     assertThrows(

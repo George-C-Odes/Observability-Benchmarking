@@ -1,12 +1,19 @@
 package io.github.georgecodes.benchmarking.orchestrator.application;
 
+import io.github.georgecodes.benchmarking.orchestrator.application.CommandRule.ValueKind;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.List;
-import java.util.OptionalInt;
-import java.util.Set;
+import java.util.Map;
 
-/** Validates {@code docker buildx} commands accepted by the orchestrator. */
+/**
+ * Validates {@code docker buildx} commands accepted by the orchestrator.
+ *
+ * <p>Builds read from the workspace and load their result into the local Docker engine. Options
+ * that write files, push images, or pass secrets, privileges, or other sources to a build are not
+ * allowed. {@code bake} and {@code create} are not allowed either, because a file or a remote
+ * endpoint determines their effect.
+ */
 @ApplicationScoped
 public final class BuildxCommandValidator implements CommandGroupValidator {
 
@@ -16,40 +23,68 @@ public final class BuildxCommandValidator implements CommandGroupValidator {
   /** Minimum token count for {@code docker buildx <subcommand>}. */
   private static final int MIN_BUILDX_TOKENS = 3;
 
-  /** Index where buildx subcommand/options begin. */
+  /** Index where buildx global options or the subcommand begin. */
   private static final int BUILDX_TOKEN_START_INDEX = 2;
 
-  /** Docker buildx build subcommand. */
-  private static final String BUILD_SUBCOMMAND = "build";
+  /** Options that Buildx accepts before and after the subcommand. */
+  private static final CommandRule GLOBAL_OPTIONS =
+      withGlobalOptions(CommandRule.withoutArguments());
 
-  /** Docker builder prune subcommand. */
-  private static final String PRUNE_SUBCOMMAND = "prune";
-
-  /** Long file option. */
-  private static final String FILE_OPTION = "--file";
-
-  /** Short file option. */
-  private static final String SHORT_FILE_OPTION = "-f";
-
-  /** docker buildx subcommands allowed. */
-  private static final Set<String> ALLOWED_BUILDX_SUBCOMMANDS =
-      Set.of(
-          BUILD_SUBCOMMAND,
-          "bake",
+  /** Allowed subcommands with their options and arguments. */
+  private static final Map<String, CommandRule> SUBCOMMANDS =
+      Map.of(
+          "build",
+          withGlobalOptions(CommandRule.withArguments(ValueKind.PATH, 1, 1))
+              .allow(ValueKind.PATH, "-f", "--file")
+              .allow(ValueKind.BUILD_ARGUMENT, "--build-arg")
+              .allow(
+                  ValueKind.TEXT,
+                  "-t",
+                  "--tag",
+                  "--target",
+                  "--label",
+                  "--platform",
+                  "--progress",
+                  "--no-cache-filter")
+              .allow(ValueKind.NONE, "--load", "--no-cache", "--pull", "--check", "-q", "--quiet"),
           "ls",
+          withGlobalOptions(CommandRule.withoutArguments())
+              .allow(ValueKind.TEXT, "--format")
+              .allow(ValueKind.NONE, "--no-trunc"),
           "inspect",
-          "create",
+          withGlobalOptions(CommandRule.withArguments(ValueKind.NAME, 0, 1))
+              .allow(ValueKind.NONE, "--bootstrap"),
           "use",
+          withGlobalOptions(CommandRule.withArguments(ValueKind.NAME, 1, 1))
+              .allow(ValueKind.NONE, "--default", "--global"),
           "rm",
+          withGlobalOptions(CommandRule.withArguments(ValueKind.NAME, 0, Integer.MAX_VALUE))
+              .allow(
+                  ValueKind.NONE,
+                  "--all-inactive",
+                  "-f",
+                  "--force",
+                  "--keep-daemon",
+                  "--keep-state"),
           "stop",
+          withGlobalOptions(CommandRule.withArguments(ValueKind.NAME, 0, 1)),
           "version",
-          PRUNE_SUBCOMMAND);
+          withGlobalOptions(CommandRule.withoutArguments()),
+          "prune",
+          withGlobalOptions(CommandRule.withoutArguments())
+              .allow(
+                  ValueKind.TEXT,
+                  "--filter",
+                  "--max-used-space",
+                  "--min-free-space",
+                  "--reserved-space")
+              .allow(ValueKind.NONE, "-a", "--all", "-f", "--force", "--verbose"));
 
   /** Strongly typed project-path configuration. */
   private final ProjectPathsConfig paths;
 
-  /** Workspace path validator. */
-  private final WorkspacePathValidator pathValidator;
+  /** Parser that applies the rules. */
+  private final CommandRuleParser parser;
 
   /**
    * Creates a buildx command validator.
@@ -59,7 +94,7 @@ public final class BuildxCommandValidator implements CommandGroupValidator {
   @Inject
   public BuildxCommandValidator(ProjectPathsConfig paths) {
     this.paths = paths;
-    this.pathValidator = new WorkspacePathValidator(paths);
+    this.parser = new CommandRuleParser(paths);
   }
 
   /**
@@ -80,76 +115,29 @@ public final class BuildxCommandValidator implements CommandGroupValidator {
    */
   @Override
   public CommandPolicy.ValidatedCommand validate(List<String> tokens) {
-    requireMinimumTokens(tokens);
+    if (tokens.size() < MIN_BUILDX_TOKENS) {
+      throw new IllegalArgumentException(
+          "Command too short; expected 'docker buildx <subcommand> ...'");
+    }
 
     int subcommandIndex =
-        findAllowedSubcommand(tokens)
-            .orElseThrow(
-                () -> new IllegalArgumentException("Buildx subcommand not allowed or missing"));
-    String subcommand = tokens.get(subcommandIndex);
-
-    if (BUILD_SUBCOMMAND.equals(subcommand)) {
-      validateBuildOptions(tokens, subcommandIndex + 1);
+        parser.readOptions(tokens, BUILDX_TOKEN_START_INDEX, GLOBAL_OPTIONS, name -> {});
+    if (subcommandIndex >= tokens.size()) {
+      throw new IllegalArgumentException("Missing buildx subcommand (e.g., build/ls/prune)");
     }
+
+    String subcommand = tokens.get(subcommandIndex);
+    CommandRule rule = SUBCOMMANDS.get(subcommand);
+    if (rule == null) {
+      throw new IllegalArgumentException("Buildx subcommand not allowed: " + subcommand);
+    }
+    parser.requireAllowed(tokens, subcommandIndex + 1, rule);
 
     return new CommandPolicy.ValidatedCommand(
         tokens, paths.workspace().root(), paths.workspace().compose());
   }
 
-  /**
-   * Ensures the token list can contain a buildx subcommand.
-   *
-   * @param tokens the tokenized command
-   */
-  private static void requireMinimumTokens(List<String> tokens) {
-    if (tokens.size() < MIN_BUILDX_TOKENS) {
-      throw new IllegalArgumentException(
-          "Command too short; expected 'docker buildx <subcommand> ...'");
-    }
-  }
-
-  /**
-   * Finds the first allowed buildx subcommand.
-   *
-   * @param tokens the tokenized command
-   * @return the allowed subcommand index, when present
-   */
-  private static OptionalInt findAllowedSubcommand(List<String> tokens) {
-    for (int index = BUILDX_TOKEN_START_INDEX; index < tokens.size(); index++) {
-      if (ALLOWED_BUILDX_SUBCOMMANDS.contains(tokens.get(index))) {
-        return OptionalInt.of(index);
-      }
-    }
-    return OptionalInt.empty();
-  }
-
-  /**
-   * Validates file-related options for {@code docker buildx build}.
-   *
-   * @param tokens the tokenized command
-   * @param startIndex the first option index after the build subcommand
-   */
-  private void validateBuildOptions(List<String> tokens, int startIndex) {
-    int index = startIndex;
-    while (index < tokens.size()) {
-      index += validateBuildOption(tokens, index);
-    }
-  }
-
-  /**
-   * Validates one {@code docker buildx build} option/value pair when relevant.
-   *
-   * @param tokens the tokenized command
-   * @param index the option index to inspect
-   * @return the number of tokens consumed
-   */
-  private int validateBuildOption(List<String> tokens, int index) {
-    String token = tokens.get(index);
-    if ((SHORT_FILE_OPTION.equals(token) || FILE_OPTION.equals(token))
-        && index + 1 < tokens.size()) {
-      pathValidator.ensureUnderWorkspace(tokens.get(index + 1));
-      return 2;
-    }
-    return 1;
+  private static CommandRule withGlobalOptions(CommandRule rule) {
+    return rule.allow(ValueKind.NAME, "--builder").allow(ValueKind.NONE, "-D", "--debug");
   }
 }
