@@ -1,133 +1,48 @@
-# Project Structure
+# Repository Structure
 
-This document describes the repository layout and the responsibility of each top-level folder.
+| Directory | Content |
+|-----------|---------|
+| `.apm/` | Source of the instructions and skills for coding agents. `.agents/`, `.claude/`, `.codex/`, `.cursor/`, and `.github/instructions/` are generated from it, see the [agent kit](AGENT_KIT.md) |
+| `.github/` | Workflows, composite actions, and their [documentation](../.github/AUTOMATION.md) |
+| `.run/` | Run configurations of IntelliJ IDEA. The dashboard offers the Docker commands among them |
+| `compose/` | Docker Compose files and `.env` with all settings |
+| `config/` | [Configuration](../config/README.md) of the observability stack, and the benchmark endpoints |
+| `data/` | Files that containers write on the host, such as the data of Loki. Only the directories are tracked |
+| `docs/` | Source of the [documentation site](README.md), guides, and decision records |
+| `integration-tests/` | [Tests](../integration-tests/README.md) of the running stack, including parity |
+| `results/` | [Benchmark results](../results/README.md) and the rules for their publication |
+| `scripts/` | [Helpers](../scripts/README.md) for result verification, versions, generated documentation, coverage, scanners, and CI |
+| `services/` | The [services under test](../services/README.md) |
+| `utils/` | [Load generator](../utils/wrk2/README.md), [orchestrator](../utils/orchestrator/README.md), and [dashboard](../utils/nextjs-dash/README.md) |
 
-> Source of truth: if this document drifts, the filesystem layout in the repository is the ground truth.
-
-## Repository tree (high level)
+## Services
 
 ```text
-Observability-Benchmarking/
-├── .github/                  # GitHub Actions workflows
-├── .run/                     # IntelliJ run configurations
-├── compose/                  # Docker Compose project (profiles: OBS / SERVICES / RAIN_FIRE)
-├── config/                   # Provisioned configs for Grafana + LGTM components
-├── data/                     # Local persisted volumes (dev/test only)
-├── docs/                     # GitHub Pages site sources (what you're reading)
-├── integration-tests/        # Integration test harness
-├── results/                  # Benchmark artifacts and summaries
-├── scripts/                  # Repository-level helper scripts
-├── services/                 # Benchmark targets (Go + Java + Python frameworks)
-├── utils/                    # Supporting tooling (wrk2, dashboard, orchestrator)
-├── LICENSE
-├── qodana.yaml
-└── README.md
+services/
+├── go/fiber
+├── java/
+│   ├── spring/       jvm/{netty,tomcat}, native/{netty,tomcat}
+│   ├── quarkus/      jvm, native
+│   ├── micronaut/    jvm, native
+│   ├── helidon/      se/{jvm,native}, mp/{jvm,native}
+│   ├── spark/        jvm
+│   ├── javalin/      jvm
+│   ├── dropwizard/   jvm
+│   ├── vertx/        jvm
+│   └── pekko/        jvm
+└── python/django/gunicorn/   WSGI, ASGI, common
 ```
 
-## Folder responsibilities
+Each service contains its source, tests, Dockerfile, and a generated README. Native modules build the source of the corresponding JVM module.
 
-### `.github/`
+## Compose files
 
-GitHub automation:
+| File | Profiles | Content |
+|------|----------|---------|
+| `docker-compose.yml` | `SERVICES` | Services under test. It includes the other two files |
+| `obs.yml` | `OBS` | Observability stack |
+| `utils.yml` | `CONTROL`, `RAIN_FIRE` | Dashboard, orchestrator, and load generator |
 
-- Workflows for GitHub Pages deployment and static analysis.
+## Generated files
 
-### `.run/`
-
-IntelliJ IDEA run configurations used to build, start, and benchmark the stack.
-
-### `compose/`
-
-The Docker Compose project directory. This is where the “environment” lives (observability stack, services, and load generators).
-
-Key notes:
-
-- Compose profiles control what starts:
-  - **OBS**: Grafana + Loki + Tempo + Mimir + Pyroscope + Alloy
-  - **SERVICES**: Spring/Quarkus/Micronaut/Helidon/Spark/Javalin/Dropwizard/Vert.x/Pekko/Go/Django service containers
-  - **RAIN_FIRE**: wrk2 load generator containers
-- `compose/.env` contains environment configuration.
-
-### `config/`
-
-Provisioned configuration used by the stack at runtime:
-
-- `config/grafana/` — Grafana provisioning, datasources, dashboards
-- `config/alloy/` — Alloy (OpenTelemetry collector) pipeline configuration
-- `config/loki/`, `config/tempo/`, `config/mimir/`, `config/pyroscope/` — LGTM component configs
-
-### `data/`
-
-Local persisted volumes for the observability stack.
-
-- This is intended for local runs only.
-- Do not treat the content as a stable API.
-
-### `docs/`
-
-Documentation site source (GitHub Pages).
-
-- `docs/index.html` — landing page
-- `docs/getting-started.md` — setup guide (published at `/docs/getting-started`, with `/getting-started.html` as a stable entry link)
-- `docs/benchmarking.md` — benchmarking methodology (published at `/docs/benchmarking`, with `/benchmarking.html` as a stable entry link)
-- `docs/tools-technologies.md` — toolchain and technology overview (published at `/docs/tools-technologies`, with `/tools-technologies.html` as a stable entry link)
-- `docs/adding-a-service.md` — how to add a new benchmark target (published at `/docs/adding-a-service`, with `/adding-a-service.html` as a stable entry link)
-- `docs/images/` — screenshots and diagrams used in docs
-- `docs/_site/` — generated static site output (do not commit)
-
-### `integration-tests/`
-
-Integration test harness and logs.
-
-### `results/`
-
-Benchmark outputs and run summaries.
-
-- `results/benchmarks/<run-id>/` contains local runs (not tracked), `results/published/<run-id>/` the runs behind published figures.
-- See `results/README.md` for the files of a run and the publishing steps.
-
-### `scripts/`
-
-Repository-level helper scripts:
-
-- `scripts/readmes/render-readmes.mjs` — renders generated README files from `.template.md` sources using values from `compose/.env`
-- `scripts/pages/` — GitHub Pages deployment scripts:
-  - `github-reports.mjs` and `report-catalog.json` — validated report requests, freshness policy and producer catalog
-  - `report-helpers.mjs` — shared module providing HTML escaping, CSS theming, metadata assembly, and report output helpers used by all three report generators
-  - `generate-go-quality-report.mjs`, `generate-nextjs-quality-report.mjs`, `generate-codeql-report.mjs` — HTML quality report generators
-  - `assemble-reports.mjs` — validates and assembles quality reports and provenance into both Pages scopes
-
-### `services/`
-
-Benchmark targets / service implementations.
-
-- `services/java/` contains JVM frameworks (Spring, Quarkus, Micronaut, Helidon, Spark, Javalin, Dropwizard, Vert.x, Pekko, … depending on what's implemented).
-- `services/go/` contains Go implementations.
-- `services/python/` contains Python implementations (Django platform + reactive).
-
-Each service folder typically includes a Docker build context and the application sources.
-
-### `utils/`
-
-Supporting utilities used by the environment:
-
-- `utils/wrk2/` — wrk2 container + scripts for load generation
-- `utils/nextjs-dash/` — dashboard UI (control plane)
-- `utils/orchestrator/` — orchestration helper service
-
-## “Do not edit” note (for documentation-only changes)
-
-During documentation polish passes, be careful not to change runtime behavior.
-
-As a rule of thumb, avoid editing these directories unless you explicitly intend to modify the running system:
-
-- `compose/`
-- `services/`
-- `utils/`
-- `integration-tests/`
-
-For documentation changes, prefer editing:
-
-- `README.md`
-- `docs/`
-- `results/README.md`
+`scripts/readmes/render-readmes.manifest.json` lists the generated documents and their templates. Versions in build files are copied from `compose/.env` by `scripts/versions/sync-framework-versions.mjs`.

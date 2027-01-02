@@ -1,15 +1,13 @@
 <!-- Generated from `services/python/django/gunicorn/ASGI/README.template.md` via `scripts/readmes/render-readmes.mjs`. Do not edit `services/python/django/gunicorn/ASGI/README.md` directly. -->
 
-# Django Reactive — Benchmarking Service
+# Django reactive service
 
-Gunicorn {{GUNICORN_VERSION}} is pinned from `compose/.env` and relayed to both runtime requirements and the shared CI locks.
-
-ASGI / Gunicorn + UvicornWorker Django module for the Observability Benchmarking suite.
+Django on ASGI, served by Gunicorn {{GUNICORN_VERSION}} with `UvicornWorker` processes. Each worker runs one event loop. Compose publishes the service as `django-reactive` on port `9091`.
 
 ## Module layout
 
 - `services/python/django/gunicorn/common` — shared application, cache, observability, and tests
-- `services/python/django/gunicorn/ASGI` — thin reactive runtime module (settings, ASGI, Gunicorn, Dockerfile)
+- `services/python/django/gunicorn/ASGI` — the reactive service (settings, ASGI, Gunicorn, Dockerfile)
 
 ## Endpoint
 
@@ -30,10 +28,9 @@ Health probes:
 - Async view hot path with shared preloaded cache via copy-on-write
 - OpenTelemetry SDK initialized per worker after fork
 
-## Tuning knobs
+## Settings
 
-The module exposes only the Gunicorn/Uvicorn settings that are meaningful for
-benchmarking this workload:
+The [tuning register](../../../../../docs/benchmarking.md#tuning-register) gives the reason for the number of workers:
 
 - `DJANGO_REACTIVE_WORKERS` (Compose sets it to `CORES_LIMIT`)
 - `DJANGO_REACTIVE_BACKLOG`
@@ -41,10 +38,9 @@ benchmarking this workload:
 
 ## Local quality gates
 
-This module executes the shared 39-test suite
-`obbench_django_common.tests` from `services/python/django/gunicorn/common`,
-covering both runtime modules' shared code paths. To match CI locally, run the
-shared `common` checks once before the module-specific steps.
+The module runs the shared test suite `obbench_django_common.tests` from
+`services/python/django/gunicorn/common`. Run the checks of `common` once before
+those of the module.
 
 ```powershell
 cd ../common
@@ -72,7 +68,7 @@ Use the **Django Reactive** run configuration (`.run/Django Reactive.run.xml`):
 - **Environment:** `HELLO_VARIANT=reactive`, `PYTHONUNBUFFERED=1`
 - **Working directory:** `services/python/django/gunicorn/ASGI`
 
-Select **Django Reactive** from the Run dropdown and click ▶.
+Select **Django Reactive** from the Run dropdown and run it.
 The development server starts on `http://127.0.0.1:8000/hello/reactive`.
 
 ## Docker build

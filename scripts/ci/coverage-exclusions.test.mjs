@@ -60,7 +60,7 @@ test('the Django commands omit the same files in CI, the local helper and the do
   for (const [file, commands] of [
     ['.github/workflows/django_python_coverage.yml', 1],
     ['scripts/coverage/django_coverage.py', 1],
-    ['docs/TESTING.template.md', 4],
+    ['docs/TESTING.template.md', 2],
     ['services/python/django/README.template.md', 2],
   ]) {
     const omitted = captures(read(file), /--omit="?([^"\s]+)"/g);

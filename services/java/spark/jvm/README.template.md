@@ -1,17 +1,21 @@
 <!-- Generated from `services/java/spark/jvm/README.template.md` via `scripts/readmes/render-readmes.mjs`. Do not edit `services/java/spark/jvm/README.md` directly. -->
 
-# Spark JVM Service
+# Spark JVM services
 
-A lightweight, high-throughput REST service implemented with SparkJava (Zoomba fork) {{SPARK_VERSION}} on **Java {{JAVA_MAJOR_VERSION}}**.
+Spark {{SPARK_VERSION}} (the Zoomba fork of SparkJava) on Java {{JAVA_MAJOR_VERSION}}, with embedded Jetty. The module is deployed twice, once for each thread model:
 
-This module mirrors the `/hello/*` contracts used by the existing Quarkus and Spring JVM services.
+| Compose service and `service.name` | Host port | `THREAD_MODE` |
+|------------------------------------|-----------|---------------|
+| `spark-jvm-platform` | `8094` | `platform` |
+| `spark-jvm-virtual` | `8095` | `virtual` |
 
 ## Endpoints
 
 - `GET /hello/platform`
 - `GET /hello/virtual`
+- `GET /ready`, which returns `UP`
 
-### Query params
+### Query parameters
 - `sleep` (int, default `0`) – sleep duration in **seconds**
 - `log` (boolean, default `false`) – logs the current thread
 
@@ -22,43 +26,29 @@ JSON strings (`application/json`):
 - `"Hello from Spark virtual REST value-1"`
 
 ## Thread modes
-This service can run in either mode (one mode per deployment), controlled via env var:
 
-- `THREAD_MODE=platform` (default)
-- `THREAD_MODE=virtual`
+Only the route of the selected `THREAD_MODE` is registered. The other one returns `404`.
 
-If the service is started in platform mode, `/hello/virtual` returns `500` and vice-versa, matching the Spring JVM behavior.
+## Configuration
 
-> Note on `SPARK_VIRTUAL_EXECUTION_MODE` and `/hello/virtual`:
-> When `THREAD_MODE=virtual`, the `/hello/virtual` handler may still offload work to the executor when
-> `SPARK_VIRTUAL_EXECUTION_MODE=offload` (or when handler execution is set to `offload`).
-> This is intentional: it keeps Spark itself in platform-thread mode while forcing the business work to run on
-> virtual threads via the executor. This allows comparing “Spark-managed vthreads” vs “explicit offload to vthreads”.
-
-## Configuration (env)
-- (Service listens on container port `8080`; host ports are configured by docker compose)
+- `SERVICE_PORT` (default `8080`)
 - `THREAD_MODE` (default `platform`)
 - `CACHE_SIZE` (default `50000`)
-- `JETTY_MAX_THREADS` (default `0` → Spark/Jetty default)
-- `JETTY_MIN_THREADS` (default `0` → Spark/Jetty default)
+- `JETTY_MAX_THREADS` and `JETTY_MIN_THREADS` (default `0`, which selects the sizes in the [tuning register](../../../../docs/benchmarking.md#tuning-register))
 - `JETTY_IDLE_TIMEOUT_MS` (default `60000`)
 - `JETTY_ACCEPT_QUEUE_SIZE` (default `10000`)
 
-### Throughput tuning
-- `SPARK_HANDLER_EXECUTION_MODE`:
-  - `direct` (default) – handler runs on Spark's request thread (fastest)
-  - `offload` – handler work is offloaded to an executor (useful for isolating blocking work)
-- `SPARK_PLATFORM_EXECUTOR_THREADS` (default `0` → computed) – only used when `THREAD_MODE=platform` and `SPARK_HANDLER_EXECUTION_MODE=offload`
-- `SPARK_VIRTUAL_EXECUTION_MODE`:
-  - `spark` (default) – rely on Spark's built-in virtual-thread support
-  - `offload` – keep Spark in platform-thread mode but enforce virtual threads by offloading
+### Handler execution
 
-### Jetty tuning
-Jetty is tuned via Spark's built-in `threadPool(max, min, acceptQueueSize)` wiring:
-- `JETTY_MAX_THREADS`
-- `JETTY_MIN_THREADS`
-- `JETTY_ACCEPT_QUEUE_SIZE`
-- `JETTY_IDLE_TIMEOUT_MS`
+The benchmark uses the defaults. The other modes compare virtual threads managed by Spark with handlers that are submitted to an executor.
+
+- `SPARK_HANDLER_EXECUTION_MODE`:
+  - `direct` (default) – handler runs on Spark's request thread
+  - `offload` – handler work is submitted to an executor
+- `SPARK_PLATFORM_EXECUTOR_THREADS` (default `0`, which means 2 per CPU) – only used when `THREAD_MODE=platform` and `SPARK_HANDLER_EXECUTION_MODE=offload`
+- `SPARK_VIRTUAL_EXECUTION_MODE`:
+  - `spark` (default) – Spark runs the request on a virtual thread
+  - `offload` – Spark uses platform threads, and the handler runs on a virtual thread of the executor
 
 ## Docker
 
@@ -67,13 +57,12 @@ Jetty is tuned via Spark's built-in `threadPool(max, min, acceptQueueSize)` wiri
 | Stage   | Image                                                        |
 |---------|--------------------------------------------------------------|
 | Build   | `maven:{{MAVEN_VERSION}}-eclipse-temurin-{{JAVA_MAJOR_VERSION}}-noble`                      |
-| Runtime | `gcr.io/distroless/base-debian13:nonroot` + jlink custom JRE |
+| Runtime | `gcr.io/distroless/base-debian13:nonroot` |
 
-- Multi-stage build: Maven package → jlink (strips unused JDK modules) → distroless
-- The runtime image contains only the application JAR + a minimal custom JRE in `/opt/jre`
-- **Container Image Size**: ~215 MB
+- Maven builds the JAR, and `jlink` builds a JRE that contains only the required modules
+- The runtime image contains the JAR, the JRE in `/opt/jre`, and the OpenTelemetry agent
 
-### Build Command
+### Build command
 
 ```powershell
 docker buildx build `
@@ -87,25 +76,22 @@ docker buildx build `
 
 ## Testing
 
-### Local Test + Coverage Run
-
 ```bash
 cd services/java/spark/jvm
 mvn verify -Dcheckstyle.skip=true
 ```
 
-This generates the local JaCoCo reports at:
+The JaCoCo reports are written to:
 - `target/site/jacoco/index.html`
 - `target/site/jacoco/jacoco.xml`
 
-> Note: local JaCoCo coverage excludes `SparkApplication` and `MetricsProvider`, matching the repo-level
-> coverage policy used for Spark JVM coverage reporting.
+`SparkApplication` and `MetricsProvider` are excluded from coverage, as in the coverage policy of the repository.
 
 ## Metrics
-Defines a Micrometer counter:
+
+The OpenTelemetry Java agent exports traces, metrics, and logs to Alloy. In addition to `http.server.request.duration` from the agent, the service records:
+
 - `hello.request.count{endpoint="/hello/platform"}`
 - `hello.request.count{endpoint="/hello/virtual"}`
 
-Also binds `ProcessMemoryMetrics` and `ProcessThreadMetrics` (micrometer-jvm-extras).
-
-Export is typically done via the OpenTelemetry Java agent in the benchmark stack.
+- process memory and thread metrics (`micrometer-jvm-extras`)

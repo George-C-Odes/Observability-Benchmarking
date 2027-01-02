@@ -1,5 +1,5 @@
 title: Observability Benchmarking
-description: A comprehensive framework for benchmarking containerized REST services under the Grafana LGTM observability stack
+description: Throughput and latency of fully instrumented REST services in Java, Go, and Python under equal conditions
 author: George-C-Odes
 url: https://george-c-odes.github.io
 baseurl: /Observability-Benchmarking

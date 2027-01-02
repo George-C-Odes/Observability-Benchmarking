@@ -1,24 +1,20 @@
 <!-- Generated from `services/java/vertx/jvm/README.template.md` via `scripts/readmes/render-readmes.mjs`. Do not edit `services/java/vertx/jvm/README.md` directly. -->
 
-# Vert.x JVM Service
+# Vert.x JVM service
 
-A fully reactive, high-throughput REST service implemented with **Eclipse Vert.x 5.2.5** on **Java 25**.
-
-This module provides a `/hello/reactive` endpoint for benchmarking Vert.x's event-loop-based
-non-blocking I/O model. All request handling runs on the Vert.x event loop — no blocking,
-no virtual threads, no thread-per-request overhead.
+Eclipse Vert.x 5.2.5 on Java 25. Every request runs on a Vert.x event loop; the service has no platform or virtual endpoint. Compose publishes it as `vertx-jvm` on port `8100`.
 
 ## Endpoints
 
 - `GET /hello/reactive`
-- `GET /ready`
+- `GET /ready`, which returns `UP`
 
-### Query params
-- `sleep` (int, default `0`) – sleep duration in **seconds** (uses non-blocking `vertx.setTimer`)
+### Query parameters
+- `sleep` (int, default `0`) – sleep duration in **seconds** (a timer, which does not block the event loop)
 - `log` (boolean, default `false`) – logs the current thread
 
 ### Responses
-- `Hello from Vertx reactive REST value-1`
+JSON string (`application/json`): `"Hello from Vertx reactive REST value-1"`
 
 ## Architecture
 
@@ -29,15 +25,13 @@ infra/     → CacheProvider, MetricsProvider (Caffeine, Micrometer)
 web/       → HelloRoutes (Vert.x Router handlers)
 ```
 
-Follows clean architecture / hexagonal principles:
-- Domain layer is framework-agnostic
-- Infrastructure adapters are injected via constructor
-- Web layer is a thin routing adapter
+The domain package does not depend on Vert.x. The adapters are passed to the constructors; there is no dependency injection framework.
 
-## Configuration (env)
+## Configuration
+
 - `SERVICE_PORT` (default `8080`)
 - `CACHE_SIZE` (default `50000`)
-- `VERTX_EVENT_LOOP_SIZE` (default `0` → 2 × available processors; Compose sets it to `CORES_LIMIT`)
+- `VERTX_EVENT_LOOP_SIZE` (default `0`, which means 2 per CPU; Compose sets it to `CORES_LIMIT`, as the [tuning register](../../../../docs/benchmarking.md#tuning-register) explains)
 - `METRIC_MM_JVM` (default `false`) – registers Micrometer `jvm.*` metrics
 - `METRIC_MM_HTTP` (default `false`) – registers the Micrometer `vertx.*` metrics, a second set next to the agent's `http.server.request.duration`
 
@@ -45,16 +39,15 @@ Follows clean architecture / hexagonal principles:
 
 **Image**: `vertx-jvm:5.2.5-java25`
 
-| Stage   | Image                                                        |
-|---------|--------------------------------------------------------------|
-| Build   | `maven:3.10.3-eclipse-temurin-25-noble`                      |
-| Runtime | `gcr.io/distroless/base-debian13:nonroot` + jlink custom JRE |
+| Stage   | Image                                     |
+|---------|-------------------------------------------|
+| Build   | `maven:3.10.3-eclipse-temurin-25-noble`   |
+| Runtime | `gcr.io/distroless/base-debian13:nonroot` |
 
-- Multi-stage build: Maven package → jlink (strips unused JDK modules) → distroless
-- The runtime image contains only the application JAR + a minimal custom JRE in `/opt/jre`
-- OpenTelemetry Java agent for full batched observability (traces, metrics, logs) via gRPC
+- Maven builds the JAR, and `jlink` builds a JRE that contains only the required modules
+- The runtime image contains the JAR, the JRE in `/opt/jre`, and the OpenTelemetry agent
 
-### Build Command
+### Build command
 
 ```powershell
 docker buildx build `
@@ -66,42 +59,31 @@ docker buildx build `
   services/java
 ```
 
-## Throughput Tuning
+## Server settings
 
-- **Event-loop threads**: Defaults to `2 × availableProcessors` (4 on 2-vCPU container)
-- **Multiple HTTP server instances**: One per event-loop thread for optimal connection distribution
-- **Native transport**: Enabled (`setPreferNativeTransport(true)`) for epoll on Linux
-- **TCP tuning**: `TCP_NODELAY`, `TCP_FASTOPEN`, `TCP_QUICKACK`, `SO_REUSEPORT`
-- **No compression**: Short JSON payloads don't benefit; saves CPU
-- **Netty leak detection disabled**: Zero overhead in production
-- **Accept backlog**: 8192 for burst handling
+- One HTTP server instance for each event loop, with `SO_REUSEPORT`, so that connections are distributed between the loops
+- Native epoll transport, which Vert.x selects on Linux
+- `TCP_FASTOPEN` and `TCP_QUICKACK` enabled, accept backlog of 8192
+- Compression disabled, because the responses are a few bytes long
 
 ## Metrics
-Defines a Micrometer counter:
+
+The OpenTelemetry Java agent exports traces, metrics, and logs to Alloy. In addition to `http.server.request.duration` from the agent, the service records:
+
 - `hello.request.count{endpoint="/hello/reactive"}`
 
-Also binds `ProcessMemoryMetrics`, `ProcessThreadMetrics` (micrometer-jvm-extras),
-and processor metrics. `METRIC_MM_JVM=true` adds JVM metrics (GC, memory, threads, classloader).
-
-Export is handled by the OpenTelemetry Java agent in the benchmark stack.
-
-## Benchmark Results (17/05/2026)
-
-| Mode     | RPS | Peak Mem (MB) | Image Size (MB) |
-|----------|-----|---------------|-----------------|
-| Reactive | 52k | 541           | 222             |
+- process memory and thread metrics (`micrometer-jvm-extras`) and processor metrics
+- garbage collection, memory, thread, and class loader metrics, if `METRIC_MM_JVM=true`
 
 ## Testing
-
-### Local Test + Coverage Run
 
 ```bash
 cd services/java/vertx/jvm
 mvn verify -Dcheckstyle.skip=true
 ```
 
-This generates the local JaCoCo reports at:
+The JaCoCo reports are written to:
 - `target/site/jacoco/index.html`
 - `target/site/jacoco/jacoco.xml`
 
-> Note: local JaCoCo coverage excludes the bootstrap-only `VertxApplication`, so coverage reporting stays focused on testable application logic (`config`, `domain`, `infra`, and `web`) in the same style already used by other JVM modules in this repository.
+`VertxApplication`, which only starts the service, is excluded from coverage.

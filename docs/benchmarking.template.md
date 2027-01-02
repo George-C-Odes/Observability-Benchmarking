@@ -201,7 +201,7 @@ Every service has the same CPU limit, memory limit, and telemetry. Thread counts
 
 | Services | Setting | Reason |
 |----------|---------|--------|
-| Spring Tomcat, platform | 20 worker threads (`N` followed by `0`), minimum and maximum | One thread per request; more than `N`, so that a blocked thread does not idle a CPU |
+| Spring Tomcat, platform | 20 worker threads, minimum and maximum; the number does not change with `N` | One thread per request; more than `N`, so that a blocked thread does not idle a CPU |
 | Spring, Helidon, and Quarkus, virtual | One virtual thread per request, `N` carrier threads | JDK default for the CPU limit |
 | Spring Netty | `N` Reactor Netty I/O threads, epoll transport | One event loop per CPU; JVM and native use the same transport |
 | Quarkus | `N` event loops, up to 32 platform worker threads | One event loop per CPU: 16 loops served 42% (reactive), 52% (platform), and 44% (virtual) fewer requests |

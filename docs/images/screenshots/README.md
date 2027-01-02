@@ -1,45 +1,19 @@
 # Screenshots
 
-This folder contains **real screenshots** used by the live GitHub Pages site.
+Unless a directory name contains another date, the screenshots were taken on 19 January 2026. They show the state of the project at that time: later versions of the dashboard have more functions, and the figures in the Grafana screenshots are not verified results.
 
-> Tip: Use short, descriptive kebab-case names. Keep screenshots cropped and readable. Prefer PNG.
-
-## Current screenshots (January 19, 2026)
-
-### Next.js dashboard (control plane UI)
-Path: `docs/images/screenshots/nextjs-dash/`
-
-- `project_hub.png`  Main hub / landing within the dashboard
-- `environment_config.png`  Edit and validate `compose/.env`-style configuration
-- `script_runner_1.png`, `script_runner_2.png`  Run orchestration scripts and follow progress
-- `service_health_1.png`, `service_health_2.png`  Service health/status views
-- `logs.png`  Control plane logs / streaming output
-- `system_info.png`  Environment/system info screen
-
-### Grafana
-Path: `docs/images/screenshots/grafana/`
-
-- `metrics_by_service_name.png`  Service-level throughput/latency dashboards
-- `metrics_by_endpoint.png`  Endpoint-level metrics breakdown
-- `metrics_misc_1.png`, `metrics_misc_2.png`  Additional dashboard panels
-- `traces.png`  Tempo traces view
-- `logs.png`  Loki logs view
-- `profiles_jvm.png`  JVM continuous profiling
-- `profiles_native.png`  Native-image profiling
-- `profiles_go.png`  Go profiling
-
-### Benchmark outputs
-Path: `docs/images/screenshots/exports/`
-
-- `benchmark-file-location.png`  Where benchmark outputs are written on disk
-
-## How screenshots are used in the docs
-
-- The public docs are served under the repository base URL, so links should be **relative to the site root**.
-- Recommended Markdown pattern:
-
-```markdown
-![Alt text]({{ '/images/screenshots/grafana/metrics_by_service_name.png' | relative_url }})
-```
-
-That keeps paths correct locally (with `--baseurl /Observability-Benchmarking`) and on GitHub Pages.
+| Path | Content |
+|------|---------|
+| `nextjs-dash/project_hub.png` | Dashboard: overview |
+| `nextjs-dash/environment_config.png` | Dashboard: settings |
+| `nextjs-dash/script_runner_1.png`, `script_runner_2.png` | Dashboard: commands and their output |
+| `nextjs-dash/service_health_1.png`, `service_health_2.png` | Dashboard: health of the services |
+| `nextjs-dash/logs.png` | Dashboard: logs |
+| `nextjs-dash/system_info.png` | Dashboard: system information |
+| `grafana/metrics_by_service_name.png`, `metrics_by_endpoint.png`, `metrics_misc_1.png`, `metrics_misc_2.png` | Metrics by service and endpoint |
+| `grafana/traces.png` | Traces in Tempo |
+| `grafana/logs.png` | Logs in Loki |
+| `grafana/profiles_jvm.png`, `profiles_native.png`, `profiles_go.png` | Profiles of a JVM service, a native service, and the Go service |
+| `grafana/20260214/` | Metrics on 14 February 2026 |
+| `docker/post_benchmark_2026-02-14.png` | Containers after a benchmark on 14 February 2026 |
+| `exports/benchmark-file-location.png` | Location of the wrk2 logs on the host |

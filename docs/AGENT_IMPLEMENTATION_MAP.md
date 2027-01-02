@@ -48,7 +48,7 @@ Read the target service and its tests, one sibling with the same threading model
 
 ### Add a new benchmark service
 
-Follow `docs/adding-a-service.md` (`docs/ADDING_A_SERVICE.md` is the legacy page) and the "Adding a target" checklist in `.apm/skills/benchmark-integrity/SKILL.md`. Start from the closest language/framework sibling.
+Follow `docs/adding-a-service.md` and the "Adding a target" checklist in `.apm/skills/benchmark-integrity/SKILL.md`. Start from the closest language/framework sibling.
 
 ### Work on docs
 

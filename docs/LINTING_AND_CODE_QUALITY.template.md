@@ -1,14 +1,25 @@
 # Linting and Code Quality
 
-This document describes the code quality and linting setup for the Observability-Benchmarking project.
+This document describes the static analysis of each module, how to run it locally, and how the reports are published.
+
+| Module | Formatting and lint | Static analysis |
+|--------|---------------------|-----------------|
+| Java services | Checkstyle | Qodana, CodeQL |
+| Orchestrator | Spotless, PMD and CPD, Javadoc checker | SpotBugs with FindSecBugs, Qodana, CodeQL |
+| Go service | gofmt, goimports, golangci-lint | gosec, govulncheck, CodeQL |
+| Django services | Ruff | Qodana, CodeQL |
+| Dashboard | Oxfmt, Oxlint, TypeScript | CodeQL |
+| Workflows and Dockerfiles | Hadolint | Checkov, see the [security guide](SECURITY.md#automated-scanning) |
+
+SonarQube Cloud, Semgrep, and Snyk analyze all modules. The [testing guide](TESTING.md#code-coverage) describes the coverage analysis with SonarQube Cloud, and the security guide the other two.
 
 ## JVM Quality Configuration
 
 ### Overview
-This repository currently uses two scoped JVM quality setups:
+There are two configurations for JVM code:
 
-- **Java service modules under `services/java/**`** continue to use [Checkstyle](https://checkstyle.org/) to enforce consistent coding standards based on the Google Java Style Guide plus project-specific adjustments.
-- **`utils/orchestrator`** now uses a module-local quality stack made up of Spotless, PMD/CPD, SpotBugs + FindSecBugs, and a custom public-API Javadoc checker.
+- **Java service modules under `services/java/**`** use [Checkstyle](https://checkstyle.org/) to enforce consistent coding standards based on the Google Java Style Guide plus project-specific adjustments.
+- **`utils/orchestrator`** uses Spotless, PMD/CPD, SpotBugs + FindSecBugs, and a custom public-API Javadoc checker.
 
 ### Versions
 - **Java services (`services/java/**`)**
@@ -22,7 +33,6 @@ This repository currently uses two scoped JVM quality setups:
   - **exec-maven-plugin**: 3.6.3 (for the custom Javadoc checker)
 
 ### Configuration Files
-The JVM codebases currently covered by the repository's quality tooling use scoped configuration files per area:
 - **`services/java/checkstyle.xml`**: Main Checkstyle configuration for Java services under `services/java/**`
 - **`services/java/checkstyle-suppressions.xml`**: Suppressions for the Java services tree
 - **`utils/orchestrator/quality/CompactConstructorJavadocParamCheck.java`**: Validates public-API Javadoc tag completeness that PMD does not express declaratively
@@ -58,7 +68,7 @@ mvn -f services/java/quarkus/jvm/pom.xml validate
 mvn -f utils/orchestrator/pom.xml validate
 ```
 
-For `services/java/**`, any Checkstyle violation still fails the build. For `utils/orchestrator`, any Spotless, PMD/CPD, custom Javadoc-check, or SpotBugs violation fails the build.
+For `services/java/**`, any Checkstyle violation fails the build. For `utils/orchestrator`, any Spotless, PMD/CPD, custom Javadoc-check, or SpotBugs violation fails the build.
 
 ### Key Rules Enforced
 
@@ -84,28 +94,22 @@ For `services/java/**`, any Checkstyle violation still fails the build. For `uti
 - No unused imports
 - No illegal imports (e.g., sun.* packages)
 
-### Suppressions / reviewed carve-outs
+### Suppressions
 
-- Java services continue to use their Checkstyle suppressions file for reviewed exceptions.
+- Java services use their Checkstyle suppressions file for reviewed exceptions.
 - The orchestrator quality setup keeps reviewed PMD suppressions narrow and code-local, while reviewed SpotBugs false positives live in `utils/orchestrator/quality/spotbugs-exclude.xml`.
 
 ## Qodana Configuration (JVM Static Analysis)
 
 ### Overview
-This repository also includes a [Qodana](https://www.jetbrains.com/qodana/) setup for deeper JVM static analysis based on IntelliJ inspections. Qodana complements the repository's Maven-side JVM quality gates rather than replacing them:
+[Qodana](https://www.jetbrains.com/qodana/) runs the inspections of IntelliJ IDEA. It complements the checks in the Maven builds:
 
 - **Checkstyle** focuses on formatting, conventions, and structural style rules for `services/java/**`.
 - **Spotless / PMD / SpotBugs** provide the equivalent Maven-side style, maintainability, and bug-finding checks for `utils/orchestrator`.
 - **Qodana** adds semantic inspections such as probable bugs, API misuse, dead code, and framework-specific warnings.
 
-The current GitHub Actions workflow intentionally limits Qodana to these paths only:
-- `services/java/**`
-- `utils/orchestrator/**`
-
-That makes it a safe first step for adoption without expanding analysis to the rest of the repository.
-
-### Current GitHub Actions Scope
-The workflow in `.github/workflows/qodana_code_quality.yml` runs Qodana in a small matrix:
+### GitHub Actions scope
+The workflow in `.github/workflows/qodana_code_quality.yml` runs Qodana in a matrix:
 
 - `services/java`
 - `utils/orchestrator`
@@ -123,12 +127,10 @@ It is triggered on:
 - pushes to configured branches touching the scoped paths or Qodana config
 
 ### Hosted Qodana Report on GitHub Pages
-The Qodana job summary suggests a third option for viewing the detailed HTML report: **Host Qodana report at GitHub Pages**. This repository now implements that option in a safe first-pass way.
+The report of the latest run on `main` is published with the documentation site.
 
 How it works:
-- the existing GitHub Pages workflow still builds the documentation site from `docs/`
-- the Pages workflow builds the Jekyll site explicitly with Bundler using `docs/Gemfile`, which avoids the earlier `github-pages` gem compatibility warning from `actions/jekyll-build-pages`
-- after a **successful** `Qodana` workflow run on `main`, the Pages workflow runs again via `workflow_run`
+- after a **successful** `Qodana` workflow run on `main`, the Pages workflow runs via `workflow_run`
 - it checks out the exact analyzed commit (`head_sha`) from that Qodana run
 - it downloads the uploaded Qodana HTML report artifacts for both matrix entries:
   - `qodana-report-services-java`
@@ -138,17 +140,11 @@ How it works:
   - `quality/services-java/`
   - `quality/orchestrator/`
 - versioned scripts handle report resolution, message generation, logging, and HTML assembly under `scripts/pages/` for easier testing and review
-- it also creates a small landing page at `quality/index.html`
-- each scope URL (`quality/services-java/` and `quality/orchestrator/`) now always has its own landing page: if a nested Qodana HTML entrypoint is found it redirects there, otherwise it explains that the hosted report is unavailable for that scope/run
+- it creates a landing page at `quality/index.html`
+- each scope URL (`quality/services-java/` and `quality/orchestrator/`) has its own landing page: if a nested Qodana HTML entrypoint is found it redirects there, otherwise it explains that the hosted report is unavailable for that scope/run
 - during the Pages build, the workflow logs the resolved Qodana run ID, commit SHA, and a final per-artifact status (`available`, `unavailable`, `download failed`, or `undetermined`) for easier troubleshooting in the Actions UI
 
-Why this is a good first implementation:
-- it does **not** change the committed documentation sources under `docs/`
-- it does **not** interfere with the normal Jekyll documentation site
-- it publishes the report for the exact commit Qodana analyzed
-- it keeps the Qodana hosting logic entirely inside GitHub Actions
-
-Important behavior:
+Publication rules:
 - only Qodana runs on `main` are published to GitHub Pages
 - pull request Qodana runs are **not** published publicly
 - if a push to `main` does not trigger the Qodana workflow, the previously published Pages-hosted Qodana report remains in place until the next successful `main` Qodana run refreshes it
@@ -164,10 +160,8 @@ https://<owner>.github.io/<repo>/quality/services-java/
 https://<owner>.github.io/<repo>/quality/orchestrator/
 ```
 
-If your repository uses a custom GitHub Pages domain, replace the `github.io/<repo>` part with that domain's base URL.
-
 ### Quality Gate
-The current `qodana.yaml` uses a hardened gate covering the three most actionable severities:
+The gate in `qodana.yaml` covers three severities:
 
 ```yaml
 failureConditions:
@@ -177,15 +171,10 @@ failureConditions:
     moderate: 0
 ```
 
-This means the Qodana job will fail if it finds at least one **critical**, **high**, or **moderate** issue in the scoped JVM code.
-
-Why this works well:
-- it catches the most impactful findings without drowning the team in low-severity noise
-- it still protects against the most serious findings
-- it gives the team room to tighten further (e.g., adding `info` or `low`) once the current thresholds are reliably green
+The job fails if it finds at least one **critical**, **high**, or **moderate** issue in the scoped JVM code.
 
 ### Baseline Strategy
-The workflow now supports a low-risk, per-scope baseline strategy for the same two JVM scopes:
+The workflow supports a baseline of accepted findings for each scope:
 
 - `.qodana/baseline/services-java.sarif.json`
 - `.qodana/baseline/orchestrator.sarif.json`
@@ -195,11 +184,7 @@ How it works:
 - if the matching baseline file exists, the workflow adds `--baseline=<file>` for that scope
 - if the baseline file does not exist, the scan still runs normally without a baseline
 
-Why this is a safe rollout strategy:
-- baseline files are plain SARIF and can be reviewed in pull requests
-- there is no dependency on cross-run artifact fetching or external services
-- you can adopt baselines one scope at a time instead of flipping the whole repository at once
-- the existing `critical: 0` gate stays in place, so the baseline strategy reduces historical noise without changing the overall safety posture
+Baseline files are SARIF and can be reviewed in pull requests. A baseline does not change the gate for new findings.
 
 The baseline directory is tracked intentionally, while local Qodana working output under `.qodana/` is ignored by Git.
 
@@ -269,11 +254,11 @@ Notes:
 - Local scans automatically use the repository's `qodana.yaml` because the project root is mounted as `/data/project`.
 - In CI, the workflow relies on the root `qodana.yaml` linter pin so the action's pull and scan phases stay aligned, while the workflow arguments only scope the directory and optional baseline.
 - A non-zero container exit code means the configured quality gate was violated.
-- A `QODANA_TOKEN` is not required for local scans unless you later decide to upload results to Qodana Cloud.
+- A `QODANA_TOKEN` is not required for local scans unless results are uploaded to Qodana Cloud.
 - Results and logs are written under `.qodana/` in the example commands above.
 
 ### Creating or Refreshing a Baseline
-The safest baseline workflow is to generate a candidate SARIF, review it, and only then promote it into `.qodana/baseline/`.
+Generate a candidate SARIF file, review it, and only then copy it to `.qodana/baseline/`.
 
 Local candidate flow:
 
@@ -313,29 +298,10 @@ CI candidate flow:
 3. review the SARIF from that artifact
 4. promote the reviewed SARIF into the matching file under `.qodana/baseline/`
 
-Because the workflow only adds `--baseline` when the reviewed file exists, you can roll this out gradually and safely.
-
-### What Qodana Offers This Repository
-For the currently scoped JVM code, Qodana can provide:
-
-- PR annotations for actionable issues directly in changed code
-- IntelliJ-based inspections that go beyond formatting/style rules
-- consistent static analysis across many Java frameworks in this repository
-- uploaded result artifacts for later review even when annotations are disabled or truncated
-- a public Pages-hosted HTML report for the latest successful `main` analysis of each scoped area
-
-### Worthwhile Next Updates After This First Pass
-Once the workflow has run a few times and the issue signal is understood, the next worthwhile improvements would be:
-
-1. tighten the gate further (e.g., add `info` or `low` thresholds) if the findings at those severities are manageable
-2. refresh or shrink the reviewed baseline files as historical findings are fixed
-3. add module-specific follow-up exclusions only where Qodana proves noisy, rather than disabling broad inspections up front
-4. consider separate documentation or workflow expansion for other languages only after the JVM path proves useful
-
 ## Ruff Configuration (Python)
 
 ### Overview
-Python services (Django) use [Ruff](https://docs.astral.sh/ruff/) as a fast, all-in-one linter and formatter, enforcing PEP 8 and import ordering.
+Python services (Django) use [Ruff](https://docs.astral.sh/ruff/) as linter and formatter.
 
 The CI workflow runs both `ruff check` (lint) and `ruff format --check` (formatting verification) on all Django paths.
 
@@ -348,12 +314,69 @@ performs the system checks before executing tests. Separate CI `compileall` and
 `manage.py check` invocations are unnecessary. Lock freshness is enforced once in
 Framework Version Consistency; the common job retains the projection unit tests.
 
+### Configuration
+Each Django module has its own Ruff configuration in a local `pyproject.toml`
+(for example, under `services/python/django/gunicorn/common/`, `.../WSGI/`, and
+`.../ASGI/`). These configurations are kept aligned so that, in practice, the
+same settings are applied when linting `common`, `WSGI`, and `ASGI`:
+- **Target version**: Python 3.13
+- **Line length**: 100 characters
+- **Rules**: `E` (pycodestyle errors), `F` (Pyflakes), `I` (isort import ordering), `S` (security), `B` (bugbear), `ASYNC` (async correctness)
+- **Narrow exceptions**: `S104` for intentional container-interface binding in infrastructure configuration; `S108` for Gunicorn's owned, mode-0700 tmpfs heartbeat directory and its verification test. These preserve benchmark behavior, not blanket exemptions for application code or tests.
+
+### Running Ruff
+
+```bash
+# Check all Django Python paths
+cd services/python/django/gunicorn/WSGI
+python -m ruff --version
+python -m ruff check .
+python -m ruff format --check .
+
+cd services/python/django/gunicorn/ASGI
+python -m ruff --version
+python -m ruff check .
+python -m ruff format --check .
+
+cd services/python/django/gunicorn/common
+python -m ruff --version
+python -m ruff check .
+python -m ruff format --check .
+```
+
+### Additional Django quality checks
+
+Ruff performs syntax validation in CI, and the coverage test runners perform Django
+system checks. The workflow prints the Ruff version once. For targeted local
+diagnosis, these individual commands remain available:
+
+```bash
+# Shared package syntax check
+cd services/python/django/gunicorn/common
+python -m compileall src
+python -m ruff --version
+
+# Runtime module syntax + Django checks
+cd ../WSGI
+python -m compileall manage.py hello_project gunicorn.conf.py
+python -m ruff --version
+python manage.py check
+
+cd ../ASGI
+python -m compileall manage.py hello_project gunicorn.conf.py
+python -m ruff --version
+python manage.py check
+```
+
+For full CI parity, run the shared test suite from each module as documented in
+`docs/TESTING.md`.
+
 ### Qodana Python Community (Django Static Analysis)
 
-In addition to Ruff, the Django CI workflow runs [Qodana Python Community](https://www.jetbrains.com/qodana/) (`jetbrains/qodana-python-community`) for deeper static analysis based on PyCharm Community inspections. This complements Ruff:
+In addition to Ruff, the Django CI workflow runs [Qodana Python Community](https://www.jetbrains.com/qodana/) (`jetbrains/qodana-python-community`) with the inspections of PyCharm. It complements Ruff:
 
 - **Ruff** covers PEP 8, import ordering, formatting, security (`S`), bugbear (`B`), and async (`ASYNC`) checks.
-- **Qodana Python Community** adds semantic inspections such as type mismatches, unreachable code, unused variables, and general Python best-practice warnings.
+- **Qodana Python Community** adds semantic inspections such as type mismatches, unreachable code, and unused variables.
 
 The scan uses a dedicated configuration at `services/python/django/qodana.yaml` because the root `qodana.yaml` pins the JVM linter. The Python config has its own linter pin and quality gate, and reuses the shared Python CI installer and hash inventory through read-only mounts outside the analysis root.
 
@@ -379,7 +402,7 @@ The workflow uses `docker run` directly instead of the `JetBrains/qodana-action`
 
 #### Quality Gate
 
-The Python `qodana.yaml` uses the same hardened gate as the JVM config:
+The Python `qodana.yaml` uses the same gate as the JVM configuration:
 
 ```yaml
 failureConditions:
@@ -451,65 +474,6 @@ Notes:
 - Use `RUNNER_TEMP/qodana-python/results` (OS temp locally) for both helpers. Reusing a non-empty results directory is rejected; archive or remove prior results before another scan. The selected workspace and launcher environment must be trusted; see `docs/SECURITY.md` for the trust boundary.
 - Run helper tests with `python -m unittest discover -s scripts/scanners -p test_qodana_python.py -v`.
 
-### Configuration
-Each Django module has its own Ruff configuration in a local `pyproject.toml`
-(for example, under `services/python/django/gunicorn/common/`, `.../WSGI/`, and
-`.../ASGI/`). These configurations are kept aligned so that, in practice, the
-same settings are applied when linting `common`, `WSGI`, and `ASGI`:
-- **Target version**: Python 3.13
-- **Line length**: 100 characters
-- **Rules**: `E` (pycodestyle errors), `F` (Pyflakes), `I` (isort import ordering), `S` (security), `B` (bugbear), `ASYNC` (async correctness)
-- **Narrow exceptions**: `S104` for intentional container-interface binding in infrastructure configuration; `S108` for Gunicorn's owned, mode-0700 tmpfs heartbeat directory and its verification test. These preserve benchmark behavior, not blanket exemptions for application code or tests.
-
-### Running Ruff
-
-```bash
-# Check all Django Python paths
-cd services/python/django/gunicorn/WSGI
-python -m ruff --version
-python -m ruff check .
-python -m ruff format --check .
-
-cd services/python/django/gunicorn/ASGI
-python -m ruff --version
-python -m ruff check .
-python -m ruff format --check .
-
-cd services/python/django/gunicorn/common
-python -m ruff --version
-python -m ruff check .
-python -m ruff format --check .
-```
-
-### Additional Django quality checks
-
-Ruff performs syntax validation in CI, and the coverage test runners perform Django
-system checks. The workflow prints the Ruff version once. For targeted local
-diagnosis, these individual commands remain available:
-
-```bash
-# Shared package syntax check
-cd services/python/django/gunicorn/common
-python -m compileall src
-python -m ruff --version
-
-# Runtime module syntax + Django checks
-cd ../WSGI
-python -m compileall manage.py hello_project gunicorn.conf.py
-python -m ruff --version
-python manage.py check
-
-cd ../ASGI
-python -m compileall manage.py hello_project gunicorn.conf.py
-python -m ruff --version
-python manage.py check
-```
-
-For full CI parity, run the shared test suite from each module as documented in
-`docs/TESTING.md`.
-
-Ruff is also available as an IDE plugin for real-time feedback.
-
 ## golangci-lint Configuration (Go Services)
 
 ### Overview
@@ -529,6 +493,7 @@ The Go service in `services/go/fiber` uses [golangci-lint](https://golangci-lint
 ### Formatters
 - **gofmt** — enforces standard Go formatting
 - **goimports** — enforces import grouping and ordering
+
 Test files (`_test.go`) have relaxed rules: `errcheck` and `gosec` are excluded.
 
 ### GitHub Actions Workflow
@@ -564,7 +529,6 @@ The report includes:
 - Per-linter issue breakdown table
 - Per-file findings table with severity, linter name, message, and line/column
 - Metadata (commit SHA, workflow run, tool versions, timestamp)
-- Dark mode support via `prefers-color-scheme`
 
 ### Running golangci-lint Locally
 
@@ -604,7 +568,7 @@ Scripts involved:
 
 ### Overview
 
-This project uses [GitHub CodeQL](https://codeql.github.com/) for automated security vulnerability detection and code quality analysis across all major languages in the repository. CodeQL is a free semantic code analysis engine that identifies CWE patterns, injection flaws, data-flow vulnerabilities, and more.
+This project uses [GitHub CodeQL](https://codeql.github.com/) for automated security vulnerability detection and code quality analysis in all languages of the repository.
 
 ### Languages Scanned
 
@@ -619,8 +583,7 @@ This project uses [GitHub CodeQL](https://codeql.github.com/) for automated secu
 
 The `java-kotlin` analysis compiles **12 JVM modules** (11 services and orchestrator) using `manual` build mode.
 Six native-image modules (`quarkus/native`, `spring/native/*`, `helidon/*/native`, `micronaut/native`) are
-**deliberately excluded** — they are very slow, resource-heavy, and duplicate the source of their JVM counterparts
-(CodeQL already sees that code via the JVM builds).
+excluded, because their builds are slow and they share their source with the JVM modules.
 
 **Checkstyle enforcement**: Every module is compiled with checkstyle enforced as fatal
 (`failsOnError=true`, `failOnViolation=true`, `violationSeverity=warning`), matching the
@@ -654,9 +617,7 @@ The report is always published, even when CodeQL finds security issues, so the h
 
 ### Hosted Report
 
-The latest CodeQL report is published at:
-
-> **[https://george-c-odes.github.io/Observability-Benchmarking/quality/codeql/](https://george-c-odes.github.io/Observability-Benchmarking/quality/codeql/)**
+The latest CodeQL report is published at [https://george-c-odes.github.io/Observability-Benchmarking/quality/codeql/](https://george-c-odes.github.io/Observability-Benchmarking/quality/codeql/).
 
 The report includes:
 - Overall pass/fail status
@@ -690,11 +651,7 @@ cat results.sarif | python3 -m json.tool
   For CodeQL pin bumps opened by Renovate, **Framework Version Sync** regenerates the lock from upstream metadata for that exact action SHA and commits it with the updated guide; the PR's own lock content is never trusted, and a PR edit that differs from the regenerated lock is refused. After a manual pin change, run `node scripts/ci/codeql-bundle.mjs --refresh-lock` from the repository root and commit the regenerated lockfile with the pin.
 - **Query packs**: default (automatically updated by GitHub)
 
-## Code Quality Standards
-
-### Next.js Dashboard (Oxlint + Oxfmt + TypeScript 7)
-
-#### Overview
+## Next.js Dashboard (Oxlint, Oxfmt, and TypeScript)
 
 The `utils/nextjs-dash` module (Next.js / React / TypeScript) has its own quality gates enforced by a dedicated GitHub Actions workflow (`.github/workflows/nextjs_dash_quality.yml`):
 
@@ -758,15 +715,15 @@ npm run build
 node --test ../../scripts/pages/generate-nextjs-quality-report.test.mjs
 ```
 
-#### Qodana JS — Not Currently Active (Licensing)
+#### Qodana for JavaScript is not active
 
 A module-local Qodana configuration exists at `utils/nextjs-dash/qodana.yaml` pinning a `jetbrains/qodana-js` image. However, unlike the JVM scopes which use the free `jetbrains/qodana-jvm-community` image, JetBrains does **not** publish a community edition of the JavaScript/TypeScript linter. The `jetbrains/qodana-js` image requires a paid [Qodana Cloud](https://www.jetbrains.com/qodana/) subscription and a valid `QODANA_TOKEN`.
 
 Because this repository currently uses the free community JVM linter, the JS scope is **not** included in the Qodana CI workflow. The configuration file is kept in the repository so it can be activated by adding a `nextjs-dash` matrix entry to `.github/workflows/qodana_code_quality.yml` once a Qodana Cloud license covering JavaScript analysis is available. When re-enabling, the Qodana action does not support a `linter` input — you must add a `docker pull` step for the image pinned there before the scan to ensure the image is available (the action's internal pull phase only reads the root `qodana.yaml`).
 
-#### Free Alternative — Hosted Oxlint, Oxfmt, and TypeScript 7 Quality Report
+#### Hosted report
 
-Since there is no free Qodana community linter for JavaScript/TypeScript, this repository generates a **self-contained HTML quality report** from the same Oxfmt, Oxlint, and TypeScript 7 checks used by the module and CI:
+The workflow generates an HTML report from the same Oxfmt, Oxlint, and TypeScript 7 checks used by the module and CI:
 
 - **Oxfmt** — records the non-mutating format check and its exit status
 - **Oxlint** — runs the native Next.js, React, TypeScript, import, and accessibility rules from `.oxlintrc.json`, with warnings denied
@@ -776,7 +733,7 @@ How it works:
 
 1. The `Next.js Dashboard Quality` workflow (`.github/workflows/nextjs_dash_quality.yml`) runs formatting, lint, typecheck, split tests, report-generator tests, and the production build as separate gates
 2. After the quality gates, it captures Oxfmt output, Oxlint JSON, and TypeScript diagnostics even when an earlier gate failed
-3. A Node.js script (`scripts/pages/generate-nextjs-quality-report.mjs`) produces a polished, self-contained HTML report from those results, using shared utilities from `scripts/pages/report-helpers.mjs` (HTML escaping, CSS theming, metadata assembly)
+3. A Node.js script (`scripts/pages/generate-nextjs-quality-report.mjs`) produces a self-contained HTML report from those results, using shared utilities from `scripts/pages/report-helpers.mjs` (HTML escaping, CSS theming, metadata assembly)
 4. The report is uploaded as a `quality-report-nextjs-dash` artifact
 5. The Pages workflow downloads the artifact and publishes it alongside the Qodana JVM reports
 
@@ -795,7 +752,6 @@ The report includes:
 - Per-file Oxlint findings with severity, rule ID, message, and source position
 - Oxfmt output and TypeScript multiline diagnostics
 - Metadata (commit SHA, workflow run, tool versions, timestamp)
-- Dark mode support via `prefers-color-scheme`
 
 Expected URL:
 
@@ -803,12 +759,12 @@ Expected URL:
 https://george-c-odes.github.io/Observability-Benchmarking/quality/nextjs-dash/
 ```
 
-The landing page at `quality/` now links to all six scopes:
+The landing page at `quality/` links to the following reports:
 - `quality/services-java/` — Qodana JVM (IntelliJ inspections)
 - `quality/orchestrator/` — Qodana JVM (IntelliJ inspections)
 - `quality/django-python/` — Qodana Python Community (PyCharm inspections)
 - `quality/go/` — golangci-lint (aggregated Go static analysis)
-- `quality/nextjs-dash/` — Oxlint + Oxfmt + TypeScript 7 (free alternative)
+- `quality/nextjs-dash/` — Oxlint + Oxfmt + TypeScript 7 (formatting, lint, and types)
 - `quality/codeql/` — CodeQL (semantic security and quality analysis)
 
 The report is generated after failures from diagnostics captured during the original
@@ -843,30 +799,6 @@ rejects redirected report trees and builds both report indexes. Run
 
 See [GitHub automation](../.github/AUTOMATION.md) for tool pins, test ownership, cache
 policy, scoped trigger exceptions and repository-setting rollout requirements.
-
-### Documentation
-All public classes and methods should include:
-1. **Class-level Javadoc**: Describing the purpose and responsibility of the class
-2. **Method-level Javadoc**: Describing what the method does, its parameters, return value, and any exceptions thrown
-3. **Inline comments**: For complex logic that may not be immediately obvious
-
-### Best Practices Applied
-
-#### Security
-- No hardcoded credentials or secrets in source code
-- Sensitive data should be externalized to environment variables
-- Use proper file permissions in Dockerfiles
-- Run containers as non-root users (UID 1001)
-
-#### Performance
-- Efficient use of caching (Caffeine cache with appropriate size limits)
-- Proper thread pool configuration
-- Memory management with explicit heap settings
-
-#### Maintainability
-- Single Responsibility Principle for classes
-- Dependency Injection for better testability
-- Clear separation of concerns (config, rest, etc.)
 
 ## Integration with CI/CD
 
@@ -910,17 +842,15 @@ When a reviewed per-scope SARIF baseline is committed under `.qodana/baseline/`,
 
 ## Customizing Rules
 
-To customize the JVM quality rules or Qodana for your needs:
+To change a rule:
 
 1. Edit `services/java/checkstyle.xml` for service-module Checkstyle changes, or the relevant files under `utils/orchestrator/quality/` for orchestrator quality changes
 2. Add reviewed suppressions to `services/java/checkstyle-suppressions.xml` for service modules, or to `utils/orchestrator/quality/spotbugs-exclude.xml` / narrow code-local PMD suppressions for orchestrator exceptions
 3. Update the relevant plugin versions in `pom.xml` if newer Checkstyle, Spotless, PMD, or SpotBugs features are needed
-4. Adjust `qodana.yaml` if you want to change the inspection profile or quality gate thresholds
-5. Update `.github/workflows/qodana_code_quality.yml` if you want Qodana to cover more paths
+4. Adjust `qodana.yaml` to change the inspection profile or quality gate thresholds
+5. Update `.github/workflows/qodana_code_quality.yml` to cover more paths
 
-## Tools and Plugins
-
-### IDE Integration
+## IDE integration
 
 #### IntelliJ IDEA
 1. For Java service modules, install the Checkstyle-IDEA plugin and point it at `services/java/checkstyle.xml`
@@ -934,20 +864,10 @@ To customize the JVM quality rules or Qodana for your needs:
 1. For Java service modules, install the Checkstyle for Java extension and configure `services/java/checkstyle.xml`
 2. For the orchestrator, run `mvn -f utils/orchestrator/pom.xml validate` / `verify` from the integrated terminal or tasks
 
-## Metrics
+## Local reports
 
-Representative JVM quality reports can be found at:
-- `target/checkstyle-result.xml` for the Checkstyle-based Java service modules
-- `utils/orchestrator/target/pmd.xml`, `utils/orchestrator/target/pmd-test-maintainability/pmd.xml`, and `utils/orchestrator/target/spotbugsXml.xml` for orchestrator PMD / SpotBugs runs
-- Maven console output for all scoped quality lanes
-
-## Future Improvements
-
-Potential enhancements to the code quality setup:
-- Expand the orchestrator-style Spotless / PMD / SpotBugs stack to additional JVM modules when ready
-- Add SonarQube for comprehensive code quality metrics
-- Tighten the orchestrator PMD / SpotBugs reviewed suppressions over time as code is refactored
-- Tighten the Qodana gate further once the current thresholds are reliably green (for example, add `info` or `low` severity thresholds)
+- `target/checkstyle-result.xml` for the Java services
+- `utils/orchestrator/target/pmd.xml`, `utils/orchestrator/target/pmd-test-maintainability/pmd.xml`, and `utils/orchestrator/target/spotbugsXml.xml` for the orchestrator
 
 ## References
 

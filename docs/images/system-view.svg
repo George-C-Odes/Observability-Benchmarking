@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">System view of the benchmark</title>
+  <desc id="desc">The dashboard sends commands to the orchestrator, which controls Docker. wrk2 sends requests to the services. The services send telemetry to Alloy, which forwards it to Loki, Mimir, Tempo, and Pyroscope. Grafana reads from these. The verification script compares wrk2 logs with the metrics in Mimir.</desc>
+  <style>
+    text { font-family: "Segoe UI", Helvetica, Arial, sans-serif; text-anchor: middle; fill: #1f2933; }
+    .title { font-size: 15px; font-weight: 600; }
+    .note { font-size: 12px; fill: #46525e; }
+    .label { font-size: 12px; fill: #46525e; }
+    .group { font-size: 12px; font-weight: 600; fill: #46525e; text-anchor: start; }
+    .box { fill: #ffffff; stroke: #2c3e50; stroke-width: 1.5; }
+    .subject { fill: #fdf0e6; stroke: #b04a00; stroke-width: 2; }
+    .area { fill: #f4f6f8; stroke: #c3ccd5; }
+    .flow { fill: none; stroke: #2c3e50; stroke-width: 1.5; marker-end: url(#arrow); }
+    .link { fill: none; stroke: #2c3e50; stroke-width: 1.5; }
+    .evidence { stroke: #b04a00; stroke-dasharray: 6 4; marker-end: url(#arrow-evidence); }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#2c3e50"/></marker>
+    <marker id="arrow-evidence" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#b04a00"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="560" rx="8" fill="#ffffff"/>
+  <rect class="area" x="16" y="16" width="1088" height="128" rx="8"/>
+  <text class="group" x="30" y="36">Control</text>
+  <rect class="area" x="16" y="160" width="1088" height="270" rx="8"/>
+  <text class="group" x="30" y="180">Measurement and telemetry</text>
+  <rect class="area" x="16" y="446" width="1088" height="98" rx="8"/>
+  <text class="group" x="30" y="466">Evidence</text>
+  <rect class="box" x="36" y="52" width="170" height="72" rx="6"/>
+  <text class="title" x="121" y="84.5">User</text>
+  <text class="note" x="121" y="101.5">browser or terminal</text>
+  <rect class="box" x="290" y="52" width="170" height="72" rx="6"/>
+  <text class="title" x="375" y="84.5">Dashboard</text>
+  <text class="note" x="375" y="101.5">Next.js, port 3001</text>
+  <rect class="box" x="544" y="52" width="190" height="72" rx="6"/>
+  <text class="title" x="639" y="76">Orchestrator</text>
+  <text class="note" x="639" y="93">Quarkus, port 3002</text>
+  <text class="note" x="639" y="110">validates each command</text>
+  <rect class="box" x="846" y="52" width="230" height="72" rx="6"/>
+  <text class="title" x="961" y="76">Docker Engine</text>
+  <text class="note" x="961" y="93">creates and starts all</text>
+  <text class="note" x="961" y="110">containers of the project</text>
+  <path class="flow" d="M206 88H288"/>
+  <path class="flow" d="M460 88H542"/>
+  <path class="flow" d="M734 88H844"/>
+  <text class="label" x="789" y="80">Docker socket</text>
+  <text class="label" x="501" y="80">HTTP, SSE</text>
+  <text class="label" x="247" y="80">HTTP</text>
+  <rect class="box" x="36" y="252" width="170" height="86" rx="6"/>
+  <text class="title" x="121" y="283">wrk2</text>
+  <text class="note" x="121" y="300">load at a fixed rate</text>
+  <text class="note" x="121" y="317">200 connections</text>
+  <rect class="subject" x="290" y="222" width="170" height="146" rx="6"/>
+  <text class="title" x="375" y="274.5">Service under test</text>
+  <text class="note" x="375" y="291.5">one of 25 services</text>
+  <text class="note" x="375" y="308.5">Java, Go, or Python</text>
+  <text class="note" x="375" y="325.5">2 CPUs, 832 MB</text>
+  <rect class="box" x="544" y="222" width="190" height="146" rx="6"/>
+  <text class="title" x="639" y="266">Alloy</text>
+  <text class="note" x="639" y="283">limits, batches, and</text>
+  <text class="note" x="639" y="300">routes telemetry;</text>
+  <text class="note" x="639" y="317">profiles and measures</text>
+  <text class="note" x="639" y="334">host processes</text>
+  <rect class="box" x="818" y="180" width="120" height="50" rx="6"/>
+  <text class="title" x="878" y="201.5">Loki</text>
+  <text class="note" x="878" y="218.5">logs</text>
+  <path class="flow" d="M734 236L816 205"/>
+  <rect class="box" x="818" y="241" width="120" height="50" rx="6"/>
+  <text class="title" x="878" y="262.5">Mimir</text>
+  <text class="note" x="878" y="279.5">metrics</text>
+  <path class="flow" d="M734 266H816"/>
+  <rect class="box" x="818" y="302" width="120" height="50" rx="6"/>
+  <text class="title" x="878" y="323.5">Tempo</text>
+  <text class="note" x="878" y="340.5">traces</text>
+  <path class="flow" d="M734 327H816"/>
+  <rect class="box" x="818" y="363" width="120" height="50" rx="6"/>
+  <text class="title" x="878" y="384.5">Pyroscope</text>
+  <text class="note" x="878" y="401.5">profiles</text>
+  <path class="flow" d="M734 354L816 388"/>
+  <rect class="box" x="1000" y="252" width="92" height="86" rx="6"/>
+  <text class="title" x="1046" y="283">Grafana</text>
+  <text class="note" x="1046" y="300">explore and</text>
+  <text class="note" x="1046" y="317">correlate</text>
+  <path class="link" d="M938 205H968V295"/>
+  <path class="link" d="M938 266H968V295"/>
+  <path class="link" d="M938 327H968V295"/>
+  <path class="link" d="M938 388H968V295"/>
+  <path class="flow" d="M968 295H998"/>
+  <path class="flow" d="M206 295H288"/>
+  <text class="label" x="247" y="287">HTTP/1.1</text>
+  <path class="flow" d="M460 295H542"/>
+  <text class="label" x="501" y="287">OTLP</text>
+  <rect class="box" x="544" y="466" width="190" height="62" rx="6"/>
+  <text class="title" x="639" y="493.5">verify-run.mjs</text>
+  <text class="note" x="639" y="510.5">compares both sources</text>
+  <path class="flow evidence" d="M121 338V497H542"/>
+  <text class="label" x="331" y="489">wrk2 logs</text>
+  <path class="flow evidence" d="M818 272H786V497H736"/>
+  <text class="label" x="845" y="501">request counters</text>
+</svg>

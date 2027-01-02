@@ -1,11 +1,15 @@
-# Configs
+# Configuration
 
-This directory contains configuration files for observability components and services.
+| Path | Content |
+|------|---------|
+| `alloy/config.alloy` | Collection and forwarding of all telemetry |
+| `grafana/grafana.ini` | Grafana settings |
+| `grafana/datasources/datasource.yml` | Data sources, and the links between metrics, logs, traces, and profiles |
+| `loki/`, `mimir/`, `tempo/`, `pyroscope/` | Settings of the storage components |
+| `benchmark-targets.txt` | Endpoints for the load generator |
 
-Place OpenTelemetry, Alloy, Loki, Tempo, Mimir, and Pyroscope configuration files here.
+The Compose files in [`compose`](../compose/obs.yml) mount these files. Changes take effect after the container is recreated. The [architecture page](https://george-c-odes.github.io/Observability-Benchmarking/docs/architecture) describes how the components work together.
 
 ## Benchmark targets
 
-`benchmark-targets.txt` defines the list of service endpoint URLs that the wrk2 load generator will benchmark. One full URL per line; blank lines and lines starting with `#` are ignored.
-
-Managed via the Dashboard **Benchmark Targets** tab, or by editing the file directly.
+`benchmark-targets.txt` contains one full URL per line, such as `http://quarkus-jvm:8080/hello/platform`. Blank lines and lines that start with `#` are ignored. Edit the file directly, or use the **Benchmark Targets** tab of the dashboard.

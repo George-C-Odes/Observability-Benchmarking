@@ -1,15 +1,13 @@
 <!-- Generated from `services/python/django/gunicorn/WSGI/README.template.md` via `scripts/readmes/render-readmes.mjs`. Do not edit `services/python/django/gunicorn/WSGI/README.md` directly. -->
 
-# Django Platform — Benchmarking Service
+# Django platform service
 
-Gunicorn 27.0.1 is pinned from `compose/.env` and relayed to both runtime requirements and the shared CI locks.
-
-WSGI / Gunicorn `gthread` Django module for the Observability Benchmarking suite.
+Django on WSGI, served by Gunicorn 27.0.1 with `gthread` workers. Each worker process has a pool of platform threads. Compose publishes the service as `django-platform` on port `9090`.
 
 ## Module layout
 
 - `services/python/django/gunicorn/common` — shared application, cache, observability, and tests
-- `services/python/django/gunicorn/WSGI` — thin platform runtime module (settings, WSGI, Gunicorn, Dockerfile)
+- `services/python/django/gunicorn/WSGI` — the platform service (settings, WSGI, Gunicorn, Dockerfile)
 
 ## Endpoint
 
@@ -30,10 +28,9 @@ Health probes:
 - Preloaded 50,000-entry shared cache via copy-on-write
 - OpenTelemetry SDK initialized per worker after fork
 
-## Tuning knobs
+## Settings
 
-The module exposes only the Gunicorn settings that meaningfully affect this
-platform-threaded benchmark workload:
+The [tuning register](../../../../../docs/benchmarking.md#tuning-register) gives the reason for the number of workers and threads:
 
 - `DJANGO_PLATFORM_WORKERS`
 - `DJANGO_PLATFORM_THREADS`
@@ -42,10 +39,9 @@ platform-threaded benchmark workload:
 
 ## Local quality gates
 
-This module executes the shared 39-test suite
-`obbench_django_common.tests` from `services/python/django/gunicorn/common`,
-covering both runtime modules' shared code paths. To match CI locally, run the
-shared `common` checks once before the module-specific steps.
+The module runs the shared test suite `obbench_django_common.tests` from
+`services/python/django/gunicorn/common`. Run the checks of `common` once before
+those of the module.
 
 ```powershell
 cd ../common
@@ -73,7 +69,7 @@ Use the **Django Platform** run configuration (`.run/Django Platform.run.xml`):
 - **Environment:** `HELLO_VARIANT=platform`, `PYTHONUNBUFFERED=1`
 - **Working directory:** `services/python/django/gunicorn/WSGI`
 
-Select **Django Platform** from the Run dropdown and click ▶.
+Select **Django Platform** from the Run dropdown and run it.
 The development server starts on `http://127.0.0.1:8000/hello/platform`.
 
 ## Docker build

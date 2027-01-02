@@ -1,239 +1,57 @@
-# Security Guidelines
+# Security
 
-This document outlines practical security guidance for working with this repository.
+This document describes the security model of the project, its known limits, and the automated scans. To report a vulnerability, see [reporting a vulnerability](#reporting-a-vulnerability).
 
-> Scope: this project is optimized for **local benchmarking**. It is not a hardened production deployment.
+## Scope
 
-## Docker Security
+The environment is intended for benchmarks and development on one host that is used by one person. It is not hardened for production, for a shared host, or for an untrusted network.
 
-### Non-Root User Execution
+Its most sensitive part is access to the Docker socket, which is equivalent to administrative access to the host. Two containers have it: Alloy, to discover containers, and the orchestrator, to run Docker commands.
 
-All containers run as non-root users to minimize security risks:
+## Known limits
 
-#### Quarkus Services
-- User: `quarkus` (UID 1001, GID 1001)
-- Home directory: `/nonexistent`
-- Shell: `/sbin/nologin`
-- Configuration: `services/java/quarkus/jvm/Dockerfile`
+| Limit                                                                                                        | Consequence                                               | Mitigation                                                                                                                                                         |
+|--------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| The ports of Grafana, Loki, Mimir, Tempo, Pyroscope, Alloy, and the services are published on all interfaces | Other machines on the network can read and send telemetry | Use a host firewall, or bind the ports to `127.0.0.1` in the Compose files                                                                                         |
+| Grafana uses the administrator `a` with the password `a`                                                     | Anyone who reaches port 3000 controls Grafana             | As above. Change `GF_SECURITY_ADMIN_PASSWORD` in `compose/obs.yml` for any other use                                                                               |
+| The dashboard has no login                                                                                   | Anyone who reaches it can control Docker on the host      | Its port is bound to `127.0.0.1`                                                                                                                                   |
+| The orchestrator token has a default value, and reading the settings file requires no token                  | The same as for the dashboard                             | Its port is bound to `127.0.0.1`. Change `ORCH_API_KEY` in `compose/.env`                                                                                          |
+| Connections between containers are not encrypted                                                             | Telemetry is readable within the Docker network           | None. The network is local to the host                                                                                                                             |
+| Alloy runs as root in privileged mode and shares the process namespace of the host                           | A compromise of Alloy is a compromise of the host         | Required for eBPF profiles and process metrics ([ADR-0009](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0009-collect-telemetry-with-alloy)) |
 
-#### Spring Services
-- User: `spring` (UID 1001, GID 1001)
-- Home directory: `/nonexistent`
-- Shell: `/sbin/nologin`
-- Configuration: `services/java/spring/jvm/Dockerfile`
+Do not expose ports 3001 and 3002. The [control plane page](https://george-c-odes.github.io/Observability-Benchmarking/docs/control-plane#security) shows how to use the dashboard from another machine through an SSH tunnel. [ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands) describes the checks of the orchestrator and the risk that remains.
 
-#### Django Services
-- User: `nonroot` (UID 65532, GID 65532), explicitly created in the Dockerfile
-- Base image: `python:<version>-slim-bookworm`
-- Configuration: `services/python/django/gunicorn/WSGI/Dockerfile`, `services/python/django/gunicorn/ASGI/Dockerfile`
+## Containers
 
-**Note**: UID/GID 1001 is chosen for OpenShift compatibility, as it falls within the standard range for non-root users. Django services instead use UID/GID 65532.
+- **Users.** The services and the orchestrator run as UID 65532, and the dashboard as UID 1001. The load generator image also defines UID 65532, but Compose starts it as root by default, so that it can write results to a directory of any owner. Set `WRK_UID` and `WRK_GID` to change this.
+- **Images.** All images are built in several stages. Build tools and source code are not part of the final image. Java and Go services use distroless images without a shell or a package manager.
+- **Orchestrator and dashboard.** Both have a read-only root file system and no Linux capabilities, and cannot gain privileges. The orchestrator can write only to `compose`, `config`, and temporary directories.
+- **Pinning.** Base images are pinned by version and digest, and GitHub Actions by commit SHA. Renovate proposes updates.
 
-### File Permissions
+`scripts/ci/compose-policy.test.mjs` and `scripts/ci/dockerfile-policy.test.mjs` enforce these rules in CI. Each exception, such as the access of Alloy, is listed in the test.
 
-Proper file permissions are enforced in all Dockerfiles:
+## Secrets and data
 
-```dockerfile
-# Quarkus example
-RUN chown -R quarkus:quarkus /deployments /otel /work \
-  && chmod -R g+rX,o-rwx /deployments /otel /work
+- The repository contains no credentials for external systems. The values in `compose/.env` and `compose/obs.yml` are defaults for local use.
+- Tokens for scanners are stored as GitHub secrets, and are passed only to the steps that need them.
+- Telemetry stays on the host. It contains the fixed response of the services and no personal data. One exception is the anonymous usage statistics that Alloy, Loki, Mimir, and Pyroscope send to Grafana Labs by default. Each of them can disable this in its configuration, as Grafana and Tempo do here.
+- Traces are deleted after seven days. Logs have no retention limit and remain in `data/loki` until they are deleted.
+- Check logs and screenshots for host names and addresses before publishing them.
 
-# Spring example
-RUN chown 1001:1001 /app/app.jar && chmod 0640 /app/app.jar
-```
+## Dependencies
 
-Key permission settings:
-- **Application JARs**: `0640` (read/write for owner, read for group, no access for others)
-- **OpenTelemetry agents**: `0640` (restricted access)
-- **Directories**: `g+rX,o-rwx` (group can read/execute, no access for others)
+Versions are fixed in the build files and in lock files where the ecosystem supports them. Renovate proposes updates, and Dependency Review checks the dependencies that a pull request adds. The scans below report known vulnerabilities.
 
-### Multi-Stage Builds
+## Automated scanning
 
-All Dockerfiles use multi-stage builds to minimize attack surface:
-1. **Builder stage**: Contains build tools and source code (not included in final image)
-2. **Runtime stage**: Contains only runtime dependencies and compiled application
-
-Benefits:
-- Smaller image size
-- Reduced attack surface
-- No build tools or source code in production images
-- Separate build-time and runtime dependencies
-
-### Base Image Security
-
-- Base images are from trusted sources (Amazon Corretto, Eclipse Temurin)
-- Package managers clean caches after installations
-- `install_weak_deps=False` prevents unnecessary package installations
-- Regular base image updates recommended
-
-Example:
-```dockerfile
-RUN dnf install -y --setopt=install_weak_deps=False shadow-utils \
-    && dnf clean all && rm -rf /var/cache/dnf/*
-```
-
-## Configuration Security
-
-### No Hardcoded Secrets
-
-This repository is designed to avoid committing secrets.
-
-However, always assume any repo you clone may contain sensitive configuration over time (via forks or local changes). Before sharing logs/screenshots or publishing results, do a quick hygiene pass:
-
-- Don’t commit `.env` files containing secrets.
-- Don’t publish Grafana API keys/tokens.
-- Don’t include private hostnames or IPs in screenshots.
-
-### Environment Variables
-
-Sensitive data should be provided via environment variables:
-- Database credentials (if applicable)
-- API keys for external services
-- Authentication tokens
-
-Example usage in Docker Compose:
-```yaml
-environment:
-  - DATABASE_PASSWORD=${DB_PASSWORD}
-  - API_KEY=${EXTERNAL_API_KEY}
-```
-
-### Qodana Report Environment Trust Boundary
-
-`scripts/scanners/qodana-python-report.py` is a local/CI report helper, not a privileged service for remote
-requests. Its allowed results location is `RUNNER_TEMP/qodana-python/results`; without `RUNNER_TEMP`,
-the root comes from `tempfile.gettempdir()`. GitHub runner configuration supplies `RUNNER_TEMP` in the
-checked-in Django quality workflow. No separate remote request or LLM-supplied data is mapped to that
-variable by the workflow. Locally, the launcher and its environment must be trusted.
-
-The helper requires the CLI path to resolve to that exact location and rejects symlink redirection
-of the results directory, parents below the root, and report files before I/O. These checks constrain
-CLI paths relative to the configured root; they do **not** establish that the root itself is trustworthy.
-`Path.resolve()` is canonicalization, not sanitization. An attacker controlling both the environment
-and CLI path can select a different accepted root. The OS temporary-directory fallback also considers
-environment variables (`TMPDIR`, `TEMP`, `TMP`), so using it alone does not remove this trust dependency.
-
-Do not run this helper with elevated privileges and a caller-controlled environment, or accept remote
-or agent-supplied environment overrides without a separate boundary. Such launchers must select and
-protect an output root from trusted configuration independently of request/LLM data and construct the
-child environment from trusted values. Use isolated output storage when other users/processes could
-modify it concurrently; the pre-I/O symlink checks are not a guarantee against hostile filesystem races.
-
-SnykCode alert [#345](https://github.com/George-C-Odes/Observability-Benchmarking/security/code-scanning/345)
-(`python/PT`, this helper's environment-derived root) was reviewed as a context-specific false positive
-under the above execution model: no lower-trust input-to-environment path or privilege boundary was
-identified. Dismiss only this alert with that justification, not the rule or environment-source checks
-globally. Reassess the finding if a new launcher introduces untrusted environment input, elevated
-execution, or shared writable output storage. PR-controlled executable source is not made trusted by
-these path checks; existing workflow permission and isolation constraints still apply.
-
-`scripts/scanners/run-qodana-python.py` likewise expects a trusted local/CI-selected workspace, not a remote
-filesystem selector. Before reading Qodana config or copying source, it rejects symlink/junction
-redirection of `services`, `python`, and `django` below that workspace. Descendant symlinks are also
-rejected. Host Git directories are not mounted into the scanner: revision, attached branch, and a
-network remote URI are collected on the host and applied only to exported SARIF. The URI omits
-userinfo, query strings, and fragments; local/unsupported remotes are omitted. This does not promise
-to detect secrets placed in repository path names. No Git config, history, refs, or objects enter Docker.
-
-SnykCode command-injection alerts [#346](https://github.com/George-C-Odes/Observability-Benchmarking/security/code-scanning/346)
-and [#347](https://github.com/George-C-Odes/Observability-Benchmarking/security/code-scanning/347)
-refer to the runner's `docker cp` and `docker rm` calls. Both use argument vectors and a resolved Docker
-executable, with no shell. The export destination remains one absolute-path argument and the removal
-target is an internally generated UUID-based name. They were reviewed as context-specific false positives;
-dismiss only these instances, not command-injection checks globally. Reassess if execution gains a shell,
-an untrusted executable selection, or caller-selected Docker operations. Path validation and Git-data
-isolation remain separate requirements, not reasons to suppress the staging path-traversal finding.
-
-### Configuration Files
-
-Application configuration files contain:
-- ✅ Port numbers
-- ✅ Thread pool settings
-- ✅ Memory configuration
-- ✅ Logging levels
-- ✅ Feature flags
-- ❌ No passwords
-- ❌ No API keys
-- ❌ No tokens
-- ❌ No credentials
-
-## Dependency Security
-
-### Maven Dependency Management
-
-All dependencies are managed through Maven with version locking:
-- Explicit version numbers specified
-- Dependency management sections for BOM imports
-- Regular updates recommended for security patches
-
-### Known Vulnerabilities
-
-Before adding new dependencies:
-1. Check for known vulnerabilities in the pull request's Snyk Open Source and Dependency Review results (see [Snyk Automated Scanning](#snyk-automated-scanning))
-2. Review security advisories on GitHub
-3. Prefer well-maintained libraries with active security updates
-
-## Network Security
-
-### Port Exposure
-
-Only necessary ports are exposed:
-- **8080**: Application HTTP port
-- Observability stack ports are documented in compose files
-
-### Internal Communication
-
-Services communicate over internal Docker networks:
-- No unnecessary external exposure
-- Bridge networks isolate services
-- Service discovery through Docker DNS
-
-## Logging and Monitoring
-
-### Secure Logging Practices
-
-Secure logging guidelines:
-
-No sensitive data in logs (passwords, tokens, and keys).
-
-Prefer structured logging (JSON) when practical.
-
-Use appropriate log levels (INFO/WARN/ERROR) to avoid over-logging.
-
-Ensure log rotation/retention is configured in the observability stack (Loki).
-
-Example of safe logging:
-```markdown
-// Safe
-log.info("User logged in: {}", username);
-
-// Unsafe - never do this
-log.info("User logged in with password: {}", password);
-```
-
-### OpenTelemetry Security
-
-OpenTelemetry agents are configured with:
-- Secure defaults
-- No sensitive data collection in traces
-- Controlled data export to local observability stack only
-
-## Build Security
-
-### Maven Settings
-
-- Build artifacts are not committed to repository
-- `.gitignore` properly configured to exclude:
-  - `target/` directories
-  - `*.class` files
-  - `*.jar` files (except necessary ones)
-  - IDE-specific files
-
-### Source Code Security
-
-- No credentials in source code
-- Regular security scans recommended
-- Code review process for security-sensitive changes
+| Scan                                       | Subject                       | Effect of a finding    |
+|--------------------------------------------|-------------------------------|------------------------|
+| [CodeQL](#codeql-automated-scanning)       | Source code in all languages  | Alert in code scanning |
+| [Snyk](#snyk-automated-scanning)           | Source code and dependencies  | Warning                |
+| [Trivy](#trivy-container-image-scanning)   | Container images              | Warning                |
+| [Checkov](#checkov-configuration-scanning) | Workflows and Dockerfiles     | The check fails        |
+| [Hadolint](#hadolint-dockerfile-linting)   | Dockerfiles                   | The check fails        |
+| [Semgrep](#semgrep-static-analysis)        | Source code and configuration | The check fails        |
 
 ### CodeQL Automated Scanning
 
@@ -430,93 +248,56 @@ security assessment.
 - The token is supplied only to the scan step. The SARIF report is retained in the `semgrep-results` artifact for
   14 days, including after failures, and is uploaded to GitHub Code Scanning under the `semgrep` category.
 
-## Runtime Security
+### Qodana Report Environment Trust Boundary
 
-### Java Security Manager
+`scripts/scanners/qodana-python-report.py` is a local/CI report helper, not a privileged service for remote
+requests. Its allowed results location is `RUNNER_TEMP/qodana-python/results`; without `RUNNER_TEMP`,
+the root comes from `tempfile.gettempdir()`. GitHub runner configuration supplies `RUNNER_TEMP` in the
+checked-in Django quality workflow. No separate remote request or LLM-supplied data is mapped to that
+variable by the workflow. Locally, the launcher and its environment must be trusted.
 
-While not currently enabled, Java Security Manager can be configured for:
-- Restricted file system access
-- Network permission controls
-- Reflection restrictions
+The helper requires the CLI path to resolve to that exact location and rejects symlink redirection
+of the results directory, parents below the root, and report files before I/O. These checks constrain
+CLI paths relative to the configured root; they do **not** establish that the root itself is trustworthy.
+`Path.resolve()` is canonicalization, not sanitization. An attacker controlling both the environment
+and CLI path can select a different accepted root. The OS temporary-directory fallback also considers
+environment variables (`TMPDIR`, `TEMP`, `TMP`), so using it alone does not remove this trust dependency.
 
-### JVM Security Flags
+Do not run this helper with elevated privileges and a caller-controlled environment, or accept remote
+or agent-supplied environment overrides without a separate boundary. Such launchers must select and
+protect an output root from trusted configuration independently of request/LLM data and construct the
+child environment from trusted values. Use isolated output storage when other users/processes could
+modify it concurrently; the pre-I/O symlink checks are not a guarantee against hostile filesystem races.
 
-Applied security-related JVM flags:
-```bash
--Djava.security.egd=file:/dev/./urandom  # Better entropy source
--XX:+ExitOnOutOfMemoryError              # Fail fast on OOM
-```
+SnykCode alert [#345](https://github.com/George-C-Odes/Observability-Benchmarking/security/code-scanning/345)
+(`python/PT`, this helper's environment-derived root) was reviewed as a context-specific false positive
+under the above execution model: no lower-trust input-to-environment path or privilege boundary was
+identified. Dismiss only this alert with that justification, not the rule or environment-source checks
+globally. Reassess the finding if a new launcher introduces untrusted environment input, elevated
+execution, or shared writable output storage. PR-controlled executable source is not made trusted by
+these path checks; existing workflow permission and isolation constraints still apply.
 
-## Observability Stack Security
+`scripts/scanners/run-qodana-python.py` likewise expects a trusted local/CI-selected workspace, not a remote
+filesystem selector. Before reading Qodana config or copying source, it rejects symlink/junction
+redirection of `services`, `python`, and `django` below that workspace. Descendant symlinks are also
+rejected. Host Git directories are not mounted into the scanner: revision, attached branch, and a
+network remote URI are collected on the host and applied only to exported SARIF. The URI omits
+userinfo, query strings, and fragments; local/unsupported remotes are omitted. This does not promise
+to detect secrets placed in repository path names. No Git config, history, refs, or objects enter Docker.
 
-### Grafana Security
+SnykCode command-injection alerts [#346](https://github.com/George-C-Odes/Observability-Benchmarking/security/code-scanning/346)
+and [#347](https://github.com/George-C-Odes/Observability-Benchmarking/security/code-scanning/347)
+refer to the runner's `docker cp` and `docker rm` calls. Both use argument vectors and a resolved Docker
+executable, with no shell. The export destination remains one absolute-path argument and the removal
+target is an internally generated UUID-based name. They were reviewed as context-specific false positives;
+dismiss only these instances, not command-injection checks globally. Reassess if execution gains a shell,
+an untrusted executable selection, or caller-selected Docker operations. Path validation and Git-data
+isolation remain separate requirements, not reasons to suppress the staging path-traversal finding.
 
-Default credentials should be changed in production:
-- Current: `a/a` (for local development only)
-- Production: Use strong passwords and consider OAuth integration
+## Reporting a vulnerability
 
-### Data Retention
+Report a vulnerability privately: open the [Security tab](https://github.com/George-C-Odes/Observability-Benchmarking/security) of the repository and select **Report a vulnerability**. Describe the affected component, the steps to reproduce the problem, and its effect. Do not include credentials or personal data.
 
-- Metrics, logs, and traces have configured retention periods
-- Old data is automatically cleaned up
-- Consider data privacy regulations (GDPR, etc.)
+Please do not open a public issue for a vulnerability. The limits listed [above](#known-limits) are known and do not need a report.
 
-## Third-party licenses
-
-This repository is Apache-2.0 licensed.
-
-When you build or run the stack, Docker may pull/build third-party container images and dependencies that are governed by their own licenses.
-
-In particular, native-image builds may use `container-registry-frankfurt.oracle.com/graalvm/native-image:25.0.5.0.3-ol9`. If you use those images, you are responsible for reviewing and complying with Oracle’s license terms.
-
-## Security Checklist
-
-Before deploying to production:
-
-- [ ] Change all default passwords
-- [ ] Configure TLS/SSL for external connections
-- [ ] Review and restrict container capabilities
-- [ ] Implement network policies
-- [ ] Configure proper authentication and authorization
-- [ ] Set up regular security scanning
-- [ ] Implement rate limiting
-- [ ] Configure CORS policies appropriately
-- [ ] Review and update dependencies
-- [ ] Implement audit logging
-- [ ] Set up security monitoring and alerting
-- [ ] Perform penetration testing
-- [ ] Review access controls
-
-## Incident Response
-
-In case of a security incident:
-
-1. **Identify**: Determine scope and impact
-2. **Contain**: Isolate affected systems
-3. **Eradicate**: Remove threat and vulnerabilities
-4. **Recover**: Restore systems to normal operation
-5. **Learn**: Document and improve processes
-
-## Reporting Security Issues
-
-If you discover a security vulnerability in the repository content:
-
-- Please open a GitHub issue with a minimal repro and no secrets.
-- If the issue involves credentials or sensitive information, redact it and provide a safe description.
-
-## References
-
-- [OWASP Top 10](https://owasp.org/www-project-top-ten/)
-- [Docker Security Best Practices](https://docs.docker.com/engine/security/)
-- [Spring Boot Security](https://spring.io/guides/gs/securing-web/)
-- [Quarkus Security](https://quarkus.io/guides/security)
-- [CIS Docker Benchmark](https://www.cisecurity.org/benchmark/docker)
-
-## Compliance
-
-This project follows industry-standard security practices but is designed for:
-- ✅ Local development and benchmarking
-- ✅ Testing and evaluation
-- ⚠️ Production deployment (requires additional hardening)
-
-For production deployment, additional security measures should be implemented based on your specific requirements and compliance needs.
+Only the current state of the `main` branch is supported.
