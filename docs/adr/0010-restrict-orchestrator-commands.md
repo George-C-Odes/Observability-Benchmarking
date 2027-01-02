@@ -34,7 +34,7 @@ Chosen option: **command strings, validated against an allowlist and executed wi
 The policy has the following layers:
 
 1. **Network.** The ports of the dashboard and the orchestrator are published on the loopback interface only. Requests with an unexpected `Host` header are rejected, which prevents DNS rebinding.
-2. **Authentication.** Running a command and changing a configuration file require a bearer token.
+2. **Authentication.** Running a command, changing a configuration file, and reading the environment file require a bearer token. The orchestrator hides the token in the environment file that it returns, so the settings page does not pass it to the browser.
 3. **Form.** The command is split into tokens. It must start with `docker`, and shell operators and the options that select another Docker host or configuration are rejected.
 4. **Allowlist.** Each command group (`compose`, `buildx`, `builder prune`, and read-only commands) has a list of permitted subcommands, and each subcommand has a list of permitted options and arguments. Everything else is rejected. Files and build contexts must be local paths inside the workspace. Options that push images, write files, or pass secrets or additional privileges to a build are not on the lists. `buildx bake` and `buildx create` are not permitted, because a file or a remote endpoint determines their effect.
 5. **Execution.** The token list is passed to `ProcessBuilder`, so no shell interprets it. One job runs at a time.
@@ -46,7 +46,7 @@ The policy has the following layers:
 - Good, because a run configuration in `.run` becomes available in the dashboard without further code.
 - Bad, because the allowlist restricts the form of a command, not its effect. A permitted `docker compose up` applies whatever the Compose files define, and `compose` is writable. **Whoever holds the token controls Docker on the host.**
 - Bad, because an allowlist for a command line must be maintained as the Docker CLI changes.
-- Neutral, because the token has a default value and read operations, including reading the environment file, need no token. This is acceptable only while the ports are bound to the loopback interface.
+- Neutral, because the token has a default value, most read operations need no token, and the dashboard has no login. This is acceptable only while the ports are bound to the loopback interface.
 
 The design is suitable for a local development host. It is not suitable for a shared or remote environment, which would need user authentication and an interface without direct command input.
 

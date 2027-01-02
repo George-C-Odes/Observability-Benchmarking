@@ -32,12 +32,14 @@ public class EnvResource {
   private final EnvFileService envFileService;
 
   /**
-   * Get the content of the environment file.
+   * Get the content of the environment file, with the API key hidden.
    *
    * @return environment file content
    */
   @GET
-  @Operation(summary = "Retrieve environment file content")
+  @RequireOrchestratorAuth
+  @SecurityRequirement(name = "orchestratorAuth")
+  @Operation(summary = "Retrieve environment file content (API key hidden)")
   public EnvFileService.EnvFileContent getEnvFile() {
     return envFileService.readEnvFile();
   }

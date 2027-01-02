@@ -92,7 +92,7 @@ Orchestrator endpoints that these routes call:
 - Run a command: `POST /v1/run` (requires Authorization)
 - Job status: `GET /v1/jobs/{id}`
 - Job events (SSE): `GET /v1/jobs/{id}/events`
-- Env file: `GET/POST /v1/env` (POST requires Authorization)
+- Env file: `GET/POST /v1/env` (both require Authorization)
 - Benchmark targets: `GET/POST /v1/benchmark-targets` (POST requires Authorization)
 - Aggregated service health: `GET /v1/health`
 

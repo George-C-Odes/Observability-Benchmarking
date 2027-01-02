@@ -35,8 +35,8 @@ The event stream includes:
 
 ## Security model
 
-- `POST /v1/run`, `POST /v1/env`, and `POST /v1/benchmark-targets` require a bearer token (`Authorization: Bearer <api-key>`). Read requests do not.
-- The API key is `orchestrator.api-key`. Its default, `change-me`, is public. Changing it does not protect a port that others can reach: `GET /v1/env` returns the settings file, which contains the key, without a token.
+- `POST /v1/run`, `POST /v1/env`, `POST /v1/benchmark-targets`, and `GET /v1/env` require a bearer token (`Authorization: Bearer <api-key>`). Other read requests do not.
+- The API key is `orchestrator.api-key`. Its default, `change-me`, is public. Change `ORCH_API_KEY` in `compose/.env` and recreate the orchestrator and the dashboard. `GET /v1/env` returns `********` in place of its value, and an update that contains this text keeps the stored value.
 - Missing token → `401 Unauthorized`; wrong token → `403 Forbidden`.
 - If the API key is blank/unset, authentication is **disabled**.
 - Auth is enforced via the `@RequireOrchestratorAuth` name-binding annotation (JAX-RS `ContainerRequestFilter`).
@@ -70,7 +70,7 @@ Errors: an unknown job, for example after a restart, returns `404 Not Found`; a 
 
 ### Environment file management
 
-- `GET /v1/env` — return `{ content, path, version }` for the configured env file
+- `GET /v1/env` — return `{ content, path, version }` for the configured env file, with the API key hidden (requires the token)
 - `POST /v1/env` — update env file content (creates a backup); body: `{ "content": "...", "version": "..." }`
 
 ### Benchmark targets management

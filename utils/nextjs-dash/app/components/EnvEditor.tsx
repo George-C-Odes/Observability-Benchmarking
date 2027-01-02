@@ -3,7 +3,7 @@
 import { Alert, Box, Divider, Stack, TextField, Typography } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
 import TuneIcon from '@mui/icons-material/Tune';
-import { applyEnvVariables, ENV_FILE, type EnvVariable } from '@/lib/envFile';
+import { applyEnvVariables, ENV_FILE, type EnvVariable, HIDDEN_VALUE } from '@/lib/envFile';
 import { BusyButton } from '@/app/components/ui/BusyButton';
 import { PageLoading } from '@/app/components/ui/PageLoading';
 import { ReloadFileButton } from '@/app/components/ui/ReloadFileButton';
@@ -30,6 +30,7 @@ function VariableField({
         onChange={(e) => onChange(e.target.value)}
         size="small"
         disabled={comment.includes('FYI')}
+        helperText={value === HIDDEN_VALUE && 'Hidden. Replace it completely to set a new value.'}
       />
     </Box>
   );

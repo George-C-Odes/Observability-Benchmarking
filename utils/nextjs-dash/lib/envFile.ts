@@ -10,6 +10,9 @@ export type EnvVariable = {
   line: number;
 };
 
+/** Stands for a value that the orchestrator hides, and keeps if it is saved unchanged. */
+export const HIDDEN_VALUE = '********';
+
 /** Reads the variables of a file in the "KEY: VALUE" format that this project uses. */
 export function parseEnvContent(content: string): EnvVariable[] {
   const variables: EnvVariable[] = [];

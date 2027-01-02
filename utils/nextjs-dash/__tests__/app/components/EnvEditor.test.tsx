@@ -235,6 +235,25 @@ describe('EnvEditor', () => {
     expect(screen.queryByText('Environment file saved successfully!')).not.toBeInTheDocument();
   });
 
+  it('explains a hidden value, and saves it unchanged with other edits', async () => {
+    mockFetchEnv('ORCH_API_KEY: ********\nRATE: 1');
+    render(<EnvEditor />);
+    const key = await screen.findByLabelText('ORCH_API_KEY');
+    expect(key).toHaveAccessibleDescription(/^Hidden\./);
+    expect(screen.getByLabelText('RATE')).not.toHaveAccessibleDescription();
+
+    fireEvent.change(screen.getByLabelText('RATE'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await screen.findByText(/saved successfully/);
+    const body = JSON.parse(String(vi.mocked(fetch).mock.lastCall?.[1]?.body)) as {
+      content: string;
+    };
+    expect(body.content).toBe('ORCH_API_KEY: ********\nRATE: 2');
+
+    fireEvent.change(key, { target: { value: 'new' } });
+    expect(key).not.toHaveAccessibleDescription();
+  });
+
   it('renders subtitle text', async () => {
     mockFetchEnv();
     render(<EnvEditor />);

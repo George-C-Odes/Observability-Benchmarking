@@ -20,11 +20,19 @@ public class EnvResourceTest {
   @Test
   public void testGetEnvFile() {
     given()
+        .header("Authorization", "Bearer " + apiKey)
         .when()
         .get("/v1/env")
         .then()
         .statusCode(anyOf(is(200), is(404))) // 404 if file doesn't exist in test environment
         .contentType(ContentType.JSON);
+  }
+
+  /** The file holds the API key, so reading it requires the key as well. */
+  @Test
+  public void testGetEnvRequiresAuth() {
+    given().when().get("/v1/env").then().statusCode(401);
+    given().header("Authorization", "Bearer wrong").when().get("/v1/env").then().statusCode(403);
   }
 
   /** Test that /v1/env POST requires authentication. */

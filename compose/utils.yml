@@ -110,7 +110,7 @@ services:
     image: orchestrator:4.0.2.1-java25
     container_name: orchestrator
     ports:
-      # Loopback only: GET /v1/env returns the env file, API key included, without a token.
+      # Loopback only: the API key has a public default value, and reads other than GET /v1/env need none.
       - "127.0.0.1:3002:3002"
     user: "nonroot:nonroot"
     #    user: "1001:1001"

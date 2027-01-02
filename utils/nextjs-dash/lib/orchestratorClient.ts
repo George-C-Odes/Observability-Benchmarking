@@ -45,6 +45,8 @@ interface BenchmarkTargetsContent extends FileVersion {
 type RequestOptions = {
   /** Sent as JSON. A request with a body is a write, which needs the API key. */
   body?: unknown;
+  /** Sends the API key with a read that needs it. */
+  authenticated?: boolean;
   timeoutMs?: number;
 };
 
@@ -52,7 +54,7 @@ type RequestOptions = {
 async function request<T>(
   method: 'GET' | 'POST',
   endpoint: string,
-  { body, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {},
+  { body, authenticated = false, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {},
 ): Promise<T> {
   const operation = `${method} ${endpoint}`;
   const requestId = getRequestId();
@@ -65,7 +67,9 @@ async function request<T>(
         'Content-Type': 'application/json',
         Accept: 'application/json',
         ...(requestId ? { 'X-Request-Id': requestId } : {}),
-        ...(isWrite ? { Authorization: `Bearer ${orchestratorConfig.apiKey}` } : {}),
+        ...(isWrite || authenticated
+          ? { Authorization: `Bearer ${orchestratorConfig.apiKey}` }
+          : {}),
       },
       ...(isWrite ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(timeoutMs),
@@ -108,10 +112,10 @@ export async function getCommandPresets(): Promise<CommandPreset[]> {
 }
 
 /**
- * Get environment file content
+ * Get environment file content. The orchestrator hides its API key in it.
  */
 export async function getEnvFile(): Promise<EnvFileContent> {
-  return request('GET', '/v1/env');
+  return request('GET', '/v1/env', { authenticated: true });
 }
 
 /**

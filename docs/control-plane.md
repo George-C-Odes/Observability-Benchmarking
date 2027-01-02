@@ -20,7 +20,7 @@ Browser → Dashboard → Orchestrator → Docker Engine
           (/api)      (/v1)          (socket of the host)
 ```
 
-The orchestrator has access to the Docker socket, which is equivalent to administrative access to the host. Validation is therefore in one place, the orchestrator, and the dashboard adds the token to the requests that it forwards. This does not keep the token secret: the settings page loads `compose/.env`, which contains it (see [Security](#security)). [ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands) records the decision, the alternatives, and the remaining risk.
+The orchestrator has access to the Docker socket, which is equivalent to administrative access to the host. Validation is therefore in one place, the orchestrator, and the dashboard adds the token to the requests that it forwards. The settings page shows `********` in place of the token. [ADR-0010](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0010-restrict-orchestrator-commands) records the decision, the alternatives, and the remaining risk.
 
 ## Start
 
@@ -54,7 +54,7 @@ The dashboard shows the health of every container of the stack, and can start, r
 
 ## Direct use of the orchestrator
 
-The API is described at [http://localhost:3002/q/swagger-ui/](http://localhost:3002/q/swagger-ui/). Operations that change something require a bearer token, `ORCH_API_KEY` in `compose/.env`:
+The API is described at [http://localhost:3002/q/swagger-ui/](http://localhost:3002/q/swagger-ui/). Operations that change something, and reading the settings file, require a bearer token, `ORCH_API_KEY` in `compose/.env`:
 
 ```bash
 curl -X POST http://localhost:3002/v1/run \
@@ -67,7 +67,7 @@ The [orchestrator guide](https://github.com/George-C-Odes/Observability-Benchmar
 
 ## Security
 
-The dashboard has no login, and the orchestrator returns the settings file, including the token, without authentication. Whoever can reach either of them can control Docker on the host. For this reason:
+The dashboard has no login, and the orchestrator token has a public default value. Whoever can reach the dashboard, or the orchestrator with the default token, can control Docker on the host. Output of a permitted command, such as `docker compose config`, can contain the token. For this reason:
 
 - Ports 3001 and 3002 are bound to `127.0.0.1`.
 - Both services reject requests for a host name other than `localhost`, `127.0.0.1`, `[::1]`, or their Compose service name, which prevents DNS rebinding.
