@@ -211,6 +211,8 @@ export function publicationProblems(settings, environment) {
   return [
     plannedSeconds(settings.warmup) < protocol.warmupSeconds ? `the warm-up is shorter than ${protocol.warmupSeconds} s` : '',
     plannedSeconds(settings.duration) < protocol.durationSeconds ? `the measurement is shorter than ${protocol.durationSeconds} s` : '',
+    // An endless run has 0. Without a planned number, a missing iteration could not be noticed.
+    settings.iterations >= protocol.iterations ? '' : `fewer than ${protocol.iterations} iterations were planned`,
     environment.commit ? '' : 'the commit is unknown',
     sourceProblem(settings.source, environment.commit),
     environment.uncommittedChanges === false ? '' : 'the repository has uncommitted changes, or its state is unknown',
@@ -232,9 +234,16 @@ function rateProblems(service, targetRate, sustained) {
   return sustained ? [] : [`the service did not reach the fixed rate of ${fixedRate} requests per second`];
 }
 
+// A bad iteration must not disappear from the record and leave only the good ones.
+function missingIterations(group, planned) {
+  const recorded = new Set(group.map(({ iteration }) => iteration));
+  return Array.from({ length: planned }, (_, index) => index + 1).filter((iteration) => !recorded.has(iteration))
+    .map((iteration) => `iteration ${iteration} of ${planned} is not recorded`);
+}
+
 // One row for each target. The median needs every iteration: dropping the bad ones would
 // let a service pass by failing often enough.
-export function summarize(measurements, problems, targetRate) {
+export function summarize(measurements, problems, { rate: targetRate, iterations }) {
   return [...Map.groupBy(measurements, ({ url }) => url)].map(([url, group]) => {
     const rates = group.map(({ client }) => client?.requestsPerSecond ?? 0);
     const rate = median(rates);
@@ -244,7 +253,7 @@ export function summarize(measurements, problems, targetRate) {
     const sustained = group.every(({ client }) => reachedRate(client, targetRate));
     const latency = (name) => (sustained ? medianOf(group, ({ client }) => client?.latencyMs[name] ?? Number.NaN) : null);
     const target = parseTarget(url);
-    const targetProblems = rateProblems(target.service, targetRate, sustained);
+    const targetProblems = [...rateProblems(target.service, targetRate, sustained), ...missingIterations(group, iterations)];
     return {
       ...target,
       iterations: group.length,

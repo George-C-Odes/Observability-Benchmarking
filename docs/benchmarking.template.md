@@ -61,7 +61,7 @@ Each endpoint is tested twice, because one test cannot answer both questions ([A
 
 ### Running a benchmark
 
-Select the endpoints in `config/benchmark-targets.txt`, commit all changes including this selection, and close other applications. Then start the services under test. Compose starts the observability stack with them:
+Select the endpoints in `config/benchmark-targets.txt`, commit all other changes, and close other applications. The selection itself does not have to be committed, because each measurement records its endpoint. Then start the services under test. Compose starts the observability stack with them:
 
 ```bash
 docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d go quarkus-jvm
@@ -94,9 +94,9 @@ The output of a load generator is not sufficient evidence for a published figure
 | `verified` | Both counters agree with wrk2, and no side reports errors |
 | `disputed` | The sources differ by more than the tolerance, or the service restarted |
 | `unverified` | The service's metrics did not arrive |
-| `failed` | wrk2 wrote no result or ended early, the warm-up failed, or errors occurred |
+| `failed` | wrk2 wrote no result or ended early, the log belongs to another service, the warm-up failed or ended early, or errors occurred |
 
-The tolerance is one request for each connection plus 0.1% of the total. A figure may be published only if all iterations are verified, the run followed the procedure above, and the repository had no uncommitted changes and was at the same commit when the run started and when it was verified.
+The tolerance is one request for each connection plus 0.1% of the total. A run that contains the same measurement more than once is rejected as a whole. A figure may be published only if all planned iterations are recorded and verified, the run followed the procedure above, and the repository had no uncommitted changes and was at the same commit when the run started and when it was verified.
 
 The same counters can be inspected in Grafana through `hello_request_count_total`:
 

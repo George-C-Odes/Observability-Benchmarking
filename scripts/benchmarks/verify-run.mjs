@@ -108,7 +108,7 @@ export async function verify(directory, query, environment = readEnvironment) {
     protocol,
     environment: described,
     problems,
-    targets: summarize(checked, problems, settings.rate),
+    targets: summarize(checked, problems, settings),
     measurements: checked,
   };
 }

@@ -131,30 +131,32 @@ test('does not verify a failed load or missing telemetry', () => {
 
 test('publishes the median of at least three verified iterations', () => {
   const iteration = (requestsPerSecond, verdict = 'verified') => ({
-    url, client: { ...client, requests: 30 * requestsPerSecond, requestsPerSecond, latencyMs: { p50: requestsPerSecond / 1000, p99: 20 } }, server, verdict,
+    url, iteration: 1, client: { ...client, requests: 30 * requestsPerSecond, requestsPerSecond, latencyMs: { p50: requestsPerSecond / 1000, p99: 20 } }, server, verdict,
     resources: { cpuMsPerRequest: requestsPerSecond / 100_000, peakMemoryMb: null },
   });
-  const [target] = summarize([iteration(9000), iteration(12_000), iteration(10_000)], [], 120_000);
+  const saturation = { rate: 120_000, iterations: 1 };
+  const fixed = { rate: 3000, iterations: 1 };
+  const [target] = summarize([iteration(9000), iteration(12_000), iteration(10_000)], [], saturation);
   assert.equal(target.requestsPerSecond, 10_000);
   assert.equal(target.spread, 0.3);
   assert.equal(target.serverRequestsPerSecond, 10_005);
   assert.equal(target.publishable, true);
-  assert.equal(summarize([iteration(1), iteration(1)], [])[0].publishable, false);
+  assert.equal(summarize([iteration(1), iteration(1)], [], saturation)[0].publishable, false);
   assert.deepEqual([target.sustained, target.latencyP50Ms, target.cpuMsPerRequest, target.peakMemoryMb], [false, null, 0.1, null]);
   // All iterations have to reach the rate. 2937 is from a real test of 30 s, which lost 0.6 s to its start.
-  const [kept] = summarize([iteration(2937), iteration(3000), iteration(2999)], [], 3000);
+  const [kept] = summarize([iteration(2937), iteration(3000), iteration(2999)], [], fixed);
   assert.deepEqual([kept.sustained, kept.latencyP50Ms, kept.latencyP99Ms], [true, 2.999, 20]);
-  assert.equal(summarize([iteration(2860), iteration(3000)], [], 3000)[0].latencyP99Ms, null);
-  const [disputed] = summarize([iteration(1), iteration(1), iteration(1), iteration(1, 'disputed')], []);
+  assert.equal(summarize([iteration(2860), iteration(3000)], [], fixed)[0].latencyP99Ms, null);
+  const [disputed] = summarize([iteration(1), iteration(1), iteration(1), iteration(1, 'disputed')], [], saturation);
   assert.deepEqual([disputed.verdict, disputed.publishable], ['disputed', false]);
-  assert.equal(summarize([iteration(1), iteration(1), iteration(1)], ['a problem'])[0].publishable, false);
+  assert.equal(summarize([iteration(1), iteration(1), iteration(1)], ['a problem'], saturation)[0].publishable, false);
   assert.equal(median([4, 1, 3, 2]), 2.5);
 });
 
 test('accepts a fixed rate only from the service it is meant for, and only if it was reached', () => {
   const publish = (service, targetRate, reached = targetRate) => {
-    const measurement = { url: `http://${service}:8080/hello/platform`, client: { ...client, requests: 30 * reached, requestsPerSecond: reached, latencyMs: {} }, server, resources: {}, verdict: 'verified' };
-    return summarize([measurement, measurement, measurement], [], targetRate)[0];
+    const measurement = { url: `http://${service}:8080/hello/platform`, iteration: 1, client: { ...client, requests: 30 * reached, requestsPerSecond: reached, latencyMs: {} }, server, resources: {}, verdict: 'verified' };
+    return summarize([measurement, measurement, measurement], [], { rate: targetRate, iterations: 1 })[0];
   };
   for (const [service, rate, reached] of [['go', 3000], ['django-platform', 300], ['go', 120_000, 25_000], ['django-platform', 120_000, 1000]]) {
     const target = publish(service, rate, reached);
@@ -176,14 +178,28 @@ test('accepts a fixed rate only from the service it is meant for, and only if it
   }
 });
 
+test('withholds a target if a planned iteration is missing', () => {
+  const recorded = (...iterations) => summarize(
+    iterations.map((iteration) => ({ url, iteration, client, server, resources: {}, verdict: 'verified' })), [], { rate: 120_000, iterations: 4 },
+  )[0];
+  assert.equal(recorded(1, 2, 3, 4).publishable, true);
+  // Deleting a disputed iteration leaves three verified ones.
+  for (const [iterations, missing] of [[[1, 2, 4], 3], [[1, 2, 3], 4], [[2, 3, 4], 1]]) {
+    const { publishable, problems } = recorded(...iterations);
+    assert.deepEqual([publishable, problems], [false, [`iteration ${missing} of 4 is not recorded`]]);
+  }
+});
+
 test('withholds a run that does not follow the protocol or cannot be traced', () => {
-  const settings = { warmup: '3m', duration: '180s', source: 'abc' };
+  const settings = { warmup: '3m', duration: '180s', iterations: 3, source: 'abc' };
   const environment = { commit: 'abc', uncommittedChanges: false, containers: { go: { measured: true } } };
   assert.deepEqual(publicationProblems(settings, environment), []);
   for (const [changedSettings, changedEnvironment, reason] of [
     [{ warmup: '0' }, {}, /warm-up is shorter/],
     [{ warmup: '179s' }, {}, /warm-up is shorter/],
     [{ duration: '30s' }, {}, /measurement is shorter/],
+    [{ iterations: 2 }, {}, /fewer than 3 iterations were planned/],
+    [{ iterations: 0 }, {}, /fewer than 3 iterations were planned/],
     [{ source: null }, {}, /did not record its commit/],
     [{ source: undefined }, {}, /did not record its commit/],
     [{ source: 'abc-dirty' }, {}, /had uncommitted changes when the run started/],
@@ -280,7 +296,14 @@ test('counts new files as uncommitted, except published runs', { skip: git ? fal
   assert.equal(changed(), false);
   const commit = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', 'test'];
   assert.equal(describeSource(git, inRoot), null, 'A repository without a commit has no source');
+  // The selection of targets is a tracked file that changes between runs.
+  const selection = path.join(root, 'config/benchmark-targets.txt');
+  mkdirSync(path.dirname(selection));
+  writeFileSync(selection, 'first');
+  inRoot(git, ['add', 'config']);
   inRoot(git, commit);
+  writeFileSync(selection, 'second');
+  assert.notEqual(inRoot(git, ['status', '--porcelain']), '');
   assert.match(describeSource(git, inRoot), /^[\da-f]{40}$/);
   writeFileSync(path.join(root, 'results/other.md'), '');
   assert.equal(changed(), true);
@@ -328,6 +351,10 @@ test('verifies a recorded run from its files and renders it', async (t) => {
   assert.match(text, /cannot be published[^]*measurement is shorter than 180 s[^]*restarted: gone/);
   assert.doesNotMatch(text, /need attention/);
   assert.match(renderSummary(await verify(directory, query(200_000), environment)), /need attention[^]*disputed: the HTTP metric counted 200000/);
+  save('run.json', JSON.stringify({ ...settings, iterations: 3 }));
+  assert.deepEqual((await verify(directory, query(300_100), environment)).targets[0].problems,
+    ['iteration 2 of 3 is not recorded', 'iteration 3 of 3 is not recorded']);
+  save('run.json', JSON.stringify(settings));
   for (const [changes, reason] of [
     [{}, /iteration 1 of http:\/\/go:8080\/hello\/virtual more than once/],
     [{ iteration: 2 }, /log a\.log more than once/],

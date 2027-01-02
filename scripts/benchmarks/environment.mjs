@@ -35,9 +35,11 @@ export function describeContainer(details, startedAt) {
   };
 }
 
-// New files count, because an image can contain them. Published runs do not affect a build.
+// New files count, because an image can contain them. Published runs do not affect a build, and neither
+// does the selection of targets: it changes between runs, and each measurement records its own address.
 export function hasUncommittedChanges(git, execute = run) {
-  const changes = execute(git, ['status', '--porcelain', '--untracked-files=normal', '--', '.', ':(exclude)results/published']);
+  const ignored = [':(exclude)results/published', ':(exclude)config/benchmark-targets.txt'];
+  const changes = execute(git, ['status', '--porcelain', '--untracked-files=normal', '--', '.', ...ignored]);
   return changes === null ? null : changes !== '';
 }
 
