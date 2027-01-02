@@ -50,9 +50,14 @@ Three iterations are required. The median and the spread are reported. [ADR-0007
 
 ### Load
 
-The load generator is [wrk2](https://github.com/giltene/wrk2) with 5 threads, 200 connections, and a target rate of 120,000 requests per second. wrk2 sends requests on a fixed schedule and measures latency from the scheduled time, which avoids [coordinated omission](https://www.youtube.com/watch?v=lJ8ydIuPFeU).
+The load generator is [wrk2](https://github.com/giltene/wrk2) with 5 threads and 200 connections. It sends requests on a fixed schedule and measures latency from the scheduled time, which avoids [coordinated omission](https://www.youtube.com/watch?v=lJ8ydIuPFeU).
 
-The target rate exceeds the capacity of every service. The result is therefore the **maximum throughput under overload**. Latency reported by wrk2 in this state mostly consists of waiting time and is not published. [ADR-0008](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0008-measure-at-a-sustainable-rate) proposes an additional test below saturation.
+Each endpoint is tested twice, because one test cannot answer both questions ([ADR-0008](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0008-measure-at-a-sustainable-rate)):
+
+| Test | Target rate | Answers | Does not answer |
+|------|-------------|---------|-----------------|
+| Saturation | 120,000/s, more than any service can reach | Maximum throughput | Latency, which mostly consists of waiting time in this state |
+| Fixed rate | 3,000/s (Django: 300/s), below the capacity of every service | Latency, CPU time, and memory for the same work | Maximum throughput |
 
 ### Running a benchmark
 
@@ -64,7 +69,7 @@ docker compose --project-directory compose --profile=OBS --profile=SERVICES up -
 
 Start only a few services at a time. Under sustained load, Alloy and Tempo together used up to 11 GB, so all 25 services do not fit beside them on a host with 32 GB.
 
-Run the load with the protocol for published results, and verify it when it has finished:
+Run the saturation test with the protocol for published results, and verify it when it has finished:
 
 ```bash
 WRK_WARMUP=180s WRK_DURATION=180s WRK_ITERATIONS=3 WRK_EXIT_AFTER_AUTORUN=true \
@@ -73,7 +78,9 @@ docker logs -f wrk2
 node scripts/benchmarks/verify-run.mjs
 ```
 
-The defaults in `compose/.env` are shorter and suit a quick check. All 33 endpoints take about 12 hours with the full protocol.
+Then repeat both commands with `WRK_RATE=3000` for the fixed-rate test. Django needs a run of its own with `WRK_RATE=300`.
+
+The defaults in `compose/.env` are shorter and suit a quick check. With the full protocol, all 33 endpoints take about 12 hours for each of the two tests.
 
 ## Verification
 
@@ -100,6 +107,9 @@ The same counters can be inspected in Grafana through `hello_request_count_total
 
 - **Requests/s:** the median of the measured iterations.
 - **Spread:** the range between iterations relative to the median. Investigate a spread above 10%.
+- **wrk2 p50 and p99:** the latency from the scheduled time of a request to its response. It is shown only if the service reached the target rate.
+- **CPU per request and CPU in use:** the CPU time of the container divided by the number of requests, and its share of the CPU limit. Compare them only between tests at the same rate. In the saturation test, a share well below 100% means that something other than the CPU limited the service.
+- **Peak memory:** the highest of the samples taken every 15 seconds during the measurement (proportional set size of all processes in the container).
 - **Server mean and p99:** the time recorded by the service's own instrumentation. The p99 is the upper limit of its histogram bucket. Frameworks start this timer at different points, and some include time in a worker queue, so use these values to compare runs of one service, not to rank services.
 - **Spans delivered:** the share of requests whose server span reached the collector. Under overload, services discard spans, and a service that discards many of them performs less work. The value refers to the collector, not to the trace storage: in a sustained test at 33,000 requests per second, the collector received 89% of the spans, and Tempo stored about 62% of those. Consider this value whenever two results are close ([ADR-0005](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0005-report-telemetry-loss)).
 

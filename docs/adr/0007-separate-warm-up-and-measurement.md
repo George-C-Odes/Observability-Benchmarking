@@ -45,7 +45,7 @@ After the warm-up and after the measurement, the script waits for 30 seconds wit
 
 - Good, because results no longer depend on compilation speed.
 - Good, because the spread shows whether a result is stable.
-- Bad, because a full run of 33 endpoints takes about 12 hours.
+- Bad, because one test of all 33 endpoints takes about 12 hours, and [ADR-0008](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0008-measure-at-a-sustainable-rate) requires two.
 - Bad, because startup behavior, which matters for short-lived processes, is not represented.
 
 ### Confirmation

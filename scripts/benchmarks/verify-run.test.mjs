@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { temporaryDirectory } from '../test-helpers.mjs';
 import { describeContainer, gitLocations, hasUncommittedChanges, readEnvironment, run } from './environment.mjs';
-import { growth, judge, median, parseTarget, parseWrkLog, publicationProblems, quantileLimit, queries, serverEvidence, summarize } from './evidence.mjs';
+import { growth, judge, median, parseTarget, parseWrkLog, publicationProblems, quantileLimit, queries, resourceEvidence, resourceQueries, serverEvidence, summarize } from './evidence.mjs';
 import { collect, latestRun, mimirClient, renderSummary, verify } from './verify-run.mjs';
 
 const url = 'http://go:8080/hello/virtual';
@@ -24,6 +24,7 @@ Transfer/sec:      4.74MB
 const client = { requests: 300_000, seconds: 30, rounding: 0.005, requestsPerSecond: 10_000, errors: 0, latencyMs: {} };
 const server = { requests: 300_150, applicationRequests: 300_150, errors: 0, decreased: false, complete: true, spans: 150_000, meanMs: 1, p99LimitMs: 2 };
 const context = { exitCode: 0, warmupExitCode: 0, connections: 200, duration: '30s', wallSeconds: 30 };
+const containerId = 'ab'.repeat(32);
 const sample = (value, metric = {}) => ({ metric, value: [0, String(value)] });
 
 test('reads the totals, errors, and latency of a wrk2 log', () => {
@@ -120,13 +121,21 @@ test('does not verify a failed load or missing telemetry', () => {
 });
 
 test('publishes the median of at least three verified iterations', () => {
-  const iteration = (requestsPerSecond, verdict = 'verified') => ({ url, client: { ...client, requestsPerSecond }, server, verdict });
-  const [target] = summarize([iteration(9000), iteration(12_000), iteration(10_000)], []);
+  const iteration = (requestsPerSecond, verdict = 'verified') => ({
+    url, client: { ...client, requests: 30 * requestsPerSecond, requestsPerSecond, latencyMs: { p50: requestsPerSecond / 1000, p99: 20 } }, server, verdict,
+    resources: { cpuMsPerRequest: requestsPerSecond / 100_000, peakMemoryMb: null },
+  });
+  const [target] = summarize([iteration(9000), iteration(12_000), iteration(10_000)], [], 120_000);
   assert.equal(target.requestsPerSecond, 10_000);
   assert.equal(target.spread, 0.3);
   assert.equal(target.serverRequestsPerSecond, 10_005);
   assert.equal(target.publishable, true);
   assert.equal(summarize([iteration(1), iteration(1)], [])[0].publishable, false);
+  assert.deepEqual([target.sustained, target.latencyP50Ms, target.cpuMsPerRequest, target.peakMemoryMb], [false, null, 0.1, null]);
+  // All iterations have to reach the rate. 2937 is from a real test of 30 s, which lost 0.6 s to its start.
+  const [kept] = summarize([iteration(2937), iteration(3000), iteration(2999)], [], 3000);
+  assert.deepEqual([kept.sustained, kept.latencyP50Ms, kept.latencyP99Ms], [true, 2.999, 20]);
+  assert.equal(summarize([iteration(2860), iteration(3000)], [], 3000)[0].latencyP99Ms, null);
   const [disputed] = summarize([iteration(1), iteration(1), iteration(1), iteration(1, 'disputed')], []);
   assert.deepEqual([disputed.verdict, disputed.publishable], ['disputed', false]);
   assert.equal(summarize([iteration(1), iteration(1), iteration(1)], ['a problem'])[0].publishable, false);
@@ -134,13 +143,14 @@ test('publishes the median of at least three verified iterations', () => {
 });
 
 test('withholds a run that does not follow the protocol or cannot be traced', () => {
-  const settings = { warmup: '3m', duration: '180s' };
+  const settings = { warmup: '3m', duration: '180s', rate: 3000 };
   const environment = { commit: 'abc', uncommittedChanges: false, containers: { go: { measured: true } } };
   assert.deepEqual(publicationProblems(settings, environment), []);
   for (const [changedSettings, changedEnvironment, reason] of [
     [{ warmup: '0' }, {}, /warm-up is shorter/],
     [{ warmup: '179s' }, {}, /warm-up is shorter/],
     [{ duration: '30s' }, {}, /measurement is shorter/],
+    [{ rate: 5000 }, {}, /target rate is none of 120000, 3000, 300/],
     [{}, { commit: null }, /commit is unknown/],
     [{}, { uncommittedChanges: true }, /uncommitted changes/],
     [{}, { uncommittedChanges: null }, /uncommitted changes/],
@@ -151,6 +161,21 @@ test('withholds a run that does not follow the protocol or cannot be traced', ()
     assert.equal(problems.length, 1);
     assert.match(problems[0], reason);
   }
+});
+
+test('measures CPU time and memory only for the whole window', () => {
+  const evidence = { cpuBefore: [sample(10, { mode: 'user' }), sample(1, { mode: 'system' })], memory: [sample(200 * 1024 ** 2)],
+    cpuAfter: [sample(30, { mode: 'user' }), sample(11, { mode: 'system' })], newest: 50 };
+  const window = { start: 20, end: 50, cpus: 2, requests: 10_000 };
+  assert.deepEqual(resourceEvidence(evidence, window), { cpuMsPerRequest: 3, cpuShare: 0.5, peakMemoryMb: 200 });
+  for (const changes of [{ cpuBefore: [] }, { newest: 49 }, { cpuAfter: [sample(0, { mode: 'user' })] }]) {
+    assert.equal(resourceEvidence({ ...evidence, ...changes }, window).cpuMsPerRequest, null);
+  }
+  assert.deepEqual(resourceEvidence({ ...evidence, memory: [] }, { ...window, requests: 0 }), { cpuMsPerRequest: null, cpuShare: null, peakMemoryMb: null });
+  const { cpu, memory } = resourceQueries(containerId, 30);
+  assert.equal(cpu, `namedprocess_namegroup_cpu_seconds_total{container_id="${containerId}"}`);
+  assert.match(memory, /^max_over_time\(.*memtype="proportionalResident"}\[30s]\)$/);
+  assert.throws(() => resourceQueries('go"}', 30), /Not a container ID/);
 });
 
 test('asks Mimir for a vector and reports every other answer', async () => {
@@ -183,6 +208,7 @@ test('reads the counters at the start and after the settle time', async () => {
 });
 
 const container = {
+  Id: containerId,
   Image: 'sha256:0123456789abcdef', State: { StartedAt: '2027-01-01T00:00:00Z' },
   Config: { Image: 'go:1', Env: ['OTEL_TRACES_SAMPLER=parentbased_always_on', 'OTEL_EXPORTER_OTLP_HEADERS=secret', 'QUARKUS_OTEL_BSP_SCHEDULE_DELAY=5000ms'] },
   HostConfig: { NanoCpus: 2e9, Memory: 832 * 1024 ** 2, CpusetCpus: '0-15' },
@@ -244,7 +270,8 @@ test('verifies a recorded run from its files and renders it', async (t) => {
   const report = await verify(directory, query(300_100), environment);
   assert.equal(report.targets[0].verdict, 'verified');
   const text = renderSummary(report);
-  assert.match(text, /\| go \| virtual \| 1 \| 10,000 \| 10,003 \| 0\.0% \|.*\| 100\.0% \| verified \| no \|/);
+  assert.match(text, /\| go \| virtual \| 1 \| 10,000 \| 10,003 \| 0\.0% \| 100\.0% \| verified \| no \|/);
+  assert.match(text, /\| go \| virtual \| no \| n\/a \| n\/a \| [\d.]+ \| 10\.00 \| 1000\.000 \| [\d.]+% \| 0 \|/);
   assert.match(text, /with uncommitted changes/);
   assert.match(text, /\| gone \| not found \|/);
   assert.match(text, /cannot be published[^]*measurement is shorter than 180 s[^]*restarted: gone/);

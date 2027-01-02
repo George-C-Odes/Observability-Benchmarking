@@ -31,7 +31,7 @@ Chosen option: **keep equal export settings and report the share of delivered sp
 ### Consequences
 
 - Good, because the trade-off between throughput and complete telemetry becomes a result of its own.
-- Bad, because two throughput figures with different delivery rates are not directly comparable. [ADR-0008](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0008-measure-at-a-sustainable-rate) proposes an additional measurement that avoids this.
+- Bad, because two throughput figures with different delivery rates are not directly comparable. [ADR-0008](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0008-measure-at-a-sustainable-rate) adds a measurement that avoids this.
 
 ### Confirmation
 

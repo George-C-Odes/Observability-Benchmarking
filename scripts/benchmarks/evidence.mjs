@@ -5,7 +5,7 @@
 // Beyond that, the two sides may differ by this share of the requests.
 export const tolerance = 0.001;
 // The least that a published run needs (ADR-0007).
-export const protocol = { warmupSeconds: 180, durationSeconds: 180, iterations: 3 };
+export const protocol = { warmupSeconds: 180, durationSeconds: 180, iterations: 3, rates: [120_000, 3000, 300] };
 
 const percentiles = { 50: 'p50', 90: 'p90', 99: 'p99', 99.9: 'p999' };
 const milliseconds = { us: 0.001, ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
@@ -53,6 +53,16 @@ export function queries({ service, mode }) {
   };
 }
 
+// Alloy labels the processes of each container with its ID. "window" is the length of the measurement in seconds.
+export function resourceQueries(containerId, window) {
+  if (!/^[\da-f]{64}$/.test(containerId)) throw new Error(`Not a container ID: ${containerId}`);
+  const container = `container_id="${containerId}"`;
+  return {
+    cpu: `namedprocess_namegroup_cpu_seconds_total{${container}}`,
+    memory: `max_over_time(namedprocess_namegroup_memory_bytes{${container},memtype="proportionalResident"}[${window}s])`,
+  };
+}
+
 export function freshnessQuery(selector) {
   return `max(timestamp(${selector}))`;
 }
@@ -83,6 +93,18 @@ export function quantileLimit(buckets, share) {
   const rank = share * (sorted.at(-1)?.value ?? 0);
   const limit = rank > 0 ? sorted.find(({ value }) => value >= rank).limit : Infinity;
   return Number.isFinite(limit) ? limit : null;
+}
+
+// CPU time for each request, the share of the CPU limit in use, and the highest memory use. Null without
+// evidence for the whole window: the counter starts at zero whenever Alloy starts.
+export function resourceEvidence({ cpuBefore, cpuAfter, memory, newest }, { start, end, cpus, requests }) {
+  const cpuSeconds = total(growth(cpuBefore, cpuAfter));
+  const counted = cpuBefore.length > 0 && newest >= end && cpuSeconds >= 0 && requests > 0;
+  return {
+    cpuMsPerRequest: counted ? 1000 * cpuSeconds / requests : null,
+    cpuShare: counted ? cpuSeconds / (cpus * (end - start)) : null,
+    peakMemoryMb: memory.length > 0 ? total(memory.map(({ value }) => ({ value: Number(value[1]) }))) / 1024 ** 2 : null,
+  };
 }
 
 // "before" and "after" hold the query results at the start and at the end of the window;
@@ -160,25 +182,40 @@ export function publicationProblems(settings, environment) {
   return [
     plannedSeconds(settings.warmup) < protocol.warmupSeconds ? `the warm-up is shorter than ${protocol.warmupSeconds} s` : '',
     plannedSeconds(settings.duration) < protocol.durationSeconds ? `the measurement is shorter than ${protocol.durationSeconds} s` : '',
+    protocol.rates.includes(settings.rate) ? '' : `the target rate is none of ${protocol.rates.join(', ')}`,
     environment.commit ? '' : 'the commit is unknown',
     environment.uncommittedChanges === false ? '' : 'the repository has uncommitted changes, or its state is unknown',
     stale.length > 0 ? `the measured container is gone or has restarted: ${stale.join(', ')}` : '',
   ].filter(Boolean);
 }
 
+// wrk2 opens its connections within the measured time, which cost up to 0.6 s in trials.
+function reachedRate(client, targetRate) {
+  return client !== null && client.requests >= 0.99 * targetRate * (client.seconds - 1);
+}
+
 // One row for each target. The median needs every iteration: dropping the bad ones would
 // let a service pass by failing often enough.
-export function summarize(measurements, problems) {
+export function summarize(measurements, problems, targetRate) {
   return [...Map.groupBy(measurements, ({ url }) => url)].map(([url, group]) => {
     const rates = group.map(({ client }) => client?.requestsPerSecond ?? 0);
     const rate = median(rates);
     const verdicts = ['failed', 'unverified', 'disputed', 'verified'];
     const verdict = verdicts.find((name) => group.some((measurement) => measurement.verdict === name));
+    // Above the capacity of the service, latency only shows how long the backlog has grown (ADR-0008).
+    const sustained = group.every(({ client }) => reachedRate(client, targetRate));
+    const latency = (name) => (sustained ? medianOf(group, ({ client }) => client?.latencyMs[name] ?? Number.NaN) : null);
     return {
       ...parseTarget(url),
       iterations: group.length,
       requestsPerSecond: rate,
       spread: rate > 0 ? (Math.max(...rates) - Math.min(...rates)) / rate : null,
+      sustained,
+      latencyP50Ms: latency('p50'),
+      latencyP99Ms: latency('p99'),
+      cpuMsPerRequest: medianOf(group, ({ resources }) => resources.cpuMsPerRequest ?? Number.NaN),
+      cpuShare: medianOf(group, ({ resources }) => resources.cpuShare ?? Number.NaN),
+      peakMemoryMb: medianOf(group, ({ resources }) => resources.peakMemoryMb ?? Number.NaN),
       serverRequestsPerSecond: medianOf(group, ({ client, server }) => server.requests / client?.seconds),
       serverMeanMs: medianOf(group, ({ server }) => server.meanMs ?? Number.NaN),
       serverP99LimitMs: medianOf(group, ({ server }) => server.p99LimitMs ?? Number.NaN),

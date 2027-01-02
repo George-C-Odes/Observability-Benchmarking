@@ -166,7 +166,7 @@ The `wrk2` service in `compose/utils.yml` wires these (you can override via `.en
   - `WRK_WARMUP` (load before each measurement with a discarded result, `0` = none)
   - `WRK_SETTLE` (whole seconds without a unit; time without load after each warm-up and measurement, so that telemetry can arrive)
   - `WRK_DURATION` (e.g. `30s`, `3m`)
-  - `WRK_RATE` (required for wrk2 `-R`)
+  - `WRK_RATE` (required for wrk2 `-R`; 120000 for the saturation test, 3000 or 300 for the [fixed-rate test](../../docs/adr/0008-measure-at-a-sustainable-rate.md))
 
 - Looping:
   - `WRK_SLEEP_INIT` (seconds)

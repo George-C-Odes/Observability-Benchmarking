@@ -99,6 +99,47 @@ prometheus.relabel "alloy" {
   forward_to = [prometheus.remote_write.mimir.receiver]
 }
 
+// CPU time and memory of each container, from the outside and the same for every language.
+// Alloy already shares the host's process list, so this needs no further access.
+prometheus.exporter.process "containers" {
+  track_children = false
+  track_threads  = false
+  matcher {
+    name    = "{{.Cgroups}}"
+    cmdline = [".+"]
+  }
+}
+
+prometheus.scrape "containers" {
+  targets         = prometheus.exporter.process.containers.targets
+  scrape_interval = "15s"
+  forward_to      = [prometheus.relabel.containers.receiver]
+}
+
+// The cgroup of a container ends with its ID. Processes outside of containers are dropped.
+prometheus.relabel "containers" {
+  rule {
+    action        = "keep"
+    source_labels = ["__name__", "memtype"]
+    regex         = "namedprocess_namegroup_cpu_seconds_total;|namedprocess_namegroup_memory_bytes;proportionalResident"
+  }
+  rule {
+    action        = "keep"
+    source_labels = ["groupname"]
+    regex         = ".*[0-9a-f]{64}.*"
+  }
+  rule {
+    source_labels = ["groupname"]
+    regex         = ".*([0-9a-f]{64}).*"
+    target_label  = "container_id"
+  }
+  rule {
+    action = "labeldrop"
+    regex  = "groupname"
+  }
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
 prometheus.remote_write "mimir" {
 	endpoint {
 		url = string.format(

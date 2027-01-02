@@ -4,7 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { readEnvironment } from './environment.mjs';
-import { freshnessQuery, judge, parseTarget, parseWrkLog, protocol, publicationProblems, queries, serverEvidence, summarize, tolerance } from './evidence.mjs';
+import { freshnessQuery, judge, parseTarget, parseWrkLog, protocol, publicationProblems, queries, resourceEvidence, resourceQueries, serverEvidence, summarize, tolerance } from './evidence.mjs';
 
 // Cross-checks a wrk2 run with the metrics that the services sent to Mimir (ADR-0006) and
 // writes summary.json and summary.md next to the logs. Mimir keeps the history, so a run can
@@ -60,19 +60,33 @@ export async function collect(query, { url, start, settled }) {
   return { before, after, newest: { count, application, spans } };
 }
 
+export async function collectResources(query, { start, end, settled }, containerId) {
+  const { cpu, memory } = resourceQueries(containerId, end - start);
+  const [cpuBefore, cpuAfter, peaks, newest] = await Promise.all([
+    query(cpu, start), query(cpu, settled), query(memory, end), query(freshnessQuery(cpu), settled),
+  ]);
+  return { cpuBefore, cpuAfter, memory: peaks, newest: Number(newest[0]?.value[1] ?? 0) };
+}
+
+const unknownResources = { cpuMsPerRequest: null, cpuShare: null, peakMemoryMb: null };
+
 export async function verify(directory, query, environment = readEnvironment) {
   const { settings, measurements } = readRun(directory);
+  const services = [...new Set(measurements.map(({ url }) => parseTarget(url).service))];
+  const described = environment(services, settings.startedAt);
   const checked = [];
   for (const measurement of measurements) {
     const { start, end, exitCode, warmupExitCode } = measurement;
     const { connections, duration } = settings;
     const client = parseWrkLog(readLog(directory, measurement.log));
     const server = serverEvidence(await collect(query, measurement), end);
+    const container = described.containers[parseTarget(measurement.url).service];
+    const resources = container?.measured && end > start
+      ? resourceEvidence(await collectResources(query, measurement, container.id), { start, end, cpus: container.cpus, requests: server.requests })
+      : unknownResources;
     const context = { exitCode, warmupExitCode, connections, duration, wallSeconds: end - start };
-    checked.push({ ...measurement, client, server, ...judge(client, server, context) });
+    checked.push({ ...measurement, client, server, resources, ...judge(client, server, context) });
   }
-  const services = [...new Set(measurements.map(({ url }) => parseTarget(url).service))];
-  const described = environment(services, settings.startedAt);
   const problems = publicationProblems(settings, described);
   return {
     schema: 1,
@@ -81,7 +95,7 @@ export async function verify(directory, query, environment = readEnvironment) {
     protocol,
     environment: described,
     problems,
-    targets: summarize(checked, problems),
+    targets: summarize(checked, problems, settings.rate),
     measurements: checked,
   };
 }
@@ -90,6 +104,7 @@ const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const show = (value, format) => (value === null || !Number.isFinite(value) ? 'n/a' : format(value));
 const percent = (value) => `${(100 * value).toFixed(1)}%`;
 const fixed = (value) => value.toFixed(2);
+const precise = (value) => value.toFixed(3);
 
 function row(cells) {
   return `| ${cells.join(' | ')} |`;
@@ -99,8 +114,14 @@ function targetRow(target) {
   return row([
     target.service, target.mode, target.iterations,
     show(target.requestsPerSecond, integer.format), show(target.serverRequestsPerSecond, integer.format),
-    show(target.spread, percent), show(target.serverMeanMs, fixed), show(target.serverP99LimitMs, fixed),
-    show(target.spansDelivered, percent), target.verdict, target.publishable ? 'yes' : 'no',
+    show(target.spread, percent), show(target.spansDelivered, percent), target.verdict, target.publishable ? 'yes' : 'no',
+  ]);
+}
+
+function costRow(target) {
+  return row([
+    target.service, target.mode, target.sustained ? 'yes' : 'no', show(target.latencyP50Ms, fixed), show(target.latencyP99Ms, fixed),
+    show(target.serverMeanMs, fixed), show(target.serverP99LimitMs, fixed), show(target.cpuMsPerRequest, precise), show(target.cpuShare, percent), show(target.peakMemoryMb, integer.format),
   ]);
 }
 
@@ -122,9 +143,17 @@ export function renderSummary({ settings, environment, problems, targets, measur
     '',
     '## Results',
     '',
-    row(['Service', 'Mode', 'Iterations', 'Requests/s (wrk2, median)', 'Requests/s (server, median)', 'Spread', 'Server mean (ms)', 'Server p99 (ms, at most)', 'Spans delivered', 'Verdict', 'Publishable']),
-    row(['---', '---', '---:', '---:', '---:', '---:', '---:', '---:', '---:', '---', '---']),
+    row(['Service', 'Mode', 'Iterations', 'Requests/s (wrk2, median)', 'Requests/s (server, median)', 'Spread', 'Spans delivered', 'Verdict', 'Publishable']),
+    row(['---', '---', '---:', '---:', '---:', '---:', '---:', '---', '---']),
     ...targets.map(targetRow),
+    '',
+    '### Latency and resources',
+    '',
+    'wrk2 latency is shown only if the service reached the target rate; otherwise it consists mostly of waiting time.',
+    '',
+    row(['Service', 'Mode', 'Target rate reached', 'wrk2 p50 (ms)', 'wrk2 p99 (ms)', 'Server mean (ms)', 'Server p99 (ms, at most)', 'CPU per request (ms)', 'CPU in use', 'Peak memory (MB)']),
+    row(['---', '---', '---', '---:', '---:', '---:', '---:', '---:', '---:', '---:']),
+    ...targets.map(costRow),
     '',
     ...(problems.length > 0 ? ['## Why this run cannot be published', '', ...problems.map((problem) => `- ${problem}`), ''] : []),
     ...(attention.length > 0 ? ['## Measurements that need attention', '', ...attention, ''] : []),

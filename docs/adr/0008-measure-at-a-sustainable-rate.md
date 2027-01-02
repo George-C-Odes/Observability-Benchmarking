@@ -6,8 +6,8 @@ permalink: /docs/adr/0008-measure-at-a-sustainable-rate
 
 # ADR-0008: Measure latency at a sustainable rate
 
-- Status: Proposed
-- Date: 2027-01-01
+- Status: Accepted
+- Date: 2027-01-02
 
 ## Context and Problem Statement
 
@@ -28,15 +28,39 @@ The target rate of 120,000 requests per second exceeds the capacity of every ser
 
 ## Decision Outcome
 
-Proposed option: **an additional test at one fixed rate for all services**. At the same rate, every service performs the same work and can deliver all of its spans, so that latency, CPU use, and memory use become directly comparable. A rate of 5,000 requests per second would suit all services except Django, which would be reported separately.
+Chosen option: **an additional test at one fixed rate for all services**. At the same rate, every service performs the same work and delivers all of its spans, so that latency, CPU use, and memory use become directly comparable.
 
-This record is a proposal. It takes effect when its status changes to Accepted.
+The rate is **3,000 requests per second**, and 300 for Django. Django is compared only with itself.
+
+The rate follows from the slowest service, because it must leave every service below saturation. Spring Netty as a native image had the lowest throughput in the earlier results, apart from Django. Trial measurements on 2027-01-02 with 200 connections and 2 CPUs:
+
+| Service | Rate | CPU in use | CPU per request | wrk2 p50 | wrk2 p99 |
+|---------|------|------------|-----------------|----------|----------|
+| Spring Netty, native | 5,000 | 94% | 0.38 ms | 153.7 ms | 681.5 ms |
+| Spring Netty, native | 4,000 | 77% | 0.39 ms | 3.4 ms | 199.2 ms |
+| Spring Netty, native | 3,000 | 63% | 0.43 ms | 4.0 ms | 23.4 ms |
+| Helidon MP, native | 5,000 | 64% | 0.26 ms | 1.5 ms | 9.7 ms |
+| Helidon MP, native | 3,000 | 56% | 0.38 ms | 1.5 ms | 8.1 ms |
+| Go | 5,000 | 26% | 0.11 ms | 1.1 ms | 4.2 ms |
+| Go | 3,000 | 23% | 0.15 ms | 1.1 ms | 4.2 ms |
+| Django, platform | 300 | 30% | 1.99 ms | 6.8 ms | 34.0 ms |
+| Django, reactive | 300 | 60% | 3.97 ms | 179.2 ms | 484.6 ms |
+
+The proposal had assumed a rate of 5,000. At that rate, the slowest service still answered every request, but it was close to its CPU limit and requests were already waiting. Every test in the table delivered 100% of its spans.
+
+CPU time and memory are measured from outside, in the same way for every language: Alloy reads them from the process list of the host and assigns them to containers. In a test of two services, the CPU time differed from Docker's own counter by 0.01 seconds in 9 and 15 seconds.
 
 ### Consequences
 
 - Good, because CPU time for each request becomes a measure of efficiency that saturation cannot provide.
+- Good, because peak memory is taken from recorded data instead of a screenshot.
 - Good, because the scripts already support it through `WRK_RATE`.
-- Bad, because it adds about 7 minutes for each endpoint and iteration.
+- Bad, because it adds about 7 minutes for each endpoint and iteration, which doubles the time of a full run to about 24 hours.
+- Bad, because CPU time for each request includes the fixed cost of a running service, which weighs more at a low rate. Values from different rates must not be compared.
+
+### Confirmation
+
+`verify-run.mjs` shows the latency of wrk2 only if every iteration reached the target rate, and reports CPU time for each request, the share of the CPU limit in use, and peak memory. A share above about 70% means that the rate is too high for that service: at 77%, the slowest service already had a p99 more than eight times as high as at 63%. A run at any other rate is marked as not publishable.
 
 ## Pros and Cons of the Options
 

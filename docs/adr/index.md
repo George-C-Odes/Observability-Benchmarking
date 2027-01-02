@@ -19,6 +19,6 @@ Start with [ADR-0002](https://george-c-odes.github.io/Observability-Benchmarking
 | [ADR-0005](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0005-report-telemetry-loss) | Report telemetry loss instead of hiding it | Accepted | 2027-01-01 |
 | [ADR-0006](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0006-verify-results-with-server-side-telemetry) | Verify load-generator results with server-side telemetry | Accepted | 2027-01-01 |
 | [ADR-0007](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0007-separate-warm-up-and-measurement) | Separate warm-up from measurement | Accepted | 2027-01-01 |
-| [ADR-0008](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0008-measure-at-a-sustainable-rate) | Measure latency at a sustainable rate | Proposed | 2027-01-01 |
+| [ADR-0008](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0008-measure-at-a-sustainable-rate) | Measure latency at a sustainable rate | Accepted | 2027-01-02 |
 
 To propose a decision, copy the structure of an existing record, use the next number, and set its status to Proposed. An accepted record is superseded by a new one instead of being rewritten.

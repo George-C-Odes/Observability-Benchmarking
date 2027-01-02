@@ -23,6 +23,7 @@ export function run(executable, args, cwd = root) {
 export function describeContainer(details, startedAt) {
   const settings = details.Config.Env.filter((entry) => telemetrySetting.test(entry)).toSorted((a, b) => a.localeCompare(b));
   return {
+    id: details.Id,
     image: details.Config.Image,
     imageId: details.Image,
     cpus: details.HostConfig.NanoCpus / 1e9,
