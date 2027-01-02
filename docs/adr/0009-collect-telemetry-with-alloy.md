@@ -40,7 +40,7 @@ There is one exception: the language-specific profiling agents send profiles dir
 
 - Good, because the collection path is defined once, in [`config.alloy`](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/config/alloy/config.alloy), and is the same for every service.
 - Good, because Alloy exports counters for the spans that it receives, refuses, and fails to send, which makes loss measurable.
-- Bad, because Alloy is a single point of failure: if it restarts during a measurement, telemetry is lost. The verification reports no CPU figures for such a measurement, and disputes the result if request counts are missing. It does not reject every run in which Alloy restarted.
+- Bad, because Alloy is a single point of failure: if it restarts during a measurement, telemetry is lost. The verification reports no CPU figures for such a measurement, and the result is `disputed` if the request counts differ, or `unverified` if a counter does not arrive. It does not reject every run in which Alloy restarted.
 - Bad, because eBPF profiling and process metrics require access to the host. Alloy runs as root in privileged mode, shares the host's process namespace, and can read the Docker socket.
 - Bad, because the version is held below 1.11. The eBPF profiler does not work on WSL 2 from that version on.
 

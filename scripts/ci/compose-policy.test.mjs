@@ -218,7 +218,8 @@ test('image pins need a version and a digest', () => {
 test('documented commands enable the observability profile together with the services', () => {
   const documents = execFileSync('git', ['ls-files', '-z', '--', '*.md', '*.html'], { cwd: root, encoding: 'utf8' })
     .split('\0').filter((name) => name && existsSync(path.join(root, name)));
-  const commands = documents.flatMap((name) => readFileSync(path.join(root, name), 'utf8').split(/\r?\n/)
+  // A command can continue on the next line, with a backslash (Bash) or a backtick (PowerShell).
+  const commands = documents.flatMap((name) => readFileSync(path.join(root, name), 'utf8').replaceAll(/[ \t][\\`]\r?\n[ \t]*/g, ' ').split(/\r?\n/)
     .filter((line) => /docker compose .*--profile[= ]SERVICES\b/.test(line)).map((line) => `${name}: ${line.trim()}`));
   assert.ok(commands.length > 0, 'Expected documented commands');
   assert.deepEqual(commands.filter((command) => !/--profile[= ]OBS\b/.test(command)), []);

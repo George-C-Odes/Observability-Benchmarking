@@ -465,6 +465,7 @@ body {
 
 .results-group td:first-child {
     border-left: 4px solid var(--group-fill);
+    font-variant-numeric: tabular-nums;
 }
 
 /* Resources Grid */

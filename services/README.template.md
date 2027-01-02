@@ -2,7 +2,7 @@
 
 # Services
 
-The benchmarked services, one directory per language and framework. Each one serves an endpoint for every threading model that it supports, and all endpoints do the same work per request; the [benchmark contract](../docs/benchmarking.md) defines what must be equal, and the [integration tests](../integration-tests/README.md) check it.
+The benchmarked services, one directory per language and framework. Each one serves an endpoint for every threading model that it supports, and all endpoints do the same work per request; the [benchmark contract](../docs/benchmarking.md) defines what must be equal, and the [integration tests](../integration-tests/README.md) compare responses, telemetry, and settings. They cannot show that a handler really reads its cache; a review of the code has to confirm that.
 
 | Framework | Guide | Thread models |
 |-----------|-------|---------------|

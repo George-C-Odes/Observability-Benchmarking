@@ -43,7 +43,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                 <div class="feature-card">
                     <i class="fas fa-scale-balanced" aria-hidden="true"></i>
                     <h3>Equal work</h3>
-                    <p>Each service has the same task, telemetry, and limits of 2 CPUs and 832 MB. <a href="{{ '/docs/adr/0002-define-benchmark-parity' | relative_url }}">An automated contract</a> checks this on the running services.</p>
+                    <p>Each service has the same task, telemetry, and limits of 2 CPUs and 832 MB. <a href="{{ '/docs/adr/0002-define-benchmark-parity' | relative_url }}">An automated contract</a> compares responses, telemetry, and settings of the running services.</p>
                 </div>
                 <div class="feature-card">
                     <i class="fas fa-magnifying-glass-chart" aria-hidden="true"></i>
@@ -94,6 +94,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                     <caption class="visually-hidden">Unverified requests per second, peak memory and image size by framework, runtime and threading model, grouped and ordered by requests per second</caption>
                     <thead>
                         <tr>
+                            <th scope="col">#</th>
                             <th scope="col">Framework</th>
                             <th scope="col">Runtime</th>
                             <th scope="col">Threading model</th>
@@ -104,9 +105,10 @@ description: "Throughput and latency of fully instrumented REST services in Java
                     </thead>
                     <tbody class="results-group results-group-1">
                         <tr>
-                            <th colspan="6" scope="rowgroup">40,000 requests/s and above</th>
+                            <th colspan="7" scope="rowgroup">40,000 requests/s and above</th>
                         </tr>
                         <tr>
+                            <td>1</td>
                             <td>Helidon SE</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -115,6 +117,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>178</td>
                         </tr>
                         <tr>
+                            <td>2</td>
                             <td>Vert.x</td>
                             <td>JVM</td>
                             <td>Reactive</td>
@@ -123,6 +126,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>222</td>
                         </tr>
                         <tr>
+                            <td>3</td>
                             <td>Quarkus</td>
                             <td>JVM</td>
                             <td>Reactive</td>
@@ -131,6 +135,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>237</td>
                         </tr>
                         <tr>
+                            <td>4</td>
                             <td>Quarkus</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -141,9 +146,10 @@ description: "Throughput and latency of fully instrumented REST services in Java
                     </tbody>
                     <tbody class="results-group results-group-2">
                         <tr>
-                            <th colspan="6" scope="rowgroup">25,000 to 39,999 requests/s</th>
+                            <th colspan="7" scope="rowgroup">25,000 to 39,999 requests/s</th>
                         </tr>
                         <tr>
+                            <td>5</td>
                             <td>Micronaut</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -152,6 +158,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>195</td>
                         </tr>
                         <tr>
+                            <td>6</td>
                             <td>Helidon SE</td>
                             <td>Native</td>
                             <td>Virtual</td>
@@ -160,6 +167,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>258</td>
                         </tr>
                         <tr>
+                            <td>7</td>
                             <td>Quarkus</td>
                             <td>JVM</td>
                             <td>Platform</td>
@@ -168,6 +176,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>237</td>
                         </tr>
                         <tr>
+                            <td>8</td>
                             <td>Spark</td>
                             <td>JVM</td>
                             <td>Platform</td>
@@ -176,6 +185,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>216</td>
                         </tr>
                         <tr>
+                            <td>9</td>
                             <td>Micronaut</td>
                             <td>JVM</td>
                             <td>Reactive</td>
@@ -184,6 +194,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>195</td>
                         </tr>
                         <tr>
+                            <td>10</td>
                             <td>Micronaut</td>
                             <td>JVM</td>
                             <td>Platform</td>
@@ -192,6 +203,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>195</td>
                         </tr>
                         <tr>
+                            <td>11</td>
                             <td>Pekko</td>
                             <td>JVM</td>
                             <td>Reactive</td>
@@ -200,6 +212,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>267</td>
                         </tr>
                         <tr>
+                            <td>12</td>
                             <td>Javalin</td>
                             <td>JVM</td>
                             <td>Platform</td>
@@ -208,6 +221,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>221</td>
                         </tr>
                         <tr>
+                            <td>13</td>
                             <td>Quarkus</td>
                             <td>Native</td>
                             <td>Virtual</td>
@@ -216,6 +230,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>623</td>
                         </tr>
                         <tr>
+                            <td>14</td>
                             <td>Javalin</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -224,6 +239,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>221</td>
                         </tr>
                         <tr>
+                            <td>15</td>
                             <td>Spark</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -234,9 +250,10 @@ description: "Throughput and latency of fully instrumented REST services in Java
                     </tbody>
                     <tbody class="results-group results-group-3">
                         <tr>
-                            <th colspan="6" scope="rowgroup">15,000 to 24,999 requests/s</th>
+                            <th colspan="7" scope="rowgroup">15,000 to 24,999 requests/s</th>
                         </tr>
                         <tr>
+                            <td>16</td>
                             <td>Go</td>
                             <td>Native</td>
                             <td>Goroutines</td>
@@ -245,6 +262,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>37</td>
                         </tr>
                         <tr>
+                            <td>17</td>
                             <td>Quarkus</td>
                             <td>Native</td>
                             <td>Reactive</td>
@@ -253,6 +271,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>623</td>
                         </tr>
                         <tr>
+                            <td>18</td>
                             <td>Quarkus</td>
                             <td>Native</td>
                             <td>Platform</td>
@@ -261,6 +280,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>623</td>
                         </tr>
                         <tr>
+                            <td>19</td>
                             <td>Spring</td>
                             <td>JVM</td>
                             <td>Platform</td>
@@ -269,14 +289,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>248</td>
                         </tr>
                         <tr>
-                            <td>Micronaut</td>
-                            <td>Native</td>
-                            <td>Platform</td>
-                            <td>17,000</td>
-                            <td>165</td>
-                            <td>343</td>
-                        </tr>
-                        <tr>
+                            <td>20</td>
                             <td>Micronaut</td>
                             <td>Native</td>
                             <td>Virtual</td>
@@ -285,6 +298,16 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>343</td>
                         </tr>
                         <tr>
+                            <td>21</td>
+                            <td>Micronaut</td>
+                            <td>Native</td>
+                            <td>Platform</td>
+                            <td>17,000</td>
+                            <td>165</td>
+                            <td>343</td>
+                        </tr>
+                        <tr>
+                            <td>22</td>
                             <td>Spring</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -293,6 +316,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>248</td>
                         </tr>
                         <tr>
+                            <td>23</td>
                             <td>Dropwizard</td>
                             <td>JVM</td>
                             <td>Platform</td>
@@ -301,6 +325,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>247</td>
                         </tr>
                         <tr>
+                            <td>24</td>
                             <td>Dropwizard</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -309,6 +334,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>247</td>
                         </tr>
                         <tr>
+                            <td>25</td>
                             <td>Micronaut</td>
                             <td>Native</td>
                             <td>Reactive</td>
@@ -317,6 +343,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>343</td>
                         </tr>
                         <tr>
+                            <td>26</td>
                             <td>Helidon MP</td>
                             <td>JVM</td>
                             <td>Virtual</td>
@@ -327,9 +354,10 @@ description: "Throughput and latency of fully instrumented REST services in Java
                     </tbody>
                     <tbody class="results-group results-group-4">
                         <tr>
-                            <th colspan="6" scope="rowgroup">Below 15,000 requests/s</th>
+                            <th colspan="7" scope="rowgroup">Below 15,000 requests/s</th>
                         </tr>
                         <tr>
+                            <td>27</td>
                             <td>Spring</td>
                             <td>JVM</td>
                             <td>Reactive</td>
@@ -338,6 +366,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>278</td>
                         </tr>
                         <tr>
+                            <td>28</td>
                             <td>Spring</td>
                             <td>Native</td>
                             <td>Virtual</td>
@@ -346,6 +375,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>388</td>
                         </tr>
                         <tr>
+                            <td>29</td>
                             <td>Helidon MP</td>
                             <td>Native</td>
                             <td>Virtual</td>
@@ -354,6 +384,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>362</td>
                         </tr>
                         <tr>
+                            <td>30</td>
                             <td>Spring</td>
                             <td>Native</td>
                             <td>Platform</td>
@@ -362,6 +393,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>388</td>
                         </tr>
                         <tr>
+                            <td>31</td>
                             <td>Spring</td>
                             <td>Native</td>
                             <td>Reactive</td>
@@ -370,6 +402,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>431</td>
                         </tr>
                         <tr>
+                            <td>32</td>
                             <td>Django</td>
                             <td>CPython</td>
                             <td>Platform</td>
@@ -378,6 +411,7 @@ description: "Throughput and latency of fully instrumented REST services in Java
                             <td>320</td>
                         </tr>
                         <tr>
+                            <td>33</td>
                             <td>Django</td>
                             <td>CPython</td>
                             <td>Reactive</td>

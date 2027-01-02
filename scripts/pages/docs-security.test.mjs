@@ -244,10 +244,12 @@ test('docs colours meet WCAG AA contrast on the surfaces they sit on', () => {
     names.flatMap((name) => surfaces.map((surface) => [name, token(name), surface, minimum]));
   const lightSurfaces = ['#ffffff', token('light-bg')];
   const tableHeader = token(/^\.results-table thead \{\n\s+background: var\(--([\w-]+)\);\n\s+color: white;/m.exec(css)?.[1]);
-  const groupFills = [...css.matchAll(/^\.results-group-(\d) \{ --group-fill: (#[0-9a-f]{6}); \}$/gm)]
-    .map(([, group, fill]) => [`white on results group ${group}`, '#ffffff', fill, 4.5]);
-  const groups = [...read('docs/index.template.html').matchAll(/class="results-group results-group-\d"/g)];
-  assert.equal(groupFills.length, groups.length, 'Every group of the results table needs a fill');
+  const fills = [...css.matchAll(/^\.results-group-(\d+) \{ --group-fill: (#[0-9a-f]{6}); \}$/gm)];
+  const groupFills = fills.map(([, group, fill]) => [`white on results group ${group}`, '#ffffff', fill, 4.5]);
+  const groups = [...read('docs/index.template.html').matchAll(/class="results-group results-group-(\d+)"/g)];
+  const numbers = (matches) => matches.map(([, group]) => group).toSorted();
+  assert.ok(groups.length > 0, 'Expected groups in the results table');
+  assert.deepEqual(numbers(fills), numbers(groups), 'Every group of the results table needs exactly one fill');
   assert.match(css, /^\.results-group th \{[^}]*background: var\(--group-fill\);\n\s+color: white;/m);
   const checks = [
     // Link and accent text on white and light-grey sections.

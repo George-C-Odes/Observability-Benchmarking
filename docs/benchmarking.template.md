@@ -17,7 +17,7 @@ It does not predict the performance of an application with databases, remote cal
 
 ## Parity
 
-A comparison is fair only if every service performs the same work. [ADR-0002](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0002-define-benchmark-parity) defines the scope, and an automated contract checks it for all 25 services.
+A comparison is fair only if every service performs the same work. [ADR-0002](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0002-define-benchmark-parity) defines the scope, and an automated contract compares the responses, telemetry, and settings of all 25 services. It cannot prove that a service performs every step, such as the cache read; a review of the code has to confirm that.
 
 | Area | Equal for every service |
 |------|-------------------------|
