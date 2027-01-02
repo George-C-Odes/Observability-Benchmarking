@@ -158,7 +158,7 @@ Framework and runtime versions are defined in `compose/.env`, and a script copie
 | Runtime       | Runtime            | Node.js                    | 26.15.1                  | Runtime of the dashboard and of repository scripts |
 | Service       | Framework          | Spring Boot                | 4.2.1                    | Services on Tomcat and Netty                       |
 | Service       | Framework          | Quarkus                    | 4.0.2.1                  | Services and the orchestrator                      |
-| Service       | Framework          | Micronaut                  | 5.3.3                    | Services on Netty                                  |
+| Service       | Framework          | Micronaut                  | 5.3.4                    | Services on Netty                                  |
 | Service       | Framework          | Helidon SE                 | 4.5.8                    | Services with programmatic routing                 |
 | Service       | Framework          | Helidon MP                 | 4.5.8                    | Services with CDI and JAX-RS                       |
 | Service       | Framework          | Spark (Zoomba fork)        | 3.0.5                    | Services on Jetty                                  |

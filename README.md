@@ -157,7 +157,7 @@ The environment is intended for a development host that is used by one person. G
 | Runtime       | JavaScript         | Node.js                    | 26.15.1                  |
 | Service       | Framework          | Spring Boot                | 4.2.1                    |
 | Service       | Framework          | Quarkus                    | 4.0.2.1                  |
-| Service       | Framework          | Micronaut                  | 5.3.3                    |
+| Service       | Framework          | Micronaut                  | 5.3.4                    |
 | Service       | Framework          | Helidon SE and MP          | 4.5.8                    |
 | Service       | Framework          | Spark (Zoomba fork)        | 3.0.5                    |
 | Service       | Framework          | Javalin                    | 7.3.0                    |
