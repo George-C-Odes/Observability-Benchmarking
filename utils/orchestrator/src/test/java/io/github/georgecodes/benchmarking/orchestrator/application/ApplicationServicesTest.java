@@ -110,6 +110,8 @@ class ApplicationServicesTest {
         "ORCH_API_KEY: ********x\n",
         "ORCH_API_KEY: x********\n",
         "ORCH_API_KEY: ********\nORCH_API_KEY: ********\n",
+        "ORCH_API_KEY: *******\n",
+        "ORCH_API_KEY: *\n",
       })
   void envFileServiceRefusesAMaskThatItCannotRestore(String content) throws Exception {
     Path envFile = Files.writeString(tempDir.resolve("refused.env"), "ORCH_API_KEY: secret\n");
@@ -130,6 +132,12 @@ class ApplicationServicesTest {
         "ORCH_API_KEY=secret",
         "  export ORCH_API_KEY = 'secret'",
         "#ORCH_API_KEY:secret",
+        // Compose skips a byte order mark and these blanks, so the key is in use.
+        "\uFEFFORCH_API_KEY: secret",
+        "\u000BORCH_API_KEY: secret",
+        "\fORCH_API_KEY: secret",
+        "\u0085ORCH_API_KEY: secret",
+        "\u00A0ORCH_API_KEY\u00A0: secret",
       })
   void envFileServiceHidesEveryFormOfTheApiKey(String line) throws Exception {
     Path envFile = Files.writeString(tempDir.resolve("forms.env"), line);
@@ -140,6 +148,27 @@ class ApplicationServicesTest {
     assertFalse(content.contains("secret"), content);
     service.updateEnvFile(content, null);
     assertEquals(line, Files.readString(envFile));
+  }
+
+  @Test
+  void envFileServiceDoesNotExchangeAnActiveAndACommentedKey() throws Exception {
+    String original = "# ORCH_API_KEY: archived\nORCH_API_KEY: live\n";
+    Path envFile = Files.writeString(tempDir.resolve("two-keys.env"), original);
+    EnvFileService service =
+        new EnvFileService(pathsConfig(tempDir, envFile, tempDir.resolve("targets.txt")));
+
+    service.updateEnvFile(service.readEnvFile().content(), null);
+    assertEquals(original, Files.readString(envFile));
+
+    String swapped = "ORCH_API_KEY: ********\n# ORCH_API_KEY: ********\n";
+    EnvFileService.EnvFileException refused =
+        assertThrows(
+            EnvFileService.EnvFileException.class, () -> service.updateEnvFile(swapped, null));
+    assertEquals(ServiceException.Type.VALIDATION_ERROR, refused.getType());
+    assertEquals(original, Files.readString(envFile));
+
+    service.updateEnvFile("# ORCH_API_KEY: ********\nORCH_API_KEY: new\n", null);
+    assertEquals("# ORCH_API_KEY: archived\nORCH_API_KEY: new\n", Files.readString(envFile));
   }
 
   @Test

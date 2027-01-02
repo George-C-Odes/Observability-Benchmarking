@@ -118,7 +118,8 @@ The system is designed for a development host that is used by one person.
 
 | Boundary | Protection | Limit |
 |----------|------------|-------|
-| Browser to dashboard and orchestrator | Loopback ports, host name check, bearer token for changes and settings | The token has a default value, and other reads need none |
+| Browser to dashboard | Loopback port, host name check, origin check for changes | There is no login. The dashboard adds the orchestrator's token itself, so whoever reaches it can control Docker |
+| Dashboard and other clients to orchestrator | Loopback port, host name check, bearer token for changes and for reading the settings | The token has a default value, and other reads need none |
 | Orchestrator to Docker | Command allowlist, no shell, non-root user without capabilities | Access to the Docker socket is equivalent to control of the host |
 | Alloy to host | Read-only socket mount, approved in a policy test | Runs as root in privileged mode, which eBPF profiling requires |
 | Network to observability stack and services | None | Their ports are published on all interfaces, with Grafana's credentials in the Compose file |

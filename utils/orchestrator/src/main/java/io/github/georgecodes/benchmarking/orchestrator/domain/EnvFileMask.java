@@ -16,11 +16,18 @@ public final class EnvFileMask {
   /** Text that stands for the hidden value. The dashboard knows it too. */
   public static final String MASK = "********";
 
+  /** Characters that Compose skips around a name, including the byte order mark of a file. */
+  private static final String BLANK = "[ \\t\\x0B\\f\\x{85}\\x{A0}\\x{FEFF}]";
+
   /** A line that sets the key, also in a comment. Group 2 is everything after the separator. */
   private static final Pattern KEY_LINE =
       Pattern.compile(
-          "^([ \\t]*(?:#[ \\t]*)?(?:export[ \\t]+)?ORCH_API_KEY[ \\t]*[:=][ \\t]*)(\\S[^\\r\\n]*)",
+          "^(%1$s*(?:#%1$s*)?(?:export%1$s+)?ORCH_API_KEY%1$s*[:=]%1$s*)(\\S[^\\r\\n]*)"
+              .formatted(BLANK),
           Pattern.MULTILINE);
+
+  /** Nothing but stars: the mask, or what is left of it after an incomplete edit. */
+  private static final Pattern STARS = Pattern.compile("\\*+");
 
   /** Group of the part before the value. */
   private static final int PREFIX_GROUP = 1;
@@ -46,35 +53,50 @@ public final class EnvFileMask {
   /**
    * Replaces each mask with the value that the file has now.
    *
+   * <p>If the file has several lines with a key, the masks look the same. A mask is then restored
+   * only on an unchanged line, so that an active and a commented key cannot be exchanged.
+   *
    * @param submitted content to save, which may contain masks
    * @param current content of the file
    * @return the content to write
    * @throws IllegalArgumentException when a mask was changed or cannot be assigned to a value
    */
   public static String restore(String submitted, String current) {
-    if (!submitted.contains(MASK)) {
-      return submitted;
-    }
-    List<String> values = values(current);
-    boolean sameLines = values.size() == values(submitted).size();
+    List<KeyLine> lines = keyLines(current);
+    boolean sameCount = lines.size() == keyLines(submitted).size();
     AtomicInteger position = new AtomicInteger();
     return KEY_LINE
         .matcher(submitted)
         .replaceAll(line -> {
           int index = position.getAndIncrement();
-          String value = line.group(VALUE_GROUP);
-          if (!value.contains(MASK)) {
+          String prefix = line.group(PREFIX_GROUP);
+          String value = line.group(VALUE_GROUP).strip();
+          if (!value.contains(MASK) && !STARS.matcher(value).matches()) {
             return Matcher.quoteReplacement(line.group());
           }
-          if (!sameLines || !MASK.equals(value.strip())) {
+          if (!sameCount
+              || !MASK.equals(value)
+              || lines.size() > 1 && !prefix.equals(lines.get(index).prefix())) {
             throw new IllegalArgumentException(
                 "ORCH_API_KEY is hidden. Leave it unchanged, or replace it completely.");
           }
-          return Matcher.quoteReplacement(line.group(PREFIX_GROUP) + values.get(index));
+          return Matcher.quoteReplacement(prefix + lines.get(index).value());
         });
   }
 
-  private static List<String> values(String content) {
-    return KEY_LINE.matcher(content).results().map(line -> line.group(VALUE_GROUP)).toList();
+  private static List<KeyLine> keyLines(String content) {
+    return KEY_LINE
+        .matcher(content)
+        .results()
+        .map(line -> new KeyLine(line.group(PREFIX_GROUP), line.group(VALUE_GROUP)))
+        .toList();
   }
+
+  /**
+   * A line that sets the key.
+   *
+   * @param prefix everything before the value
+   * @param value the value, with anything that follows it
+   */
+  private record KeyLine(String prefix, String value) {}
 }

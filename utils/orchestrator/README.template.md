@@ -80,6 +80,8 @@ Errors: an unknown job, for example after a restart, returns `404 Not Found`; a 
 
 `version` identifies the file content. If you send the one from your last read and the file has changed since, the update gets `409 Conflict` and nothing is written. Without `version`, the update overwrites any such change. Each update returns the new `version`.
 
+For the env file, `version` covers the content with the API key hidden. A change of `ORCH_API_KEY` alone therefore causes no conflict: an update that contains the hidden key keeps the new value, and an update that contains a key overwrites it.
+
 ### Quarkus built-ins
 
 - `GET /q/health/ready` — Quarkus readiness

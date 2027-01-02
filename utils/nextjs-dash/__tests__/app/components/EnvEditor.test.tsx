@@ -254,6 +254,51 @@ describe('EnvEditor', () => {
     expect(key).not.toHaveAccessibleDescription();
   });
 
+  it('forgets a key once it is saved, but keeps what was typed during the save', async () => {
+    const posted: string[] = [];
+    let finishSave = () => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      if (init?.method !== 'POST') {
+        return Response.json({ content: 'ORCH_API_KEY: ********\nRATE: 1', version: 'v1' });
+      }
+      posted.push((JSON.parse(String(init.body)) as { content: string }).content);
+      await new Promise<void>((resolve) => {
+        finishSave = resolve;
+      });
+      return Response.json({ success: true, version: 'v1' });
+    });
+    render(<EnvEditor />);
+    const key = await screen.findByLabelText('ORCH_API_KEY');
+    const type = (field: HTMLElement, value: string) =>
+      fireEvent.change(field, { target: { value } });
+    const save = async (typedMeanwhile = () => {}) => {
+      const count = posted.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() => expect(posted).toHaveLength(count + 1));
+      typedMeanwhile();
+      await act(async () => finishSave());
+      await screen.findByText(/saved successfully/);
+    };
+
+    type(key, 'first ');
+    await save(() => type(screen.getByLabelText('RATE'), '2'));
+    expect(key).toHaveValue('********');
+    expect(screen.getByLabelText('RATE')).toHaveValue('2');
+
+    // The key may have been changed elsewhere by now, so this save must not contain the old one.
+    await save();
+    type(key, 'second');
+    await save(() => type(key, 'third'));
+    expect(key).toHaveValue('third');
+    await save();
+    expect(posted).toEqual([
+      'ORCH_API_KEY: first \nRATE: 1',
+      'ORCH_API_KEY: ********\nRATE: 2',
+      'ORCH_API_KEY: second\nRATE: 2',
+      'ORCH_API_KEY: third\nRATE: 2',
+    ]);
+  });
+
   it('renders subtitle text', async () => {
     mockFetchEnv();
     render(<EnvEditor />);

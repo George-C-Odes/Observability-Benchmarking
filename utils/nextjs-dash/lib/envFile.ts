@@ -13,6 +13,9 @@ export type EnvVariable = {
 /** Stands for a value that the orchestrator hides, and keeps if it is saved unchanged. */
 export const HIDDEN_VALUE = '********';
 
+/** The variable whose value the orchestrator hides. */
+const HIDDEN_KEY = 'ORCH_API_KEY';
+
 /** Reads the variables of a file in the "KEY: VALUE" format that this project uses. */
 export function parseEnvContent(content: string): EnvVariable[] {
   const variables: EnvVariable[] = [];
@@ -47,6 +50,23 @@ export function applyEnvVariables(content: string, variables: EnvVariable[]): st
   return lines.join('\n');
 }
 
+/**
+ * Hides a key that was just saved, as the orchestrator does when the file is read. If the page kept
+ * the key, a later save of another setting would write it over a key that was changed elsewhere.
+ */
+function hideSavedKey(saved: string, draft: EnvVariable[]) {
+  const savedKeys = parseEnvContent(saved).filter(({ key, value }) => key === HIDDEN_KEY && value);
+  const hidden = savedKeys.map((variable) => ({ ...variable, value: HIDDEN_VALUE }));
+  const isSaved = ({ line, value }: EnvVariable) =>
+    savedKeys.some((variable) => variable.line === line && variable.value === value.trim());
+  return {
+    data: applyEnvVariables(saved, hidden),
+    draft: draft.map((variable) =>
+      isSaved(variable) ? { ...variable, value: HIDDEN_VALUE } : variable,
+    ),
+  };
+}
+
 export const ENV_FILE: EditableFile<string, EnvVariable[]> = {
   name: 'environment file',
   async read() {
@@ -62,4 +82,5 @@ export const ENV_FILE: EditableFile<string, EnvVariable[]> = {
       body: JSON.stringify({ content: data, version }),
     }),
   toDraft: parseEnvContent,
+  afterSave: hideSavedKey,
 };

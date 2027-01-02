@@ -36,7 +36,7 @@ describe('orchestratorClient HTTP helpers', () => {
     const keys = fetchSpy.mock.calls.map(([, init]) =>
       new Headers(init?.headers).get('Authorization'),
     );
-    expect(keys).toEqual([expect.stringMatching(/^Bearer .+/), null]);
+    expect(keys).toEqual(['Bearer secret-token', null]);
   });
 
   it('omits optional run IDs and request IDs when absent', async () => {
