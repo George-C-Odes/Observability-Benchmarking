@@ -77,11 +77,13 @@ docker-compose.*.override.yml
 !/data/loki/.gitkeep
 /data/services/quarkus/native/jfr/
 
-/results/benchmark/**
-!/results/benchmark/.gitkeep
+# Local runs; a published run is copied to results/published
+/results/benchmarks/*
+!/results/benchmarks/.gitkeep
 
 # Logs and temp files
 *.log
+!/results/published/**/*.log
 *.tmp
 *.temp
 *.hprof
@@ -169,6 +171,7 @@ db.sqlite3-journal
 output-*.txt
 
 .env.backup.*
+/config/benchmark-targets.txt.backup.*
 
 # Vitest / test report artifacts
 vitest-*.json

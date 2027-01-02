@@ -118,13 +118,7 @@ Repeat this after every framework upgrade that touches telemetry. The [parity co
 
 ### 8) Capture results in `results/`
 
-For every published run, create a run folder under `results/benchmarks/…`.
-
-Include:
-
-- wrk2 raw outputs
-- a `summary.md` explaining what changed vs previous runs
-- environment metadata (host, versions, parameters)
+Run the benchmark and verify it with `node scripts/benchmarks/verify-run.mjs`. Publish only verified results, and copy the run directory to `results/published/`. The [results guide](https://github.com/George-C-Odes/Observability-Benchmarking/blob/main/results/README.md) lists the steps.
 
 See: `results/README.md`.
 

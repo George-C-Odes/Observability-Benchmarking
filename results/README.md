@@ -1,52 +1,30 @@
 # Results
 
-This directory contains benchmark artifacts (raw outputs, summaries, and supporting metadata).
+Every figure published in this repository or on its website must be traceable to a run in this directory. [ADR-0006](../docs/adr/0006-verify-results-with-server-side-telemetry.md) defines which results may be published.
 
-The goal is that every published number in `README.md` or the documentation site can be traced back to a concrete run folder.
+## Layout
 
-## Recommended run folder layout
+- `benchmarks/<run-id>/` holds local runs and is not tracked by Git.
+- `published/<run-id>/` holds the runs behind published figures. Create it with the first published run.
 
-Create a new folder per benchmark run (timestamped):
+`<run-id>` is the start time of the run, `YYYYMMDD_HHMMSS`.
 
-- `results/benchmarks/YYYYMMDD_HHMMSS/`
-  - `summary.md` (human-readable results and key notes)
-  - `metadata.json` (machine-readable environment data)
-  - `wrk2/` (raw wrk2 outputs, one file per target)
-  - `docker-stats/` (optional: snapshots/logs from `docker stats --no-stream`)
-  - `grafana/` (optional: exported dashboards / snapshot links)
-  - `screenshots/` (PNG screenshots from Grafana dashboards / Explore)
+| File | Written by | Content |
+|------|------------|---------|
+| `run.json` | `benchmark.sh` | Load settings and the commit under test |
+| `measurements.ndjson` | `benchmark.sh` | Time window, log name, and exit code of each measurement, and the length of its warm-up |
+| `*.log` | wrk2 | Original output, one file for each measurement |
+| `summary.json` | `verify-run.mjs` | All evidence, environment details, and verdicts |
+| `summary.md` | `verify-run.mjs` | The same results as tables |
 
-> Tip: keep filenames explicit. Example: `wrk2/quarkus-jvm-reactive.txt`.
+The environment details include the commit, host, Docker version, and for each service the image ID, resource limits, and the telemetry settings in its environment.
 
-## Minimum metadata to capture
+## Publishing a run
 
-We recommend capturing at least:
+1. Commit all changes except the selection in `config/benchmark-targets.txt`, which does not need a commit. Then run the benchmark with the protocol in [ADR-0007](../docs/adr/0007-separate-warm-up-and-measurement.md). The commands are in the [wrk2 guide](../utils/wrk2/README.md#verifying-a-run).
+2. Run `node scripts/benchmarks/verify-run.mjs` before restarting any service and before the next commit. Keep this summary: a later check overwrites it and marks the run as not publishable, because it can no longer confirm the commit and the containers.
+3. Publish only rows marked as publishable. Repeat a run that contains other verdicts after finding the cause.
+4. Copy the run directory to `results/published/` and commit it.
+5. Update the result tables from `summary.md` and link to the run. Do not combine rows from runs with different settings.
 
-- Date/time
-- Git commit SHA
-- Host CPU model + core/thread count
-- Host RAM
-- OS + virtualization layer (e.g., Windows 11 + WSL2)
-- Docker Desktop / Engine version and Compose version
-- Container resource limits used during the run (CPU/memory)
-- Benchmark parameters (`WRK_THREADS`, `WRK_CONNECTIONS`, `WRK_DURATION`, `WRK_RATE`)
-- Any relevant warnings (thermal throttling, background load, etc.)
-
-## Screenshots
-
-Keep screenshots under `docs/images/screenshots/` for long-term documentation usage.
-
-If you also store run-specific screenshots here, prefer linking from `summary.md` to the canonical images in `docs/images/screenshots/`.
-
-See `docs/images/README.md` for naming and inclusion conventions.
-
-## How headline numbers are derived
-
-- `README.md` and `docs/benchmarking.md` show curated summary tables (RPS rounded to the closest thousand).
-- The raw wrk2 outputs for those numbers should live under a corresponding run folder here.
-
-If you publish new results:
-
-1. Add a new run folder under `results/benchmarks/…`.
-2. Update the curated summary tables in `README.md` and the docs site (date-stamp the run).
-3. Link to the run folder from the summary section.
+Store screenshots in [`docs/images/screenshots`](../docs/images/README.md).

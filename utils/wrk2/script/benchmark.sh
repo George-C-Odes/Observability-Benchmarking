@@ -23,6 +23,8 @@ apply_tz
 TARGETS_FILE="${WRK_TARGETS_FILE:-/workspace/config/benchmark-targets.txt}"
 THREADS="${WRK_THREADS:-4}"
 CONNECTIONS="${WRK_CONNECTIONS:-200}"
+WARMUP="${WRK_WARMUP:-0}"
+SETTLE="${WRK_SETTLE:-30}"
 DURATION="${WRK_DURATION:-30s}"
 RATE="${WRK_RATE:-500}"
 SLEEP_BETWEEN="${WRK_SLEEP_BETWEEN:-10}"
@@ -30,19 +32,43 @@ SLEEP_INIT="${WRK_SLEEP_INIT:-10}"
 ITERATIONS="${WRK_ITERATIONS:-1}"
 SAVE_LOGS="${WRK_SAVE_LOGS:-true}"
 EXPORT_DIR="${WRK_EXPORT_DIR:-}"
+SOURCE="${WRK_SOURCE:-}"
+
+# These go into run.json as numbers. Found only after the run, a value such as 30s would cost the whole run.
+for setting in THREADS CONNECTIONS RATE ITERATIONS SETTLE; do
+  if [[ ! "${!setting}" =~ ^(0|[1-9][0-9]*)$ ]]; then
+    echo "[wrk2] ERROR: WRK_${setting} must be a whole number without a unit, not '${!setting}'"
+    exit 2
+  fi
+done
+
+if [[ ! "${SOURCE}" =~ ^([0-9a-f]{40}(-dirty)?)?$ ]]; then
+  echo "[wrk2] ERROR: WRK_SOURCE must be the output of scripts/benchmarks/describe-source.mjs, not '${SOURCE}'"
+  exit 2
+fi
 
 BASE_DIR="${WRK_BENCH_DIR:-/benchmarks}"
-DATE_DIR="$(now_date_dir)"
-BENCH_DIR="${BASE_DIR}/${DATE_DIR}"
+# One directory per run, so that its settings and its logs cannot be mixed with another run's.
+RUN_ID="$(now_date_dir)_$(now_time_stamp)"
+BENCH_DIR="${BASE_DIR}/${RUN_ID}"
 
-mkdir -p "${BENCH_DIR}" || true
+# Creates a directory for this run alone. Two runs that start in the same second get the same ID.
+claim_run_dir() {
+  mkdir -p "$(dirname "$1")" 2>/dev/null || true
+  if ! mkdir "$1" 2>/dev/null && [[ -d "$1" ]]; then
+    echo "[wrk2] ERROR: $1 already exists; another run started in the same second"
+    exit 2
+  fi
+}
+
+claim_run_dir "${BENCH_DIR}"
 
 if ! can_write_dir "${BENCH_DIR}"; then
   fallback_base="${WRK_BENCH_FALLBACK_DIR:-/tmp/benchmarks}"
-  fallback="${fallback_base}/${DATE_DIR}_uid$(id -u)_$(now_time_stamp)"
+  fallback="${fallback_base}/${RUN_ID}_uid$(id -u)"
   echo "[wrk2] WARN: ${BENCH_DIR} is not writable; using ${fallback} instead"
   BENCH_DIR="${fallback}"
-  mkdir -p "${BENCH_DIR}" || true
+  claim_run_dir "${BENCH_DIR}"
 fi
 
 if [[ "${SAVE_LOGS}" = "auto" ]]; then
@@ -66,6 +92,9 @@ if [[ -n "${EXPORT_DIR}" ]]; then
   # NOTE: some analyzers mis-detect the line below as having a stray ']'.
   if can_write_dir "${EXPORT_DIR}"; then
     EXPORT_ENABLED=true
+    if [[ "${SAVE_LOGS}" = "true" ]]; then
+      claim_run_dir "${EXPORT_DIR}/${RUN_ID}"
+    fi
   else
     echo "[wrk2] WARN: WRK_EXPORT_DIR=${EXPORT_DIR} is set but not writable; exports will be skipped"
   fi
@@ -80,7 +109,7 @@ export_log() {
     return 0
   fi
   local dest_dir
-  dest_dir="${EXPORT_DIR}/$(now_date_dir)"
+  dest_dir="${EXPORT_DIR}/${RUN_ID}"
   mkdir -p "${dest_dir}" 2>/dev/null || true
 
   local dest_file
@@ -111,6 +140,11 @@ load_targets() {
     # Skip blank lines and comments
     [[ -z "${line}" ]] && continue
     [[ "${line}" == \#* ]] && continue
+    # A repeated target would count twice in each iteration, and the run could not be verified.
+    if [[ " ${urls[*]-} " == *" ${line} "* ]]; then
+      echo "[wrk2] ERROR: ${line} is listed more than once in ${TARGETS_FILE}"
+      exit 2
+    fi
     urls+=("${line}")
   done < "${TARGETS_FILE}"
 
@@ -130,6 +164,58 @@ url_label() {
   local url=$1
   # Strip only the HTTP prefix; retain the HTTPS scheme to distinguish target labels.
   echo "${url#http://}" | sed 's|[/:.]|_|g'
+}
+
+# ========================
+# Machine-readable record of the run
+# ========================
+
+json_string() {
+  local value=${1//\\/\\\\}
+  printf '"%s"' "${value//\"/\\\"}"
+}
+
+# Settings that apply to every measurement of this run.
+write_run_record() {
+  local file="${BENCH_DIR}/run.json" source=null
+  if [[ -n "${SOURCE}" ]]; then
+    source="$(json_string "${SOURCE}")"
+  fi
+  {
+    printf '{"schema":1,"runId":%s,"startedAt":%s,' "$(json_string "${RUN_ID}")" "$(epoch_seconds)"
+    printf '"source":%s,' "${source}"
+    printf '"threads":%s,"connections":%s,"rate":%s,' "${THREADS}" "${CONNECTIONS}" "${RATE}"
+    printf '"warmup":%s,"settle":%s,"duration":%s,' \
+      "$(json_string "${WARMUP}")" "${SETTLE}" "$(json_string "${DURATION}")"
+    printf '"iterations":%s,"targets":%s}\n' "${ITERATIONS}" "${ITER_BENCH_TOTAL}"
+  } > "${file}"
+  export_log "${file}"
+}
+
+# One line per measurement. Between "start" and "settled" the service served this measurement
+# and nothing else, and its telemetry has arrived, so its counters can be compared with the log.
+append_measurement() {
+  local url=$1 iter=$2 log=$3 start=$4 end=$5 settled=$6 status=$7 warmup_status=$8 warmup_seconds=$9
+  local file="${BENCH_DIR}/measurements.ndjson"
+  printf '{"url":%s,"iteration":%s,"log":%s,"start":%s,"end":%s,"settled":%s,"exitCode":%s,"warmupExitCode":%s,"warmupSeconds":%s}\n' \
+    "$(json_string "${url}")" "${iter}" "$(json_string "${log}")" \
+    "${start}" "${end}" "${settled}" "${status}" "${warmup_status}" "${warmup_seconds}" >> "${file}"
+  export_log "${file}"
+}
+
+warmup_enabled() {
+  [[ ! "${WARMUP}" =~ ^0*[smh]?$ ]]
+}
+
+run_load() {
+  "${WRK_BIN:-/wrk2/wrk}" -t"${THREADS}" -c"${CONNECTIONS}" -d"$1" -R"${RATE}" --timeout 10s --latency "$2" 2>&1
+}
+
+settle() {
+  if [[ "${SETTLE}" != "0" ]]; then
+    echo "[wrk2] settling ${SETTLE}s ($1)"
+    sleep "${SETTLE}"
+  fi
 }
 
 # Enhanced run printout:
@@ -183,21 +269,43 @@ run_wrk_one() {
   echo "  url:         ${url}"
   echo "  threads:     ${THREADS}"
   echo "  connections: ${CONNECTIONS}"
+  echo "  warm-up:     ${WARMUP}"
   echo "  duration:    ${DURATION}"
   echo "  rate:        ${RATE}"
   if [[ "${SAVE_LOGS}" = "true" ]]; then
     echo "  output:      ${outfile}"
   fi
 
-  local wrk_bin
-  wrk_bin="${WRK_BIN:-/wrk2/wrk}"
+  local warmup_status=null warmup_seconds=null warmup_start
+  if warmup_enabled; then
+    warmup_status=0
+    echo "[wrk2] warming up for ${WARMUP} (result discarded)"
+    warmup_start="$(epoch_seconds)"
+    run_load "${WARMUP}" "${url}" > /dev/null || warmup_status=$?
+    warmup_seconds=$(( $(epoch_seconds) - warmup_start ))
+    if [[ "${warmup_status}" != "0" ]]; then
+      echo "[wrk2] WARN: the warm-up failed; the result cannot be verified"
+    fi
+    settle "the telemetry of the warm-up arrives"
+  fi
+
+  local start end status=0
+  start="$(epoch_seconds)"
+  if [[ "${SAVE_LOGS}" = "true" ]]; then
+    run_load "${DURATION}" "${url}" | tee "${outfile}" || status=$?
+  else
+    run_load "${DURATION}" "${url}" || status=$?
+  fi
+  end="$(epoch_seconds)"
 
   if [[ "${SAVE_LOGS}" = "true" ]]; then
-    "${wrk_bin}" -t"${THREADS}" -c"${CONNECTIONS}" -d"${DURATION}" -R"${RATE}" --timeout 10s "${url}" 2>&1 | tee "${outfile}"
     export_log "${outfile}"
-  else
-    "${wrk_bin}" -t"${THREADS}" -c"${CONNECTIONS}" -d"${DURATION}" -R"${RATE}" --timeout 10s "${url}" 2>&1
   fi
+  settle "the telemetry of the measurement arrives"
+  if [[ "${SAVE_LOGS}" = "true" ]]; then
+    append_measurement "${url}" "${iter}" "${filename}" "${start}" "${end}" "$(epoch_seconds)" "${status}" "${warmup_status}" "${warmup_seconds}"
+  fi
+  return "${status}"
 }
 
 # ========================
@@ -229,6 +337,11 @@ if [[ "${ITER_BENCH_TOTAL}" -eq 0 ]]; then
 fi
 
 echo "[wrk2] loaded ${ITER_BENCH_TOTAL} benchmark target(s) from ${TARGETS_FILE}"
+
+if [[ "${SAVE_LOGS}" = "true" ]]; then
+  write_run_record
+  echo "[wrk2] run ${RUN_ID}"
+fi
 
 # Totals for progress printout:
 TOTAL_ITER="${ITERATIONS}"

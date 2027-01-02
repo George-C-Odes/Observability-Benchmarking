@@ -32,7 +32,7 @@ The Observability Benchmarking project is designed as a modular, cloud-native sy
 
 ### Load Generation Layer
 
-**wrk2** - HTTP benchmarking tool providing constant-throughput load generation
+**wrk2** - HTTP benchmarking tool providing constant-throughput load generation. Its results are [verified against the metrics in Mimir](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0006-verify-results-with-server-side-telemetry) before publication
 - Deterministic rate limiting (requests per second)
 - Latency distribution tracking
 - Configurable connection pooling

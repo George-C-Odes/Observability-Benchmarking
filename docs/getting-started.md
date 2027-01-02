@@ -19,7 +19,10 @@ It’s designed for **reproducible, like-for-like performance testing** under a 
    - Docker Compose v2 (included in Docker Desktop)
    - Download: [https://www.docker.com/products/docker-desktop](https://www.docker.com/products/docker-desktop)
 
-2. **System Requirements**
+2. **Node.js** 24 or higher
+   - Needed on the host only to verify benchmark results
+
+3. **System Requirements**
    - CPU: Minimum 8 cores (16 recommended for full stack)
    - RAM: Minimum 16 GB (32 GB recommended)
    - Storage: 20 GB free space
@@ -173,8 +176,12 @@ WRK_SLEEP_INIT: 20
 WRK_THREADS: 5
 # wrk2 client number of concurrent open connections
 WRK_CONNECTIONS: 200
+# Load before each measurement, with a discarded result
+WRK_WARMUP: 30s
+# Seconds without load after each warm-up and measurement, so that telemetry can arrive
+WRK_SETTLE: 30
 # wrk2 client test duration (per endpoint)
-WRK_DURATION: 3m
+WRK_DURATION: 30s
 # wrk2 client target rate of requests per second, total across all threads
 WRK_RATE: 120000
 # If true, exports the wrk2 benchmark log to file
@@ -391,53 +398,24 @@ docker compose --project-directory compose --profile=OBS --profile=SERVICES up -
 - macOS/Linux:
   - `sleep 30`
 
-### 2. Manual Benchmark with wrk2
+### 2. Run the load
+
+First edit `config/benchmark-targets.txt` so that it contains only the endpoints of the services you started. Every other endpoint would fail.
 
 ```bash
-# Install wrk2 (if not using Docker)
-# On Ubuntu/Debian:
-sudo apt-get install build-essential libssl-dev git
-git clone https://github.com/giltene/wrk2.git
-cd wrk2
-make
-sudo cp wrk /usr/local/bin/
-
-# Run benchmark
-wrk2 -t 8 -c 200 -d 180s -R 80000 --latency \
-  http://localhost:8080/hello/platform
+# Benchmarks every endpoint in config/benchmark-targets.txt
+WRK_EXIT_AFTER_AUTORUN=true docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
+# Returns when the benchmark has finished
+docker logs -f wrk2
 ```
 
-### 3. Automated Benchmark (Docker)
+### 3. Verify the result
 
 ```bash
-# Use the pre-configured load generator
-docker compose --project-directory compose --profile=RAIN_FIRE up --force-recreate -d
-
-# Monitor in Grafana
-# Results saved to ./results/
+node scripts/benchmarks/verify-run.mjs
 ```
 
-### 4. Analyze Results
-
-#### Windows (PowerShell)
-
-```powershell
-# View wrk2 output (adjust file name/path to your run)
-Get-Content results\latest-benchmark.txt
-
-# Check Docker stats
-docker stats --no-stream
-```
-
-#### macOS / Linux
-
-```bash
-# View wrk2 output
-cat results/latest-benchmark.txt
-
-# Check Docker stats
-docker stats --no-stream
-```
+The command compares the wrk2 logs with the metrics that the services exported to Mimir, and writes `summary.md` to the run directory in `results/benchmarks`. The [methodology](https://george-c-odes.github.io/Observability-Benchmarking/docs/benchmarking#verification) explains the verdicts and the settings for publishable results.
 
 ## Screenshots and reporting
 

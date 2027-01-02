@@ -168,9 +168,11 @@ const stubLink = new RegExp(`(?:href="|\\]\\()(?:\\.?/)?(?:{{ ')?/?(?:${redirect
 const interactiveTags = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary']);
 
 test('docs sources link to canonical pages and keep focus on interactive elements', () => {
-  const markdown = readdirSync(resolve(root, 'docs')).filter((name) => name.endsWith('.md'))
-    .map((name) => `docs/${name}`).filter((path) => read(path).startsWith('---\n'));
+  const markdown = ['docs', 'docs/adr'].flatMap((folder) =>
+    readdirSync(resolve(root, folder)).filter((name) => name.endsWith('.md')).map((name) => `${folder}/${name}`))
+    .filter((path) => read(path).startsWith('---\n'));
   assert.ok(markdown.length >= 6, 'Expected the published Markdown pages');
+  assert.ok(markdown.includes('docs/adr/index.md'), 'Expected the architecture decisions');
   for (const path of markdown) {
     // GitHub renders these files too, and it shows Liquid as text.
     assert.doesNotMatch(read(path), /\]\({{ '\/docs\//, path);
@@ -193,7 +195,8 @@ test('docs sources link to canonical pages and keep focus on interactive element
 test('absolute Pages links in docs sources name published pages', () => {
   const sitePrefix = `${origin}${base}`;
   const sources = [
-    ...readdirSync(resolve(root, 'docs')).filter((name) => /\.(?:md|html)$/.test(name)).map((name) => `docs/${name}`),
+    ...['docs', 'docs/adr'].flatMap((folder) =>
+      readdirSync(resolve(root, folder)).filter((name) => /\.(?:md|html)$/.test(name)).map((name) => `${folder}/${name}`)),
     ...['_includes', '_layouts'].flatMap((folder) =>
       readdirSync(resolve(root, 'docs', folder)).map((name) => `docs/${folder}/${name}`)),
   ];

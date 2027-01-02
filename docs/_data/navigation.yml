@@ -7,6 +7,8 @@
   url: /docs/architecture
 - title: Benchmarking
   url: /docs/benchmarking
+- title: Decisions
+  url: /docs/adr/
 - title: Tools
   url: /docs/tools-technologies
 - title: Control
