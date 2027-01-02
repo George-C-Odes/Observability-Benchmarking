@@ -54,20 +54,21 @@ export async function collect(query, { url, start, settled }) {
     Object.entries(selectors).map(async ([name, selector]) => [name, await query(selector, time)]),
   ));
   const newestSample = async (selector) => Number((await query(freshnessQuery(selector), settled))[0]?.value[1] ?? 0);
-  const [before, after, count, spans] = await Promise.all([
-    snapshot(start), snapshot(settled), newestSample(selectors.count), newestSample(selectors.spans),
+  const [before, after, count, application, spans] = await Promise.all([
+    snapshot(start), snapshot(settled), ...[selectors.count, selectors.application, selectors.spans].map(newestSample),
   ]);
-  return { before, after, newest: { count, spans } };
+  return { before, after, newest: { count, application, spans } };
 }
 
 export async function verify(directory, query, environment = readEnvironment) {
   const { settings, measurements } = readRun(directory);
   const checked = [];
   for (const measurement of measurements) {
-    const { start, end } = measurement;
+    const { start, end, exitCode, warmupExitCode } = measurement;
+    const { connections, duration } = settings;
     const client = parseWrkLog(readLog(directory, measurement.log));
     const server = serverEvidence(await collect(query, measurement), end);
-    const context = { exitCode: measurement.exitCode, connections: settings.connections, wallSeconds: end - start };
+    const context = { exitCode, warmupExitCode, connections, duration, wallSeconds: end - start };
     checked.push({ ...measurement, client, server, ...judge(client, server, context) });
   }
   const services = [...new Set(measurements.map(({ url }) => parseTarget(url).service))];

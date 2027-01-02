@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { temporaryDirectory } from '../test-helpers.mjs';
-import { describeContainer, readEnvironment } from './environment.mjs';
+import { describeContainer, gitLocations, hasUncommittedChanges, readEnvironment, run } from './environment.mjs';
 import { growth, judge, median, parseTarget, parseWrkLog, publicationProblems, quantileLimit, queries, serverEvidence, summarize } from './evidence.mjs';
 import { collect, latestRun, mimirClient, renderSummary, verify } from './verify-run.mjs';
 
@@ -21,15 +21,16 @@ const log = `Running 30s test @ ${url}
 Requests/sec:  10000.00
 Transfer/sec:      4.74MB
 `;
-const client = { requests: 300_000, seconds: 30, requestsPerSecond: 10_000, errors: 0, latencyMs: {} };
+const client = { requests: 300_000, seconds: 30, rounding: 0.005, requestsPerSecond: 10_000, errors: 0, latencyMs: {} };
 const server = { requests: 300_150, applicationRequests: 300_150, errors: 0, decreased: false, complete: true, spans: 150_000, meanMs: 1, p99LimitMs: 2 };
-const context = { exitCode: 0, connections: 200, wallSeconds: 30 };
+const context = { exitCode: 0, warmupExitCode: 0, connections: 200, duration: '30s', wallSeconds: 30 };
 const sample = (value, metric = {}) => ({ metric, value: [0, String(value)] });
 
 test('reads the totals, errors, and latency of a wrk2 log', () => {
   assert.deepEqual(parseWrkLog(log), { ...client, latencyMs: { p50: 0.5, p90: 1.5, p99: 15_180, p999: 72_000 } });
   const failed = log.replace('Requests/sec', '  Socket errors: connect 1, read 2, write 3, timeout 4\n  Non-2xx or 3xx responses: 5\nRequests/sec');
   assert.equal(parseWrkLog(failed).errors, 15);
+  assert.equal(parseWrkLog(log.replace('30.00s', '3.00m')).rounding, 0.3);
   assert.equal(parseWrkLog('unable to connect to go:8080 Connection refused\n'), null);
 });
 
@@ -59,7 +60,7 @@ test('separates the evidence of the load from earlier requests', () => {
     sum: [sample(seconds)], buckets: [sample(count, { le: '0.01' }), sample(count, { le: '+Inf' })],
     application: [sample(count)], spans: [sample(count / 2)],
   });
-  const evidence = serverEvidence({ before: snapshot(100, 1, 1), after: snapshot(300, 3, 3), newest: { count: 50, spans: 50 } }, 50);
+  const evidence = serverEvidence({ before: snapshot(100, 1, 1), after: snapshot(300, 3, 3), newest: { count: 50, application: 50, spans: 50 } }, 50);
   assert.equal(evidence.requests, 202);
   assert.equal(evidence.errors, 2);
   assert.equal(evidence.applicationRequests, 200);
@@ -67,9 +68,12 @@ test('separates the evidence of the load from earlier requests', () => {
   assert.equal(evidence.meanMs.toFixed(3), '9.901');
   assert.equal(evidence.complete, true);
   const noBuckets = { ...snapshot(300, 3, 3), buckets: [] };
-  assert.equal(serverEvidence({ before: snapshot(100, 1, 1), after: noBuckets, newest: { count: 50, spans: 50 } }, 50).p99LimitMs, null);
-  const late = serverEvidence({ before: snapshot(1, 0, 1), after: snapshot(0, 0, 1), newest: { count: 49, spans: 49 } }, 50);
+  assert.equal(serverEvidence({ before: snapshot(100, 1, 1), after: noBuckets, newest: { count: 50, application: 50, spans: 50 } }, 50).p99LimitMs, null);
+  const late = serverEvidence({ before: snapshot(1, 0, 1), after: snapshot(0, 0, 1), newest: { count: 49, application: 50, spans: 49 } }, 50);
   assert.deepEqual([late.complete, late.spans, late.decreased], [false, null, true]);
+  // With few requests, the allowance for each connection would hide a counter that is missing.
+  const uncounted = { ...snapshot(180, 0, 1), application: [] };
+  assert.equal(serverEvidence({ before: snapshot(0, 0, 0), after: uncounted, newest: { count: 50, application: 0, spans: 50 } }, 50).complete, false);
 });
 
 test('verifies a result only when both counters agree with wrk2', () => {
@@ -86,6 +90,25 @@ test('verifies a result only when both counters agree with wrk2', () => {
     assert.equal(verdict, 'disputed');
     assert.match(reasons.join(), reason);
   }
+});
+
+test('disputes a rate that does not follow from the requests and the duration', () => {
+  assert.match(judge({ ...client, requestsPerSecond: 10_100 }, server, context).reasons.join(), /10100 requests\/s, but 300000 requests in 30 s/);
+  // From a real log: 3.00m stands for anything between 179.7 s and 180.3 s.
+  const long = { requests: 5_952_998, seconds: 180, rounding: 0.3, requestsPerSecond: 33_072.15, errors: 0 };
+  const counted = { ...server, requests: 5_953_184, applicationRequests: 5_953_184 };
+  const options = { ...context, duration: '3m', wallSeconds: 180 };
+  assert.equal(judge(long, counted, options).verdict, 'verified');
+  assert.equal(judge({ ...long, requestsPerSecond: 33_300 }, counted, options).verdict, 'disputed');
+});
+
+test('fails a measurement without its warm-up or its full duration', () => {
+  for (const warmupExitCode of [1, undefined]) {
+    assert.match(judge(client, server, { ...context, warmupExitCode }).reasons.join(), /warm-up did not complete/);
+  }
+  assert.equal(judge(client, server, { ...context, warmupExitCode: null }).verdict, 'verified');
+  const interrupted = judge(client, server, { ...context, duration: '180s' });
+  assert.deepEqual(interrupted, { verdict: 'failed', reasons: ['the load ended after 30 s instead of 180s'] });
 });
 
 test('does not verify a failed load or missing telemetry', () => {
@@ -153,10 +176,10 @@ test('reads the counters at the start and after the settle time', async () => {
     return selector.startsWith('max(timestamp') ? [sample(140)] : [sample(time)];
   };
   const { before, after, newest } = await collect(query, { url, start: 100, settled: 160 });
-  assert.deepEqual([before.count[0].value[1], after.spans[0].value[1], newest.count, newest.spans], ['100', '160', 140, 140]);
+  assert.deepEqual([before.count[0].value[1], after.spans[0].value[1], newest], ['100', '160', { count: 140, application: 140, spans: 140 }]);
   assert.deepEqual([...new Set(times)].toSorted((a, b) => a - b), [100, 160]);
   const nothing = await collect(async () => [], { url, start: 1, settled: 2 });
-  assert.deepEqual(nothing.newest, { count: 0, spans: 0 });
+  assert.deepEqual(nothing.newest, { count: 0, application: 0, spans: 0 });
 });
 
 const container = {
@@ -172,6 +195,22 @@ test('records the measured container without its credentials', () => {
   assert.deepEqual([described.cpus, described.memoryMb, described.measured], [2, 832, true]);
   assert.equal(describeContainer(container, startedAt - 7200).measured, false);
   assert.doesNotMatch(JSON.stringify(described), /secret/);
+});
+
+const git = gitLocations.find((location) => existsSync(location));
+
+test('counts new files as uncommitted, except published runs', { skip: git ? false : 'Git is not installed in a known location' }, (t) => {
+  const root = temporaryDirectory(t, 'verify-run-git-');
+  const inRoot = (executable, args) => run(executable, args, root);
+  const changed = () => hasUncommittedChanges(git, inRoot);
+  assert.equal(changed(), null);
+  inRoot(git, ['init', '--quiet']);
+  assert.equal(changed(), false);
+  mkdirSync(path.join(root, 'results/published/20270101_000000'), { recursive: true });
+  writeFileSync(path.join(root, 'results/published/20270101_000000/summary.md'), '');
+  assert.equal(changed(), false);
+  writeFileSync(path.join(root, 'results/other.md'), '');
+  assert.equal(changed(), true);
 });
 
 test('keeps going when a container or the repository cannot be read', (t) => {
@@ -191,7 +230,7 @@ test('verifies a recorded run from its files and renders it', async (t) => {
   const directory = latestRun(root);
   assert.equal(path.basename(directory), '20270102_000000');
   const settings = { schema: 1, runId: '20270102_000000', startedAt, threads: 5, connections: 200, rate: 120_000, warmup: '120s', settle: 30, duration: '30s', iterations: 1, targets: 1 };
-  const measurement = { url, iteration: 1, log: 'a.log', start: 1000, end: 1030, settled: 1060, exitCode: 0 };
+  const measurement = { url, iteration: 1, log: 'a.log', start: 1000, end: 1030, settled: 1060, exitCode: 0, warmupExitCode: 0 };
   const save = (name, text) => writeFileSync(path.join(directory, name), text);
   save('run.json', JSON.stringify(settings));
   save('measurements.ndjson', `${JSON.stringify(measurement)}\n`);

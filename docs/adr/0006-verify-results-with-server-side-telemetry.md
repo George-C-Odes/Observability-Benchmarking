@@ -27,7 +27,7 @@ Throughput was published from wrk2 output alone. That output is one program's ac
 
 ## Decision Outcome
 
-Chosen option: **compare each wrk2 result with the metrics that the service exported to Mimir**. `benchmark.sh` records the start and end of each measurement. `verify-run.mjs` reads the counters at both times and compares their growth with the number of requests in the wrk2 log.
+Chosen option: **compare each wrk2 result with the metrics that the service exported to Mimir**. `benchmark.sh` records when each measurement started and ended, and when the pause after it was over (`settled`), by which time the remaining telemetry has arrived. `verify-run.mjs` reads the counters at `start` and at `settled`, and compares their growth with the number of requests in the wrk2 log.
 
 Two counters are used, because different code maintains them: the HTTP server metric comes from the instrumentation, the application counter from the handler.
 
@@ -35,8 +35,8 @@ Two counters are used, because different code maintains them: the HTTP server me
 |---------|---------|
 | `verified` | Both counters agree with wrk2, and neither side reports errors |
 | `disputed` | The sources differ by more than the tolerance, or the service restarted |
-| `unverified` | The service's metrics did not arrive, so there is nothing to compare |
-| `failed` | wrk2 wrote no result or reported errors, or the service returned errors |
+| `unverified` | One of the two counters did not arrive, so there is nothing to compare |
+| `failed` | wrk2 wrote no result, ended early, or reported errors; the warm-up failed; or the service returned errors |
 
 The tolerance is one request for each connection, because wrk2 stops with requests in flight, plus 0.1% of the total. In six trial measurements between 0.5 and 6 million requests, the counters exceeded wrk2 by 67 to 195 requests with 200 connections, at most 0.03%.
 

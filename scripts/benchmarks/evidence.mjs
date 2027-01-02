@@ -21,9 +21,12 @@ export function parseWrkLog(text) {
     const name = percentiles[Number(percentile)];
     if (name) latencyMs[name] = Number(value) * milliseconds[unit];
   }
+  const unitSeconds = milliseconds[total[3]] / 1000;
   return {
     requests: Number(total[1]),
-    seconds: Number(total[2]) * milliseconds[total[3]] / 1000,
+    seconds: Number(total[2]) * unitSeconds,
+    // wrk2 prints two decimals of a unit that grows with the duration, such as 3.00m.
+    rounding: 0.005 * unitSeconds,
     requestsPerSecond: Number(rate[1]),
     errors: (errors?.slice(1) ?? []).reduce((sum, count) => sum + Number(count), 0) + Number(rejected?.[1] ?? 0),
     latencyMs,
@@ -83,7 +86,7 @@ export function quantileLimit(buckets, share) {
 }
 
 // "before" and "after" hold the query results at the start and at the end of the window;
-// "newest" holds the time of the last sample of the two metrics that arrive separately.
+// "newest" holds the time of the last sample of each metric, or 0 if there is none.
 export function serverEvidence({ before, after, newest }, end) {
   const counts = growth(before.count, after.count);
   const requests = total(counts);
@@ -93,7 +96,7 @@ export function serverEvidence({ before, after, newest }, end) {
     applicationRequests: total(growth(before.application, after.application)),
     errors: total(counts.filter(({ metric }) => metric.http_response_status_code !== '200')),
     decreased: counts.some(({ value }) => value < 0),
-    complete: newest.count >= end,
+    complete: newest.count >= end && newest.application >= end,
     meanMs: requests > 0 ? 1000 * total(growth(before.sum, after.sum)) / requests : null,
     p99LimitMs: p99 === null ? null : 1000 * p99,
     spans: newest.spans >= end ? total(growth(before.spans, after.spans)) : null,
@@ -106,12 +109,21 @@ function disagreement(name, count, reported, connections) {
   return [`${name} counted ${count} requests, wrk2 ${reported}`];
 }
 
+function plannedSeconds(duration) {
+  const match = /^(\d+)([smh]?)$/.exec(duration);
+  return match ? Number(match[1]) * milliseconds[match[2] || 's'] / 1000 : 0;
+}
+
 // failed: the load itself went wrong. unverified: nothing to compare with.
 // disputed: both sides reported, but not the same. verified: both agree.
-export function judge(client, server, { exitCode, connections, wallSeconds }) {
+export function judge(client, server, { exitCode, warmupExitCode, connections, duration, wallSeconds }) {
   if (!client) return { verdict: 'failed', reasons: ['wrk2 wrote no result'] };
   const failures = [
     exitCode === 0 ? '' : `wrk2 exited with code ${exitCode}`,
+    // null means that the run has no warm-up; only publication requires one.
+    warmupExitCode === 0 || warmupExitCode === null ? '' : 'the warm-up did not complete',
+    // wrk2 also exits with 0 when it is interrupted.
+    client.seconds < 0.99 * plannedSeconds(duration) ? `the load ended after ${client.seconds} s instead of ${duration}` : '',
     client.errors === 0 ? '' : `wrk2 reported ${client.errors} errors`,
     server.errors === 0 ? '' : `the service answered ${server.errors} requests with an error`,
   ].filter(Boolean);
@@ -122,6 +134,9 @@ export function judge(client, server, { exitCode, connections, wallSeconds }) {
     // wrk2 divides by its own clock. The script's has a resolution of one second.
     ...(Math.abs(wallSeconds - client.seconds) > 2 + client.seconds * tolerance
       ? [`the load took ${wallSeconds} s, wrk2 reports ${client.seconds} s`] : []),
+    // The rate is a separate line of the log, and it is the figure that gets published.
+    ...(Math.abs(client.requests / client.requestsPerSecond - client.seconds) > client.rounding + client.seconds * tolerance
+      ? [`wrk2 reports ${client.requestsPerSecond} requests/s, but ${client.requests} requests in ${client.seconds} s`] : []),
     ...disagreement('the HTTP metric', server.requests, client.requests, connections),
     ...disagreement('the application counter', server.applicationRequests, client.requests, connections),
   ];
@@ -139,17 +154,12 @@ function medianOf(measurements, read) {
   return values.length > 0 ? median(values) : null;
 }
 
-function seconds(duration) {
-  const match = /^(\d+)([smh]?)$/.exec(duration);
-  return match ? Number(match[1]) * milliseconds[match[2] || 's'] / 1000 : 0;
-}
-
 // Reasons that prevent publication of the whole run, whatever its measurements say.
 export function publicationProblems(settings, environment) {
   const stale = Object.entries(environment.containers).filter(([, container]) => !container?.measured).map(([service]) => service);
   return [
-    seconds(settings.warmup) < protocol.warmupSeconds ? `the warm-up is shorter than ${protocol.warmupSeconds} s` : '',
-    seconds(settings.duration) < protocol.durationSeconds ? `the measurement is shorter than ${protocol.durationSeconds} s` : '',
+    plannedSeconds(settings.warmup) < protocol.warmupSeconds ? `the warm-up is shorter than ${protocol.warmupSeconds} s` : '',
+    plannedSeconds(settings.duration) < protocol.durationSeconds ? `the measurement is shorter than ${protocol.durationSeconds} s` : '',
     environment.commit ? '' : 'the commit is unknown',
     environment.uncommittedChanges === false ? '' : 'the repository has uncommitted changes, or its state is unknown',
     stale.length > 0 ? `the measured container is gone or has restarted: ${stale.join(', ')}` : '',
@@ -170,9 +180,9 @@ export function summarize(measurements, problems) {
       requestsPerSecond: rate,
       spread: rate > 0 ? (Math.max(...rates) - Math.min(...rates)) / rate : null,
       serverRequestsPerSecond: medianOf(group, ({ client, server }) => server.requests / client?.seconds),
-      serverMeanMs: medianOf(group, ({ server }) => server.meanMs ?? NaN),
-      serverP99LimitMs: medianOf(group, ({ server }) => server.p99LimitMs ?? NaN),
-      spansDelivered: medianOf(group, ({ server }) => server.spans === null ? NaN : server.spans / server.requests),
+      serverMeanMs: medianOf(group, ({ server }) => server.meanMs ?? Number.NaN),
+      serverP99LimitMs: medianOf(group, ({ server }) => server.p99LimitMs ?? Number.NaN),
+      spansDelivered: medianOf(group, ({ server }) => server.spans === null ? Number.NaN : server.spans / server.requests),
       verdict,
       publishable: problems.length === 0 && verdict === 'verified' && group.length >= protocol.iterations,
     };

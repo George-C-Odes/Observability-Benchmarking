@@ -399,7 +399,8 @@ docker compose --project-directory compose --profile=OBS --profile=SERVICES up -
 
 ```bash
 # Benchmarks every endpoint in config/benchmark-targets.txt
-docker compose --project-directory compose --profile=RAIN_FIRE up --force-recreate -d
+WRK_EXIT_AFTER_AUTORUN=true docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
+# Returns when the benchmark has finished
 docker logs -f wrk2
 ```
 

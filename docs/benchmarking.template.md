@@ -56,7 +56,7 @@ The target rate exceeds the capacity of every service. The result is therefore t
 
 ### Running a benchmark
 
-Commit all changes and close other applications. Select the endpoints in `config/benchmark-targets.txt`, then start the services under test. Compose starts the observability stack with them:
+Select the endpoints in `config/benchmark-targets.txt`, commit all changes including this selection, and close other applications. Then start the services under test. Compose starts the observability stack with them:
 
 ```bash
 docker compose --project-directory compose --profile=OBS --profile=SERVICES up -d go quarkus-jvm
@@ -67,8 +67,8 @@ Start only a few services at a time. Under sustained load, Alloy and Tempo toget
 Run the load with the protocol for published results, and verify it when it has finished:
 
 ```bash
-WRK_WARMUP=180s WRK_DURATION=180s WRK_ITERATIONS=3 \
-  docker compose --project-directory compose --profile=RAIN_FIRE up -d --force-recreate wrk2
+WRK_WARMUP=180s WRK_DURATION=180s WRK_ITERATIONS=3 WRK_EXIT_AFTER_AUTORUN=true \
+  docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
 docker logs -f wrk2
 node scripts/benchmarks/verify-run.mjs
 ```
@@ -84,7 +84,7 @@ The output of a load generator is not sufficient evidence for a published figure
 | `verified` | Both counters agree with wrk2, and no side reports errors |
 | `disputed` | The sources differ by more than the tolerance, or the service restarted |
 | `unverified` | The service's metrics did not arrive |
-| `failed` | wrk2 wrote no result, or errors occurred |
+| `failed` | wrk2 wrote no result or ended early, the warm-up failed, or errors occurred |
 
 The tolerance is one request for each connection plus 0.1% of the total. A figure may be published only if all iterations are verified, the run followed the procedure above, and the repository had no uncommitted changes.
 

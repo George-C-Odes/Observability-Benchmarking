@@ -395,7 +395,7 @@ The [benchmarking methodology](https://george-c-odes.github.io/Observability-Ben
 Start the observability stack and the services, then run the load and verify its result:
 
 ```bash
-docker compose --project-directory compose --profile=RAIN_FIRE up -d --force-recreate wrk2
+WRK_EXIT_AFTER_AUTORUN=true docker compose --project-directory compose --profile=RAIN_FIRE up -d --build --force-recreate wrk2
 docker logs -f wrk2
 node scripts/benchmarks/verify-run.mjs
 ```

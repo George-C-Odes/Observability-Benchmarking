@@ -8,15 +8,15 @@ import { findDocker } from '../ci/django-image-smoke.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 // Fixed install locations, so that PATH cannot substitute another executable.
-const gitLocations = process.platform === 'win32'
+export const gitLocations = process.platform === 'win32'
   ? [String.raw`C:\Program Files\Git\cmd\git.exe`]
   : ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'];
 
 // Only these variables are copied: a container's environment can also hold credentials.
 const telemetrySetting = /^(QUARKUS_)?OTEL_(TRACES_SAMPLER(_ARG)?|METRIC_EXPORT_INTERVAL|(BSP|BLRP)_(SCHEDULE_DELAY|MAX_QUEUE_SIZE|MAX_EXPORT_BATCH_SIZE))=/;
 
-export function run(executable, args) {
-  const { status, stdout } = spawnSync(executable, args, { cwd: root, encoding: 'utf8', timeout: 30_000, windowsHide: true });
+export function run(executable, args, cwd = root) {
+  const { status, stdout } = spawnSync(executable, args, { cwd, encoding: 'utf8', timeout: 30_000, windowsHide: true });
   return status === 0 ? stdout.trim() : null;
 }
 
@@ -34,6 +34,12 @@ export function describeContainer(details, startedAt) {
   };
 }
 
+// New files count, because an image can contain them. Published runs do not affect a build.
+export function hasUncommittedChanges(git, execute = run) {
+  const changes = execute(git, ['status', '--porcelain', '--untracked-files=normal', '--', '.', ':(exclude)results/published']);
+  return changes === null ? null : changes !== '';
+}
+
 // Returns null for what cannot be determined; a missing detail must not stop the comparison.
 export function readEnvironment(services, startedAt, execute = run) {
   const git = gitLocations.find((location) => existsSync(location));
@@ -43,10 +49,9 @@ export function readEnvironment(services, startedAt, execute = run) {
     const output = execute(docker, ['container', 'inspect', service]);
     containers[service] = output ? describeContainer(JSON.parse(output)[0], startedAt) : null;
   }
-  const changes = git ? execute(git, ['status', '--porcelain', '--untracked-files=no']) : null;
   return {
     commit: git ? execute(git, ['rev-parse', 'HEAD']) : null,
-    uncommittedChanges: changes === null ? null : changes !== '',
+    uncommittedChanges: git ? hasUncommittedChanges(git, execute) : null,
     docker: execute(docker, ['version', '--format', '{{.Server.Version}}']),
     host: { cpu: os.cpus()[0]?.model.trim() ?? null, threads: os.cpus().length, memoryGb: Math.round(os.totalmem() / 1024 ** 3), os: `${os.type()} ${os.release()}` },
     containers,

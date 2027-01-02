@@ -36,7 +36,7 @@ Chosen option: **one explicit contract for all services**, because the cost of o
 
 ### Consequences
 
-- Good, because differences in throughput cannot result from a framework that reports less.
+- Good, because no framework gains throughput from being configured to report less. Under overload, services can still discard different shares of their spans; [ADR-0005](https://george-c-odes.github.io/Observability-Benchmarking/docs/adr/0005-report-telemetry-loss) covers this.
 - Good, because the same queries work for each service.
 - Bad, because tracing every request is unusual in production. Absolute figures are therefore lower than those of an uninstrumented service and should not be compared with other benchmarks.
 
